@@ -778,6 +778,217 @@ section("편성 저장 · 이전 편성");
   ok(errors.length === 0, "편성 저장 시나리오에서 에러 없음", errors.slice(0, 3).join(" | "));
 }
 
+// ── 일반공격(솔로) (2026-11-17) ─────────────────────────────────────────
+// 판정 로직은 unit.mjs 가 본다. 여기서는 스텁이 못 보는 것 — 진짜 클릭 · 첫 클릭 · details 유지 · 넘침 · 저장 · 초상 로드.
+section("일반공격(솔로)");
+{
+  const sctx = await browser.newContext();
+  sctx.on("weberror", e => errors.push(String(e.error())));
+  sctx.setDefaultTimeout(6000);
+  await sctx.addInitScript(k => { try { if (!sessionStorage.getItem("keep")) localStorage.removeItem(k); } catch (e) {} }, COMP_KEY);
+  // 고르기 — 픽커가 하는 일과 같다(값 + change)
+  const setSel = (pg, kv) => pg.evaluate(o => {
+    Object.entries(o).forEach(([id, v]) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event("change")); });
+  }, kv);
+  // 실제로 그려졌는가 — hidden 속성을 보지 않는다. 속성이 붙어 있어도 CSS(인라인 display 등)가 이기면 화면에 그대로 보인다(#skBox 가 그랬다 · 2026-11-18)
+  const vis = (pg, id) => pg.evaluate(i => { const e = document.getElementById(i); if (!e) return false; const cs = getComputedStyle(e);
+    return cs.display !== "none" && cs.visibility !== "hidden" && e.getClientRects().length > 0 && e.getBoundingClientRect().height > 0; }, id);
+  try {
+    const p = await open("", sctx);
+    // B1 모드 전환
+    ok(!(await vis(p, "soloBaseBox")) && !(await vis(p, "soloFcBox")), "B1 처음에는 기본 스탯 · 불의 수정 칸이 감춰져 있다");
+    await p.click("#mSolo");
+    await p.waitForSelector("#soloRank", {state: "attached"});
+    const b1 = await p.evaluate(() => ({on: mSolo.classList.contains("on") && !mAtk.classList.contains("on"), base: soloBase.value, fc: soloFc.value,
+      txt: document.getElementById("out").textContent}));
+    ok(b1.on && b1.base === "600" && b1.fc === "0" && (await vis(p, "soloBaseBox")) && (await vis(p, "soloFcBox")) && !(await vis(p, "eBox")) && !(await vis(p, "skBox")),
+       "B1 일반공격을 누르면 결과가 바뀌고 기본 스탯(600%) · 불의 수정(없음)이 보이며 상대 병비 줄 · 스킬 데미지 토글이 감춰진다", JSON.stringify(b1).slice(0, 80));
+    ok(!/시트|조이너 안내/.test(b1.txt), "B1 솔로 화면에 시트 · 조이너 안내가 없다");
+    await p.click("#mAtk");
+    await p.waitForSelector("#rec", {state: "attached"});
+    ok((await vis(p, "eBox")) && !(await vis(p, "soloBaseBox")) && !(await vis(p, "soloFcBox")) && /조이너 안내/.test(await outText(p)), "B1 공성으로 돌아가면 원래대로다 (불의 수정 칸도 감춰진다)");
+    await p.click("#mDef");
+    await p.waitForSelector("#out h2", {state: "attached"});
+    ok(!(await vis(p, "soloFcBox")) && !(await vis(p, "soloBaseBox")), "B1 수성에서도 기본 스탯 · 불의 수정 칸이 감춰져 있다");
+    await p.click("#mSolo");
+    await p.waitForSelector("#soloRank", {state: "attached"});
+
+    // B2 「이 조합으로 보기」 — 병비 칸을 고친 직후의 첫 클릭
+    await setSel(p, {gcap: "7"});
+    await p.fill("#r1", "60"); await p.fill("#r2", "40"); await p.fill("#r3", "0");
+    await p.waitForTimeout(60);
+    await p.fill("#r1", "61");                       // 칸에 포커스가 있는 채로
+    const want = await p.getAttribute("#soloRank button[data-l]", "data-l");
+    await p.click("#soloRank button[data-l]");      // 포커스가 빠지며 change 가 한 번 더 온다 — 그 클릭이 삼켜지면 안 된다
+    await p.waitForTimeout(80);
+    const b2 = await p.evaluate(() => ({l: [hInf.value, hLan.value, hMar.value].join(","), mine: (document.getElementById("soloMine") || {}).textContent || "",
+      pick: [sInf, sLan, sMar].map(e => e.textContent.trim()).join("|")}));
+    ok(b2.l === want && /1위|#1/.test(b2.mine), "B2 병비를 고친 직후 「이 조합으로 보기」 첫 클릭에 리더 셋이 바뀌고 내 조합이 1위로 뜬다", JSON.stringify(b2).slice(0, 120));
+    ok(b2.pick.split("|").every(s => s && !/^–$/.test(s)), "B2 초상 픽커 표시도 따라 바뀐다", b2.pick);
+
+    // B3 기본 스탯 변경 — 표가 바뀌고 열어 둔 details 는 그대로
+    await setSel(p, {gcap: "7"});                   // 60/40 · 600% 와 400% 의 1위가 다른 세대(2026-11-18 측정 — 병사 능력치 가중 뒤 Gen 13 은 같아졌다)
+    await p.fill("#r1", "60"); await p.waitForTimeout(60);
+    await p.click("#soloSlots > summary");
+    const top600 = await p.getAttribute("#soloRank button[data-l]", "data-l");
+    await p.selectOption("#soloBase", "400");
+    await p.waitForTimeout(80);
+    const b3 = await p.evaluate(() => ({top: document.querySelector("#soloRank button[data-l]").getAttribute("data-l"),
+      open: document.getElementById("soloSlots").open, base: document.querySelector('#out [data-k="base"]').textContent}));
+    ok(b3.top !== top600 && b3.base === "400", "B3 기본 스탯을 바꾸면 순위표가 바뀐다 (Gen 7 · 60/40: " + top600 + " → " + b3.top + ")");
+    ok(b3.open, "B3 열어 둔 「칸별 순위」 접기가 그대로 열려 있다");
+    await p.selectOption("#soloBase", "600");
+    // B3b 병영 불의 수정 — 고르면 머리 · 병사 능력치 표가 바뀌고 열어 둔 접기는 그대로 · 바꾼 직후 「이 조합으로 보기」 첫 클릭이 먹는다
+    await p.waitForTimeout(80);
+    await p.selectOption("#soloFc", "8");
+    await p.waitForTimeout(80);
+    const b3b = await p.evaluate(() => ({fc: document.querySelector('#out [data-k="fc"]').textContent, open: document.getElementById("soloSlots").open,
+      inf: [...document.querySelectorAll('#soloUnit tr[data-c="infantry"] td')].slice(1, 5).map(t => t.textContent).join("/")}));
+    ok(b3b.fc === "불의 수정 8" && b3b.inf === "15/23/23/15" && b3b.open, "B3 불의 수정 8 을 고르면 머리 · 병사 능력치 표(보병 15/23/23/15)가 바뀌고 열어 둔 접기는 그대로다", JSON.stringify(b3b));
+    await p.selectOption("#soloFc", "5");
+    const want3 = await p.getAttribute("#soloRank button[data-l]:not([data-l=\"" + (await p.evaluate(() => [hInf.value, hLan.value, hMar.value].join(","))) + "\"])", "data-l");
+    await p.click("#soloRank button[data-l=\"" + want3 + "\"]");
+    await p.waitForTimeout(80);
+    const b3c = await p.evaluate(() => ({l: [hInf.value, hLan.value, hMar.value].join(","), fc: soloFc.value, h: document.querySelector('#out [data-k="fc"]').textContent}));
+    ok(b3c.l === want3 && b3c.fc === "5" && b3c.h === "불의 수정 5", "B3 불의 수정을 바꾼 직후 「이 조합으로 보기」 첫 클릭에 리더가 바뀌고 레벨은 그대로다", JSON.stringify(b3c));
+    await p.selectOption("#soloFc", "0");
+
+    // B4 넘침 — 표 셋이 다 뜨는 입력(Gen 17 · 60/40 · 내 조합 있음)에서 접기까지 다 열고, 한·영 × 여섯 폭
+    for (const [lang, q] of [["한국어", ""], ["영어", "?lang=en"]]) {
+      const w4 = await open(q, sctx);
+      await w4.click("#mSolo");
+      await setSel(w4, {gcap: "17", hInf: "aiden", hLan: "bertha", hMar: "bradley"});
+      await setRatio(w4, "r", [60, 40, 0]);
+      await w4.evaluate(() => document.querySelectorAll("#out details").forEach(d => { d.open = true; }));
+      await w4.selectOption("#soloFc", "8");
+      const n = await w4.evaluate(() => ["soloRank", "soloDiag", "soloStat", "soloWikiGen", "soloWikiAll", "soloSlots", "soloUnit", "soloFcBox"].filter(id => document.getElementById(id)).length);
+      ok(n === 8, lang + " — B4 솔로 화면의 표 · 접기 · 불의 수정 칸이 전부 떴다 (아래 넘침 검사가 이 상태를 지나간다)", n + "/8");
+      for (const w of [1400, 1024, 768, 430, 390, 320]) {
+        await w4.setViewportSize({width: w, height: 800});
+        const r = await w4.evaluate(() => {
+          const cw = document.documentElement.clientWidth, guilty = [];
+          document.querySelectorAll("#tab-comp table").forEach(t => {
+            if (t.closest(".xscroll")) return;
+            if (t.getBoundingClientRect().right > cw + 1) guilty.push([...t.querySelectorAll("thead th")].map(x => x.innerText.trim()).join("/").slice(0, 40));
+          });
+          return {body: document.documentElement.scrollWidth, cw, guilty};
+        });
+        ok(r.body <= r.cw + 2, lang + " — B4 솔로 화면 " + w + "px 에서 본문이 가로로 넘치지 않는다", r.body + "px / " + r.cw + "px" + (r.guilty.length ? " · 범인: " + r.guilty.join(" | ") : ""));
+      }
+      await w4.close();
+    }
+
+    // B5 저장 · 복원 — 모드 · 기본 스탯 · 리더
+    const s = await open("", sctx);
+    await s.evaluate(() => sessionStorage.setItem("keep", "1"));   // 이 페이지는 새로 고쳐도 저장값을 지우지 않는다
+    await s.click("#mSolo");
+    await setSel(s, {gcap: "9", hInf: "magnus", hLan: "fred", hMar: "xura"});
+    await setRatio(s, "r", [50, 20, 30]);
+    await s.selectOption("#soloBase", "900");
+    await s.selectOption("#soloFc", "5");
+    await s.waitForTimeout(80);
+    const before = await s.evaluate(() => document.getElementById("out").innerHTML);
+    await s.reload(); await s.waitForSelector("#out h2", {state: "attached"});
+    const b5 = await s.evaluate(() => ({solo: mSolo.classList.contains("on"), base: soloBase.value, fc: soloFc.value, l: [hInf.value, hLan.value, hMar.value].join(","), g: gcap.value,
+      r: [r1.value, r2.value, r3.value].join("/"), out: document.getElementById("out").innerHTML}));
+    ok(b5.solo && b5.base === "900" && b5.fc === "5" && b5.l === "magnus,fred,xura" && b5.g === "9" && b5.r === "50/20/30", "B5 새로 고쳐도 일반공격 모드 · 기본 스탯 900% · 불의 수정 5 · 리더 · 세대 · 병비가 그대로다", JSON.stringify(b5).slice(0, 120));
+    ok(b5.out === before && (await vis(s, "soloBaseBox")), "B5 되살린 화면의 결과가 닫기 전과 같다");
+    await setSel(s, {hInf: "gregory"});              // 되살린 편성을 떠나면 칩이 된다
+    await s.waitForTimeout(60);
+    const tip = await s.evaluate(() => { const b = document.querySelector("#hist .hgo"); return b ? b.getAttribute("title") + " " + b.textContent : ""; });
+    ok(/일반공격 · 900% · 불의 수정 5/.test(tip) && /🏃/.test(tip), "B5 이전 편성 칩에 일반공격 · 기본 스탯 · 불의 수정 레벨이 적힌다", tip.slice(0, 80));
+    await s.click("#hist .hgo");
+    await s.waitForTimeout(80);
+    const b5b = await s.evaluate(() => ({solo: mSolo.classList.contains("on"), base: soloBase.value, fc: soloFc.value, l: hInf.value}));
+    ok(b5b.solo && b5b.base === "900" && b5b.fc === "5" && b5b.l === "magnus", "B5 칩을 누르면 일반공격 · 900% · 불의 수정 5 편성으로 돌아간다", JSON.stringify(b5b));
+    await s.evaluate(() => sessionStorage.removeItem("keep"));
+    await s.close();
+
+    // B6 영어 직행 — 한글 잔존 0
+    const e6 = await open("?lang=en", sctx);
+    await e6.click("#mSolo");
+    await setSel(e6, {gcap: "6", hLan: "norah"});
+    await setRatio(e6, "r", [48, 4, 48]);
+    await e6.selectOption("#soloFc", "8");
+    const t6 = (await outText(e6)) + (await e6.textContent("#soloBaseBox")) + (await e6.textContent("#soloFcBox")) + (await e6.textContent("#assumpSolo"));
+    const left = [...new Set((t6.match(/[가-힣][가-힣 ·]*/g) || []))].slice(0, 4);
+    ok(/Lineup ranking/.test(t6) && !/[가-힣]/.test(t6), "B6 ?lang=en 의 일반공격 화면에 한글이 없다", left.join(" | "));
+    await e6.close();
+
+    // B7 Gen 18 초상 · 시간
+    await setSel(p, {gcap: "99", hInf: "jordan", hLan: "nikola", hMar: "aisha"});
+    await p.waitForTimeout(80);
+    const b7 = await p.evaluate(async () => {
+      const imgs = [...document.querySelectorAll("#out img")].filter(i => /(jordan|nikola|aisha)\.webp/.test(i.src));
+      // 초상은 loading="lazy" 라 화면 밖이면 영영 안 받는다 — 즉시 받게 바꾸고, 그래도 안 오면 3초 뒤 그대로 센다(기다림이 검사를 멈추지 않게)
+      const wait = i => i.complete && i.naturalWidth > 0 ? 0 : new Promise(r => { i.addEventListener("load", r, {once: true}); i.addEventListener("error", r, {once: true}); });
+      imgs.forEach(i => { i.loading = "eager"; });
+      await Promise.race([Promise.all(imgs.map(wait)), new Promise(r => setTimeout(r, 3000))]);
+      return [...new Set(imgs.filter(i => i.naturalWidth > 0).map(i => i.src.match(/(\w+)\.webp/)[1]))].sort().join(",");
+    });
+    ok(b7 === "aisha,jordan,nikola", "B7 Gen 18 초상 3장이 실제로 로드된다", b7);
+    const ms = await p.evaluate(() => { const t = []; for (let i = 0; i < 3; i++) { SOLO_TB = null; const t0 = performance.now(); calc(); t.push(performance.now() - t0); } return t.map(x => x.toFixed(0)); });
+    console.log("   시간 — Gen 18 · 60/40 · 표를 새로 만드는 calc() 한 번: " + ms.join(" / ") + " ms (인수 기준 31: 200ms 이하)");
+    ok(Math.min(...ms.map(Number)) < 200, "B7 솔로 계산 한 번(표 + 정렬 + 앞뒤 기본 스탯 + 그리기)이 Gen 18 에서 200ms 를 넘지 않는다", ms.join("/"));
+    await p.close();
+
+    // B8 2026-11-18 — 링크 색 · 좁은 화면의 버튼 · 모드 버튼 줄바꿈 · 「시트」 없는 편성 탭
+    for (const [lang, q] of [["한국어", ""], ["영어", "?lang=en"]]) {
+      const w8 = await open(q, sctx);
+      await w8.click("#mSolo");
+      await setSel(w8, {gcap: "7", hInf: "edith", hLan: "norah", hMar: "lynn"});
+      await setRatio(w8, "r", [60, 40, 0]);
+      await w8.evaluate(() => document.querySelectorAll("#out details").forEach(d => { d.open = true; }));
+      // 결과 안의 링크가 브라우저 기본 파랑(방문 전 · 뒤)이 아니다 — 솔로(규칙 칩 · 위키 · 계산 방식)와 공성 양쪽
+      const linkC = () => w8.evaluate(() => { const a = [...document.querySelectorAll("#out a")], acc = (() => { const s = document.createElement("span"); s.style.color = "var(--accent)"; document.body.appendChild(s); const c = getComputedStyle(s).color; s.remove(); return c; })();
+        return {n: a.length, ids: [...new Set(a.map(x => (x.closest("[id]") || {}).id))].join(","), bad: a.filter(x => getComputedStyle(x).color !== acc).map(x => getComputedStyle(x).color + " " + x.textContent.slice(0, 20))}; });
+      const ls = await linkC();
+      ok(ls.n >= 3 && /soloRules/.test(ls.ids) && /soloWiki/.test(ls.ids) && /soloHow/.test(ls.ids) && !ls.bad.length, lang + " — B8 솔로 결과의 링크가 강조색(--accent)이다 — 브라우저 기본 파랑이 아니다 (#soloRules · #soloWiki · #soloHow)", ls.n + "개 · " + ls.ids + " · " + ls.bad.slice(0, 2).join(" | "));
+      // 편성 탭 전체(입력 · 픽커 · 결과)에 「시트」 · sheet 가 화면 글자로 없다 — 픽커를 열어 배지까지 본다
+      await w8.evaluate(() => document.querySelectorAll("#tab-comp details.pick").forEach(d => { d.open = true; }));
+      const it = await w8.evaluate(() => document.getElementById("tab-comp").innerText);
+      const hit = (it.match(/.{0,30}(시트|sheet).{0,20}/i) || [""])[0];
+      ok(!/시트|sheet/i.test(it), lang + " — B8 일반공격 모드의 편성 탭(머리 설명 · 픽커 배지 · 결과)에 「시트」 · sheet 가 보이지 않는다", hit);
+      await w8.evaluate(() => document.querySelectorAll("#tab-comp details.pick").forEach(d => { d.open = false; }));
+      await w8.click("#mAtk"); await w8.waitForSelector("#rec", {state: "attached"});
+      const lr = await linkC();
+      ok(!lr.bad.length, lang + " — B8 공성 결과의 링크도 강조색이다", lr.n + "개 · " + lr.bad.slice(0, 2).join(" | "));
+      ok(/시트|sheet/i.test(await w8.evaluate(() => document.getElementById("sub").innerText)), lang + " — B8 공성으로 돌아오면 머리 설명이 원래(시트 안내)대로다");
+      await w8.click("#mSolo"); await w8.waitForSelector("#soloRank", {state: "attached"});
+      if (lang === "한국어") {
+        // 390px — Top 5 의 「이 조합으로 보기」 버튼 · 「점수 외」 칸이 음절마다 끊기지 않는다(표는 .xscroll 안에서 굴러간다)
+        await w8.setViewportSize({width: 390, height: 800});
+        const lines = await w8.evaluate(() => {
+          const nl = el => { const out = []; const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
+            while ((n = tw.nextNode())) { if (!n.textContent.trim()) continue; const r = document.createRange(); r.selectNodeContents(n);
+              out.push(new Set([...r.getClientRects()].map(x => Math.round(x.top))).size); } return out; };
+          const words = el => [...el.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim().split(/\s+/).length);
+          const btn = [...document.querySelectorAll("#soloRank button[data-l]")].map(b => nl(b)).flat();
+          const uns = [...document.querySelectorAll("#soloRank td.note")].map(td => nl(td)).flat();
+          // 머리글은 공백에서는 접혀도 된다(keep-all) — 낱말 가운데서만 안 끊기면 된다: 줄 수 ≤ 낱말 수
+          const th = [...document.querySelectorAll("#soloRank th, #soloDiag th, #soloStat th, #soloSlots th")].filter(t => t.textContent.trim()).map(t => [nl(t)[0], words(t)[0]]);
+          return {btn, uns, th, body: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth};
+        });
+        ok(lines.btn.length === 5 && lines.btn.every(n => n === 1), "B8 390px — Top 5 의 「이 조합으로 보기」 버튼 5개가 각각 한 줄이다", lines.btn.join(","));
+        ok(lines.uns.length >= 5 && lines.uns.every(n => n === 1), "B8 390px — 「점수 외」 칸의 이름 하나하나가 한 줄이다(음절마다 끊기지 않는다)", lines.uns.join(","));
+        ok(lines.th.length >= 10 && lines.th.every(([n, w]) => n <= w) && lines.body <= lines.cw + 2, "B8 390px — 솔로 표 머리글이 낱말 가운데서 끊기지 않고(줄 수 ≤ 낱말 수) 본문은 넘치지 않는다", lines.th.map(x => x.join("/")).join(",") + " · " + lines.body + "/" + lines.cw);
+        // 320px — 모드 버튼 「일반공격(솔로)」 가 낱말 가운데서 끊기지 않는다
+        await w8.setViewportSize({width: 320, height: 800});
+        const mb = await w8.evaluate(() => { const b = document.getElementById("mSolo"), r = document.createRange(); r.selectNodeContents(b);
+          const rows = {}; [...r.getClientRects()].forEach(x => { const k = Math.round(x.top); rows[k] = (rows[k] || 0) + 1; });
+          // 줄마다 그 줄에 놓인 글자를 모은다 — 「일반공격」 이 두 줄에 걸치면 실패
+          const t = b.textContent, per = []; for (let i = 0; i < t.length; i++) { const q = document.createRange(); q.setStart(b.firstChild, i); q.setEnd(b.firstChild, i + 1); const rc = q.getClientRects()[0]; if (rc) per.push([Math.round(rc.top), t[i]]); }
+          const byRow = {}; per.forEach(([y, c]) => { byRow[y] = (byRow[y] || "") + c; }); return Object.values(byRow); });
+        ok(mb.some(s => s.includes("일반공격")), "B8 320px — 모드 버튼의 「일반공격」 이 두 줄로 끊기지 않는다", mb.join(" ⏎ "));
+      }
+      await w8.close();
+    }
+  } catch (e) {
+    ok(false, "일반공격(솔로) 절이 끝까지 돌았다", String(e).split("\n")[0].slice(0, 160));
+  }
+  await sctx.close();
+}
+
 // ── 4. 언어 ────────────────────────────────────────────────────────────
 section("언어");
 const en = await open("?lang=en&tab=gear");

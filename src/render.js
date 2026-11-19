@@ -25,7 +25,153 @@ function comboPanel(d){
    "The calculated pick above is chosen one hero at a time; this is the top five of <b>every four-joiner set</b> — any hero may repeat and the sheet’s joiner list is ignored. Use it to see which other sets score about the same, and which heroes after <b>“= ”</b> are interchangeable. It ignores the investment threshold (whether anyone actually has the hero at Lv.5).")+"</p></div>";
  return o;}
 
+// ── 일반공격(솔로) 화면 (2026-11-17) — 조이너 안내 · 카운터 · 위젯 섹션이 없다. 시트도 언급하지 않는다(사용자 결정 — 솔로는 다른 메커니즘이다).
+// 점수는 전부 soloScore/soloRank(engine.js) 가 낸 값이다. 여기서는 그리기만 한다. #out 은 setOut 한 곳으로만 간다.
+const soloNum=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,",");
+// 병영 불의 수정 레벨의 이름 — 선택 칸은 길게, 결과 머리 · 캡션 · 이전 편성 칩은 짧게
+const fcLong=f=>f?L("불의 수정 "+f,"Fire Crystal "+f):L("T10 · 불의 수정 없음 · 병영 Lv.30","T10 · no Fire Crystal · camp Lv.30");
+const fcShort=f=>f?L("불의 수정 "+f,"Fire Crystal "+f):L("불의 수정 없음","no Fire Crystal");
+function renderSolo(d){
+ const {r,gcap,base,fc,all,top,mine,slots,rules}=d,part={};let o="";
+ const maxG=soloMaxGen(),g=Math.min(gcap,maxG),best=all.length?all[0].s:1;
+ const trio=ids=>'<div class="strio">'+ids.map(id=>"<span>"+hpic(byId[id],"sm")+esc(HN(byId[id]))+"</span>").join("")+"</div>";
+ const pc=s=>(s/best*100).toFixed(1)+"%";
+ const unsc=ids=>{const u=ids.filter(Boolean).map(id=>({h:byId[id],n:soloUnscored(byId[id]).length})).filter(x=>x.n);
+  return u.length?u.map(x=>esc(HN(x.h))+" "+x.n).join("<br>"):"—";};
+ const cnt=x=>'<span data-k="cnt">'+soloNum(x)+"</span>";
+ const ratioTxt=L("보","inf ")+r.inf.toFixed(0)+" / "+L("창","lan ")+r.lan.toFixed(0)+" / "+L("궁","mar ")+r.mar.toFixed(0);
+ const genTxt=gcap>=99?L("세대 전체(Gen "+maxG+" 까지)","all generations (up to Gen "+maxG+")"):L("Gen "+gcap+" 까지","up to Gen "+gcap);
+ const mid=mine&&mine.full?mine.ids.join(","):"";
+ // ① 조합 추천
+ o+='<h2>{{n}} '+L("조합 추천","Lineup ranking")+' <span><span data-k="gen">'+genTxt+"</span> · "+ratioTxt+" · "+L("기본 스탯 ","base ")+'<span data-k="base">'+base+"</span>% · "+L("병사 T10 · ","T10 troops · ")+'<span data-k="fc">'+fcShort(fc)+"</span> · "+L("조합 ","")+cnt(all.length)+L("개"," lineups")+"</span></h2>";
+ o+='<div class="panel" id="soloRank"><div class="xscroll"><table><thead><tr><th>'+L("순위","Rank")+"</th><th>"+L("조합","Lineup")+"</th><th>"+L("1위 대비","vs #1")+"</th><th>"+L("스탯 ×","Stats ×")+"</th><th>"+L("스킬 ×","Skills ×")+"</th><th>"+L("점수 외","Unscored")+"</th><th></th></tr></thead><tbody>";
+ top.forEach((x,i)=>{
+  o+="<tr"+(x.ids.join(",")===mid?' class="hi"':"")+'><td class="b">'+(i+1)+"</td><td>"+trio(x.ids)+'</td><td class="big">'+pc(x.s)+"</td><td>"+x.st.toFixed(2)+"</td><td>"+x.sk.toFixed(2)+'</td><td class="note">'+unsc(x.ids)+
+   '</td><td><button type="button" class="chip" data-l="'+x.ids.join(",")+'">'+L("이 조합으로 보기","Use this lineup")+"</button></td></tr>";});
+ o+="</tbody></table></div>";
+ o+='<p class="cap" data-k="maxed">'+L("모든 영웅 5성 · 전용무기 Lv.10 가정입니다 — 덜 키운 세대가 있으면 서버 세대를 그만큼 낮춰 보세요. 병사는 T10 · "+fcShort(fc)+"(세 병영 같은 레벨). 조이너 없음 · 전무의 집결/수성 +% 는 꺼짐.",
+   "Assumes every hero at 5★ with exclusive gear Lv.10 — lower the server generation if your newest heroes are not maxed. Troops: T10 · "+fcShort(fc)+" (all three camps at the same level). No joiners · rally/defender widget % off.")+"</p>"+
+  '<p class="cap">'+L("점수 = 스킬 × 스탯. 상대 편성은 보지 않습니다 — 같은 계정이 영웅만 바꿨을 때의 비교입니다.","Score = skills × stats. The enemy is not modelled — this compares hero choices on one account.")+"</p>";
+ // 내 조합
+ if(mine){
+  const nm=mine.hs.filter(Boolean).map(h=>esc(HN(h))).join(" · "),sc=mine.sc;
+  const nums=" · "+L("스탯","stats")+" ×"+sc.st.toFixed(2)+" · "+L("스킬","skills")+" ×"+sc.sk.toFixed(2);
+  o+='<div class="callout co-key" id="soloMine"><p><b>'+L("내 조합","My lineup")+"</b> "+nm+" — "+
+   (mine.rank?'<span data-k="rank">'+L(cnt(mine.n)+"개 중 <b>"+mine.rank+"위</b>","<b>#"+mine.rank+"</b> of "+cnt(mine.n))+"</span> · "+L("1위 대비 ","")+'<span data-k="pct">'+pc(sc.s)+"</span>"+L(""," of #1")+nums
+    :mine.full?L("이 서버 세대보다 높은 세대 영웅이 있어 순위표에 없습니다 · 1위 대비 ","a hero above this server generation — not in the ranking · ")+'<span data-k="pct">'+pc(sc.s)+"</span>"+L(""," of #1")+nums
+    :L("리더가 셋이 아니라 순위는 내지 않습니다 · 점수 ","not all three leaders picked — no rank · score ")+'<span data-k="score">×'+sc.s.toFixed(2)+"</span>"+nums)+"</p></div>";
+ }
+ // 규칙 칩 — 접지 않는다
+ if(rules.length){
+  o+='<div class="callout co-tip" id="soloRules"><h3>'+L("💡 이 편성에 걸리는 안내","💡 Notes for this lineup")+'</h3><ul class="rules">'+rules.map(x=>'<li data-c="'+x.code+'">'+x.text+
+   (x.quote?' <q>'+esc(x.quote)+'</q> <a href="'+(LANG==="en"?SOLO_SRC.wikiH[1]:SOLO_SRC.wikiH[2])+'" target="_blank" rel="noopener">'+L("위키 ↗","wiki ↗")+"</a>":"")+
+   (x.ton?' <a href="'+SOLO_SRC.ton[1]+'" target="_blank" rel="noopener">'+L("Ton 영상 ↗","Ton's video ↗")+"</a>":"")+"</li>").join("")+"</ul></div>";
+ }
+ o+="</div>";
+ part.rank=o;o="";
+ // ② 내 조합 진단 — 리더를 골랐을 때만
+ if(mine){
+  const lf=mine.life,tot=k=>lf.reduce((a,x)=>a+x[k],0),un=lf.reduce((a,x)=>a+soloUnscored(x.h).length,0);
+  o+='<h2>{{n}} '+L("내 조합 진단","My lineup, diagnosed")+"</h2>"+'<div class="panel" id="soloDiag">';
+  o+='<p data-k="life"><b>'+L("스킬 "+tot("n")+"개","Skills: "+tot("n"))+"</b> "+L("정상 ","ok ")+tot("ok")+" · "+L("약함 ","weak ")+tot("weak")+" · "+L("사망 ","dead ")+tot("dead")+" · "+L("확인 ","check ")+tot("ask")+" · "+L("점수 외 ","unscored ")+un+"</p>";
+  const stTag={ok:["ok",L("정상","ok")],weak:["warn",L("약함","weak")],dead:["bad",L("사망","dead")],ask:["warn",L("확인","check")],eco:["ok",L("비전투","non-combat")]};
+  o+='<div class="xscroll"><table><thead><tr><th>'+L("슬롯","Slot")+"</th><th>"+L("영웅","Hero")+"</th><th>"+L("원정 3스킬","Expedition skills")+"</th></tr></thead><tbody>";
+  [L("보병","Infantry"),L("창병","Lancer"),L("궁병","Marksman")].forEach((c,i)=>{const h=mine.hs[i];
+   if(!h){o+='<tr><td class="b">'+c+'</td><td class="note" colspan="2">'+L("미선택","not selected")+"</td></tr>";return;}
+   const L0=lf.filter(x=>x.h===h)[0],us=soloUnscored(h);
+   o+='<tr><td class="b">'+c+'</td><td class="b"><span class="strio"><span>'+hpic(h,"sm")+esc(HN(h))+"</span></span>"+'<div class="note">Gen '+h.gen+"</div></td><td>"+
+    L0.sk.map(x=>{const t=stTag[x.st];return "<div"+(x.st==="dead"?' style="opacity:.55"':"")+">"+sTag(x.e.slot==="X"?"X":x.e.slot)+esc(L(x.e.t,x.e.te||x.e.t))+
+     '<span class="tag t-'+t[0]+'">'+t[1]+(x.tg.length?" "+x.tg.map(p=>tgtName[p.tgt]+" "+p.v.toFixed(0)+"%").join(" · "):"")+"</span>"+
+     (us.indexOf(x.e)>=0?'<span class="tag t-warn">'+L("점수 외","unscored")+"</span>":"")+
+     (soloTrigDead(h,x.e,r)?'<span class="tag t-bad">'+L("점수에서 뺌","left out")+"</span>":"")+"</div>";}).join("")+"</td></tr>";});
+  o+="</tbody></table></div>";
+  // 병종별 스탯 — 위키 수치 · 병력 비중 · 화력 지분 · 버팀 지분 · f (지분은 soloStat 이 soloW 로 낸 값 그대로)
+  o+='<div class="xscroll"><table id="soloStat"><thead><tr><th>'+L("병종","Troop")+"</th><th>"+L("영웅 스탯","Hero stat")+"</th><th>"+L("전무 스탯","Gear stat")+"</th><th>"+L("병력 비중","Headcount")+"</th><th>"+
+   L("화력 지분","Firepower share")+'<div class="note">'+L("병력×공격×파괴력","troops×atk×leth")+"</div></th><th>"+L("버팀 지분","Staying share")+'<div class="note">'+L("병력×방어×체력","troops×def×hp")+"</div></th><th>f</th></tr></thead><tbody>";
+  mine.sc.stat.parts.forEach(p=>{const w=p.h?wikiStat(p.h):[null,null],used=p.sd>0||p.sh>0;
+   o+='<tr><td class="b">'+tgtName[p.cls]+"</td><td>"+(w[0]!=null?"+"+w[0]+"%":"—")+"</td><td>"+(w[1]!=null?"+"+w[1]+"%":"—")+"</td><td>"+(p.hc*100).toFixed(0)+"%</td><td>"+(p.sd*100).toFixed(1)+"%</td><td>"+(p.sh*100).toFixed(1)+"%</td><td>"+
+    (used?p.f.toFixed(3):'<span class="note">'+L("(안 쓰임)","(unused)")+"</span>")+"</td></tr>";});
+  o+="</tbody></table></div>";
+  const lh=String(SOLO_LH);   // 파괴력·체력 기본의 비 — 상수에서 읽는다(글자로 박으면 상수를 바꿔도 화면이 묵는다)
+  o+='<p class="cap">'+L("f = (1 + 기본 + 영웅 스탯) × (1 + 기본×"+lh+" + 전무 스탯) ÷ (1 + 기본) × (1 + 기본×"+lh+"). 스탯 × = (Σ 화력 지분 × f) × (Σ 버팀 지분 × f) = ",
+    "f = (1 + base + hero stat) × (1 + base×"+lh+" + gear stat) ÷ (1 + base) × (1 + base×"+lh+"). Stats × = (Σ firepower share × f) × (Σ staying share × f) = ")+mine.sc.st.toFixed(3)+
+   L(". 화력 지분은 병력 × 병사 1명의 공격 × 파괴력, 버팀 지분은 병력 × 방어 × 체력을 합이 1 이 되게 나눈 값입니다 — 병사 능력치(T10 · "+fcShort(fc)+")는 아래 「세대별 영웅 — 공식 위키」의 표.",
+    ". Firepower share = troops × one soldier's attack × lethality, staying share = troops × defense × health, each scaled to add up to 1 — the soldier stats (T10 · "+fcShort(fc)+") are in the table under “Heroes by generation — official wiki” below.")+"</p>";
+  // 버킷 점유 맵 — 솔로에서는 스킬 데미지 · 특정 병종 상대도 버킷 없는 계수로 들어간다(아래 줄 · SOLO_SKILL 이 비면 안 들어간다 — 캡션이 상수를 따른다)
+  const b=mine.sc.b,chip=sl=>'<span class="pill'+(b[sl]>1?" on":" empty")+'" title="'+esc(mine.src[sl].join(" / ")||L("비어 있음","empty"))+'">'+sl+" "+SLOTS[sl].n+" <b>"+b[sl].toFixed(2)+"</b></span>";
+  o+='<div class="callout co-key" id="bmap"><h3>'+L("🪣 버킷 점유 맵 — 내 조합 9스킬","🪣 Bucket map — my lineup's nine skills")+"</h3>"+
+   "<p><b>"+L("공격","Offense")+"</b> "+ATK_B.map(chip).join("")+"</p><p><b>"+L("방어","Defense")+"</b> "+DEF_B.map(chip).join("")+"</p>"+
+   (mine.xs.length?"<p><b>"+L("버킷 없는 계수","Unbucketed factors")+"</b> "+mine.xs.map(x=>'<span class="pill on">'+esc(x)+"</span>").join("")+"</p>":"")+
+   '<p class="cap">'+L("같은 버킷은 더하고 다른 버킷은 곱합니다(버킷 값 = 1 + Σ%). ","Same bucket adds, different buckets multiply (bucket = 1 + Σ%). ")+
+    (SOLO_SKILL.length?L("일반공격 모드에서만 스킬 데미지 · 특정 병종 상대 피해도 <b>버킷 없는 계수</b>(1 + 값 × 대상 병종 딜 지분)로 곱합니다(공성·수성 계산은 그대로 뺍니다) — 리더 셋끼리 비교하는 계산이라 빼면 그 스킬을 가진 영웅이 통째로 불리해지기 때문입니다.",
+    "Only in solo-march mode do skill damage and damage vs a troop type count, as <b>unbucketed factors</b> (1 + value × target damage share; rally and defense still leave them out) — this compares leader trios with each other, so leaving them out would penalise those heroes wholesale.")
+    :L("스킬 데미지 · 특정 병종 상대 피해는 공성 모드처럼 점수에 넣지 않습니다.","Skill damage and damage vs a troop type are left out of the score, as in rally mode."))+"</p></div>";
+  o+="</div>";
+ }
+ part.diag=o;o="";
+ // ③ 세대별 영웅 — 공식 위키. 카드의 수치는 스탯 항이 쓰는 것과 같은 표(WIKI_GEN · wikiStat)에서 읽는다.
+ const gh=SOLO_CLS.map(c=>HEROES.filter(h=>h.gen===g&&h.cls===c)[0]).filter(Boolean);
+ const pct2=v=>v!=null?"+"+v+"%":"—";
+ const ko=LANG!=="en",link=(x,i)=>'<a href="'+(ko&&x[2]?x[2]:x[1])+'" target="_blank" rel="noopener">'+i+" ↗</a>";
+ o+='<h2>{{n}} '+L("세대별 영웅 — 공식 위키","Heroes by generation — official wiki")+' <span class="tag t-warn">'+L("위키 수치","wiki figures")+"</span></h2>"+'<div class="panel" id="soloWiki">';
+ o+='<p class="cap">'+L("공식 위키의 세대 구분과 영웅 페이지 「원정」 스탯입니다 (<span data-k=\"at\">"+WIKI_AT+"</span> 수집). 위 스탯 × 는 이 수치로 계산합니다.",
+   "Generations and Expedition stats from the official wiki (collected <span data-k=\"at\">"+WIKI_AT+"</span>). The Stats × above is computed from these figures.")+"</p>";
+ o+='<p data-k="day"><b>Gen '+g+"</b> · "+(WIKI_DAY[g]!=null?L("서버 약 "+WIKI_DAY[g]+"일차부터 (서버마다 다릅니다)","from about server day "+WIKI_DAY[g]+" (varies by server)"):L("위키에 일차가 없습니다","no server day on the wiki"))+"</p>";
+ o+='<div class="xscroll"><table id="soloWikiGen"><thead><tr><th>'+L("병종","Troop")+"</th><th>"+L("영웅","Hero")+"</th><th>"+L("영웅 원정 공격력·방어력","Hero expedition attack/defense")+"</th><th>"+L("전용무기 원정 파괴력·HP","Gear expedition lethality/health")+"</th></tr></thead><tbody>"+
+  gh.map(h=>{const w=wikiStat(h);return '<tr data-id="'+h.id+'"><td class="b">'+tgtName[h.cls]+'</td><td><span class="strio"><span>'+hpic(h,"sm")+esc(HN(h))+'</span></span></td><td data-k="a">'+pct2(w[0])+'</td><td data-k="g">'+pct2(w[1])+"</td></tr>";}).join("")+"</tbody></table></div>";
+ const gens=Object.keys(WIKI_GEN).map(Number).sort((a,b)=>a-b);
+ o+='<details class="fold" id="soloWikiAll"><summary>'+L("전 세대 보기 (에픽 · Gen 1~"+maxG+")","All generations (epic · Gen 1–"+maxG+")")+'</summary><div class="xscroll"><table><thead><tr><th>'+L("세대","Gen")+"</th><th>"+L("영웅 원정 공격력·방어력","Hero attack/defense")+"</th><th>"+L("전용무기 원정 파괴력·HP","Gear lethality/health")+"</th><th>"+L("서버 일차","Server day")+"</th></tr></thead><tbody>"+
+  gens.map(k=>'<tr data-g="'+k+'"><td class="b">'+(k?"Gen "+k:L("에픽","Epic"))+"</td><td>"+pct2(WIKI_GEN[k][0])+"</td><td>"+pct2(WIKI_GEN[k][1])+"</td><td>"+(WIKI_DAY[k]!=null?WIKI_DAY[k]:"—")+"</td></tr>").join("")+"</tbody></table></div>"+
+  '<p class="cap">'+L("세대 값과 다른 영웅: ","Heroes that differ from their generation: ")+Object.keys(WIKI_GEN_EX).map(id=>{const w=wikiStat(byId[id]);return esc(HN(byId[id]))+" "+pct2(w[0])+" / "+pct2(w[1]);}).join(" · ")+"</p></details>";
+ // 병사 능력치 — 스탯 항의 병종 가중(soloW)이 읽는 표와 같은 표(TROOP_T10)에서, 선택한 불의 수정 레벨의 행만. 리더를 안 골라도 순위가 이 값에 기대므로 언제나 낸다
+ o+='<p data-k="unit"><b>'+L("병사 능력치 — T10 · ","Soldier stats — T10 · ")+fcShort(fc)+"</b> "+L("(병사 1명 · 세 병영 같은 레벨)","(one soldier · all three camps at the same level)")+"</p>"+
+  '<div class="xscroll"><table id="soloUnit"><thead><tr><th>'+L("병종","Troop")+"</th><th>"+L("공격","Attack")+"</th><th>"+L("방어","Defense")+"</th><th>"+L("체력","Health")+"</th><th>"+L("파괴력","Lethality")+"</th><th>"+L("공격×파괴력","Atk×Leth")+"</th><th>"+L("방어×체력","Def×HP")+"</th></tr></thead><tbody>"+
+  SOLO_CLS.map(c=>{const u=TROOP_T10[c][fc];return '<tr data-c="'+c+'"><td class="b">'+tgtName[c]+"</td><td>"+u[0]+"</td><td>"+u[1]+"</td><td>"+u[2]+"</td><td>"+u[3]+"</td><td>"+u[0]*u[3]+"</td><td>"+u[1]*u[2]+"</td></tr>";}).join("")+"</tbody></table></div>"+
+  '<p class="cap" data-k="unitsrc">'+L("위 「스탯 ×」의 화력 지분은 병력 × 공격 × 파괴력, 버팀 지분은 병력 × 방어 × 체력으로 나눕니다. 출처: whiteoutsurvival.wiki ","The firepower share in “Stats ×” above uses troops × attack × lethality, the staying share troops × defense × health. Source: whiteoutsurvival.wiki ")+
+  link(SOLO_SRC.wikiF,"「"+SOLO_SRC.wikiF[0]+"」")+L(" (게임 화면 "+TROOP_AT+") — 불의 수정 "+SOLO_FCS.length+" 이상과 T11 은 병종별 수치가 없어 고를 수 없습니다.",
+   " (game screenshots, "+TROOP_AT+") — Fire Crystal "+SOLO_FCS.length+"+ and T11 have no per-troop figures there, so they are not offered.")+"</p>";
+ o+='<blockquote class="wq" data-k="wq">“'+esc(SOLO_WQ.best[0])+"”"+(ko?'<span class="note">'+esc(SOLO_WQ.best[1])+L(" (우리 옮김)","")+"</span>":"")+
+  '<span class="note">— '+L("위키","wiki")+" "+link(SOLO_SRC.wikiL,"「"+SOLO_SRC.wikiL[0]+"」")+"</span></blockquote>";
+ o+="<p>"+L("위키 가이드는 스탯이 가장 좋은 영웅을 쓰라고 합니다. 이 도구는 스탯에 스킬을 곱해 순위를 내므로 위 추천이 「최신 세대 셋」과 다를 수 있습니다.",
+   "The wiki guide says to use the heroes with the best stats. This tool multiplies stats by skills, so the ranking above can differ from “the three newest heroes”.")+"</p>";
+ o+='<p class="cap">⚠ '+L("위키 영웅 페이지는 육성 조건(성급·전무 레벨)별 값을 적지 않습니다 — 여기 수치는 다 키웠을 때의 값입니다.","The wiki hero pages do not list values by star or gear level — these are fully-grown figures.")+"</p>";
+ o+='<p class="cap" data-k="src">'+L("출처: whiteoutsurvival.wiki — ","Source: whiteoutsurvival.wiki — ")+link(SOLO_SRC.wikiH,L("영웅","Heroes"))+" · "+link(SOLO_SRC.wikiT,L("서버 타임라인","Server timeline"))+" · "+link(SOLO_SRC.wikiL,L("편성 가이드","Lineup guide"))+"</p></div>";
+ part.wiki=o;o="";
+ // 칸별 순위 · 계산 방식과 한계 — 접기
+ o+='<div class="panel"><details class="fold" id="soloSlots"><summary>'+L("칸별 순위 — 그 칸에 그 영웅을 넣은 조합 중 최고 점수 순 (펼치기)","Per-slot ranking — each hero's best lineup in that slot (expand)")+'</summary><div class="xscroll"><table><thead><tr><th>#</th>'+
+  [L("보병","Infantry"),L("창병","Lancer"),L("궁병","Marksman")].map(c=>"<th>"+c+"</th>").join("")+"</tr></thead><tbody>";
+ for(let i=0;i<8;i++){if(!slots.some(s=>s[i]))break;
+  o+="<tr><td>"+(i+1)+"</td>"+slots.map(s=>{const x=s[i];return x?"<td>"+hpic(byId[x.id],"sm")+esc(HN(byId[x.id]))+' <span class="note">'+pc(x.s)+"</span></td>":"<td></td>";}).join("")+"</tr>";}
+ o+="</tbody></table></div></details>";
+ o+='<details class="fold" id="soloHow"><summary>'+L("계산 방식과 한계 (펼치기)","How this is calculated, and its limits (expand)")+"</summary>"+
+  "<p>"+L("<b>점수 = 스킬 × 스탯.</b> 스킬 = 세 영웅의 원정 스킬 9개를 버킷 규칙(같은 버킷은 더하고 다른 버킷은 곱함)으로 곱한 값. 스탯 = 화력 × 버팀 — 화력은 병종별 스탯 배율 f 를 <b>병력 × 병사의 공격 × 파괴력</b> 비중으로, 버팀은 <b>병력 × 방어 × 체력</b> 비중으로 가중한 합입니다(병사 능력치는 T10 · 선택한 불의 수정 레벨의 위키 값). 영웅 스탯과 전무 스탯은 <b>자기 병종 병사에게만</b> 더해지므로 병력 0% 인 병종의 영웅은 스킬로만 값이 매겨집니다.",
+   "<b>Score = skills × stats.</b> Skills = the three heroes' nine expedition skills under the bucket rule (same bucket adds, different buckets multiply). Stats = firepower × staying power — firepower weights each troop type's stat factor f by <b>troops × one soldier's attack × lethality</b>, staying power by <b>troops × defense × health</b> (soldier stats are the wiki's T10 figures at the selected Fire Crystal level). Hero and gear stats add <b>only to their own troop type</b>, so a hero whose troop type is at 0% counts only through skills.")+"</p>"+
+  "<p>"+L("가정: 계정 기본 스탯은 선택값(파괴력·체력 기본은 그 "+SOLO_LH+"배 · 세 병종 같음) · 병사는 T10 · 세 병영이 같은 불의 수정 레벨(선택값) · 보병 딜 가중 "+DW.infantry+" (병종 한정 스킬의 몫에만 — 스탯 항은 병사 능력치로 가중) · 모든 영웅 5성 · 전무 Lv.10 · 전무 상황 스킬 꺼짐 · ",
+   "Assumptions: account base stats as selected (lethality/health base at "+SOLO_LH+"× of that · same for all three troop types) · T10 troops with all three camps at the same Fire Crystal level (as selected) · infantry damage weight "+DW.infantry+" (troop-locked skill shares only — the stat term is weighted by soldier stats) · every hero 5★ · gear Lv.10 · situational gear skills off · ")+
+  (SOLO_SKILL.length?L("스킬 데미지 · 특정 병종 상대 피해는 버킷 없는 계수(이 모드에만 — 공성·수성 계산은 그대로 점수 외 · 특정 병종 상대는 상대 구성을 몰라 상한)","skill damage and damage vs a troop type as unbucketed factors (this mode only — rally and defense still leave them out · the latter an upper bound, the enemy mix is unknown)")
+   :L("스킬 데미지 · 특정 병종 상대 피해는 점수 외(공성 모드와 같음)","skill damage and damage vs a troop type left out (as in rally mode)"))+
+  L(" · 병종의 공격으로 켜지는 스킬은 그 병종이 0% 면 뺌 · 그 밖의 버킷 규칙은 공성 모드와 같음."," · skills triggered by a troop type's attacks are dropped when that type is at 0% · other bucket rules as in rally mode.")+"</p>"+
+  "<p>"+L("못 보는 것: 점수에 못 넣은 스킬(추가 피해 · 표식 대상 · 보호막 · 수치 미확인 등 — 레니는 셋 다)이 있는 영웅은 점수가 하한입니다 · 육성 상태 — 최신 세대를 덜 키웠으면 1위가 대부분 바뀝니다 · 상대 편성 · T10 이 아닌 병사 · 병력 수.",
+   "Not modelled: heroes with unscored skills (extra damage, marked targets, shields, unconfirmed values — all three of Renee's) score as a lower bound · growth — if your newest heroes are not maxed the top lineup usually changes · the enemy lineup, troops other than T10 · troop counts.")+"</p>"+
+  // 불의 수정 병종 스킬 — 이름과 레벨은 TROOP_FC_SKILL 에서 읽는다(효과 요지는 data.js 의 그 표 위 주석)
+  '<p data-k="fcskill">'+L("불의 수정 병종 스킬은 점수 외입니다: ","Fire Crystal troop skills are not scored: ")+
+   SOLO_CLS.map(c=>tgtName[c]+" "+TROOP_FC_SKILL[c].map(x=>x[0]+" ("+L("불의 수정 "+x[1],"FC"+x[1])+")").join(" · ")).join(" / ")+
+   L(" — 전부 확률 · 조건부 효과라 병사 능력치처럼 가중에 넣지 않았고, Crystal Shield 는 비율이 아니라 고정 피해를 상쇄합니다."," — all of them are chance-based or conditional, so they are not folded into the soldier-stat weights, and Crystal Shield offsets a flat amount of damage rather than a percentage.")+"</p>"+
+  "<p>"+L("리더 2·3번 스킬 값은 조이너용 1번 스킬만큼 검증되지 않았습니다.","Leader skills 2–3 are not as well verified as the joiner skill (skill 1).")+" "+
+  L("어느 조합이 실제로 이기는지는 이 도구로 가릴 수 없습니다 — 솔로 행군의 실측 자료가 없습니다.","Which lineup actually wins cannot be settled here — there is no solo-march battle data.")+"</p>"+
+  // 테스트가 박는 것은 기본 스탯 SOLO_BASE_DEF 한 값이다 — 다른 값에서는 궁병 1순위가 바뀌는 세대가 있다(예: Gen 12 · 60/40 · 400% 는 알론소). 그 범위를 문장에 적는다
+  "<p>"+(SOLO_SKILL.length?L("검사: Ton 영상의 60/40 궁병 순서(브레들리 1순위 · 알론소·그렉·린이 그웬·블랑쉬보다 위)를 이 계산이 지키는지 테스트가 매번 확인합니다 — 계정 기본 스탯 "+SOLO_BASE_DEF+"% 에서만 확인하며, 다른 기본 스탯에서는 1순위가 바뀌는 세대가 있습니다. 레니(60/40 의 핵심 창병)는 못 맞힙니다.",
+   "Checks: the tests confirm on every run that this keeps the 60/40 marksman order from Ton's video (Bradley first · Alonso, Greg and Lynn above Gwen and Blanchette) — checked at "+SOLO_BASE_DEF+"% account base stats only; at other base stats the top marksman changes in some generations. It does not reproduce Renee as the key 60/40 lancer.")
+   :L("검사: 스킬 데미지를 점수에서 빼면 이 계산은 Ton 영상의 60/40 궁병 순서(브레들리 1순위)를 재현하지 못합니다 — 테스트는 계정 기본 스탯 "+SOLO_BASE_DEF+"% 에서 잰 그 측정값을 박아 둡니다. 레니(60/40 의 핵심 창병)도 못 맞힙니다.",
+   "Checks: with skill damage left out this calculation does not reproduce the 60/40 marksman order from Ton's video (Bradley first) — the tests pin that measurement, taken at "+SOLO_BASE_DEF+"% account base stats. It does not reproduce Renee as the key 60/40 lancer either."))+
+  ' <a href="'+SOLO_SRC.ton[1]+'" target="_blank" rel="noopener">'+L("Ton 영상 ↗","Ton's video ↗")+"</a></p></details></div>";
+ part.more=o;
+ const NUM=["①","②","③","④"];let k=0;
+ setOut(["rank","diag","wiki","more"].map(key=>part[key]?part[key].replace("{{n}}",()=>NUM[k++]):"").join(""));
+}
+
 function render(d){
+ if(d.mode==="solo")return renderSolo(d);
  const {mode,leaders,picks,r,buck,src,cls,leaderOnly,unknown,offs,base,s0,wg,wstat,wmul,wDmg,wSur,rank,ctr,gcap,comp,rivals,near,combos}=d;
  // 섹션을 조각으로 모았다가 맨 끝에서 순서대로 잇는다. 번호({{n}})는 그때 매긴다 — 카운터처럼 있을 때만 나오는 섹션이 있어서다.
  let o="";const part={};
@@ -132,7 +278,7 @@ function render(d){
    '<p class="cap">'+L('창병의 후열 침투는 <b>20% 확률</b>입니다(100% 아님). "창병이 궁병을 순삭한다"는 표현은 실제 수치보다 과장돼 있습니다.','The lancer back-line bypass is a <b>20% chance</b>, not 100%. Phrases like "their lancers delete your marksmen instantly" overstate what the numbers support.')+'</p>'+
    '<div class="xscroll"><table class="hgrid"><thead><tr><th>'+L("병종","Type")+'</th><th>'+L("배치","Row")+'</th><th>'+L("공격","Atk")+'</th><th>'+L("방어","Def")+'</th><th>'+L("체력","HP")+'</th><th>'+L("치명","Leth")+'</th></tr></thead><tbody>'+
    MECH.stat.map(r=>"<tr><td>"+r[0]+"</td><td>"+r[1]+"</td><td>"+r[2]+"</td><td>"+r[3]+"</td><td>"+r[4]+"</td><td>"+r[5]+"</td></tr>").join("")+"</tbody></table></div>"+
-   '<p class="cap">'+L("T10 기준. 사수는 공격·치명 최고 / 방어·체력 최저, 보병은 반대. 창병은 균형형.","At T10. Marksmen top attack and lethality, bottom defense and health; infantry the reverse; lancers balanced.")+'</p>'+
+   '<p class="cap">'+L("T10 · 불의 수정 없음 기준 — 공식 위키 「Fire Crystal Troop Stats」 값으로, 일반공격 모드의 병사 능력치 표와 같습니다. 보병은 방어·체력 최고 · 공격·치명 최저, 사수는 방어·체력 최저이고 공격·치명은 창병과 같습니다.","At T10 with no Fire Crystal — official wiki “Fire Crystal Troop Stats” figures, the same as the troop table in Solo march mode. Infantry have the highest defense and health and the lowest attack and lethality; marksmen have the lowest defense and health and the same attack and lethality as lancers.")+'</p>'+
    "</div>";
   o+="</div>";}
  part.cls=o;o="";
@@ -466,11 +612,12 @@ function mountPresets(boxId,ids){
   ids.forEach(id=>document.getElementById(id).dispatchEvent(new Event("input",{bubbles:true})));};
 }
 function showSum(sumId,ids){
- const v=ids.map(id=>+document.getElementById(id).value||0), t=v[0]+v[1]+v[2];
+ const raw=ids.map(id=>+document.getElementById(id).value||0),v=raw.map(x=>Math.max(0,x)), t=v[0]+v[1]+v[2];   // 계산(calc)과 같이 음수는 0 으로 읽는다
  const el=document.getElementById(sumId);
+ const n=t>0?v.map(x=>(x/t*100).toFixed(0)).join("/"):"";
+ if(raw.some(x=>x<0)){el.innerHTML=L("⚠️ 음수는 0 으로 읽습니다"+(n?" → <b>"+n+"</b> 로 계산합니다.":"."),"⚠️ Negative entries are read as 0"+(n?" → calculated as <b>"+n+"</b>.":"."));return;}
  if(t===0){el.textContent="";return;}
  if(t===100){el.textContent="";return;}
- const n=v.map(x=>(x/t*100).toFixed(0)).join("/");
  el.innerHTML=L("⚠️ 입력 합이 <b>"+t+"</b>입니다 → <b>"+n+"</b> 로 정규화해서 계산합니다. 의도한 비율이 맞는지 확인하세요.","⚠️ Your entries add to <b>"+t+"</b> → normalised to <b>"+n+"</b> for the calculation. Check that this is the ratio you meant.");
 }
 
@@ -485,7 +632,7 @@ const genLbl=h=>h.gen?"G"+h.gen:L("에픽","Epic");
 function syncPicker(selId,sumId,gridId){
  const h=byId[document.getElementById(selId).value];
  document.getElementById(sumId).innerHTML=h
-   ? hpic(h)+"<span>"+esc(HN(h))+'</span><span class="cap">'+genLbl(h)+(h.s?" · "+L("시트","sheet"):"")+"</span>"
+   ? hpic(h)+"<span>"+esc(HN(h))+'</span><span class="cap">'+genLbl(h)+(h.s?'<span class="sheetb"> · '+L("시트","sheet")+"</span>":"")+"</span>"
    : '<span class="cap">'+S("pick")+"</span>";
  const grid=document.getElementById(gridId);
  if(grid)[].forEach.call(grid.querySelectorAll(".pk"),b=>{
@@ -506,7 +653,7 @@ function mountPicker(selId,detId,sumId,gridId,cls){
   HEROES.filter(h=>h.cls===cls).sort((a,b)=>a.gen-b.gen||HN(a).localeCompare(HN(b)))
    .map(h=>'<button type="button" class="pk" data-id="'+h.id+'" title="'+esc(HN(h))+'">'+
      hpic(h)+"<b>"+esc(HN(h))+"</b><i>"+genLbl(h)+
-     (h.s?'<span class="tag t-ok">'+L("시트","sheet")+"</span>":"")+"</i></button>").join("");
+     (h.s?'<span class="tag t-ok sheetb">'+L("시트","sheet")+"</span>":"")+"</i></button>").join("");   // sheetb — 일반공격 모드에서는 CSS 가 감춘다(#tab-comp.solo)
  grid.onclick=e=>{const b=e.target.closest(".pk"); if(!b)return;
   const sel=document.getElementById(selId);
   sel.value=b.dataset.id;
@@ -539,15 +686,18 @@ function luClean(x){
  if(!a3(x.l)||!a3(x.w)||!a3(x.r)||!a3(x.e))return null;
  const num=(v,max)=>{const t=String(v==null?"":v).trim();if(t==="")return "";const n=+t;return isFinite(n)?String(Math.max(0,Math.min(max,n))):"";};
  const g=String(x.g),maxGen=Math.max.apply(null,HEROES.map(h=>h.gen||0));
- return {m:x.m==="defender"?"defender":"rally",
+ return {m:x.m==="defender"||x.m==="solo"?x.m:"rally",
   l:x.l.map((id,i)=>{const h=byId[id];return h&&h.cls===LU_CLS[i]?h.id:"";}),   // 없어진 영웅 · 병종이 안 맞는 id 는 빈 칸으로
   w:x.w.map(v=>num(v,10)),r:x.r.map(v=>num(v,9999)),e:x.e.map(v=>num(v,9999)),
-  g:g==="99"||(/^\d+$/.test(g)&&+g>=1&&+g<=maxGen)?String(+g):"99",sk:x.sk?1:0,t:+x.t||0};   // String(+g) — "007" 같은 값이 select 에 없는 옵션으로 들어가 칸이 비지 않게
+  g:g==="99"||(/^\d+$/.test(g)&&+g>=1&&+g<=maxGen)?String(+g):"99",sk:x.sk?1:0,t:+x.t||0,   // String(+g) — "007" 같은 값이 select 에 없는 옵션으로 들어가 칸이 비지 않게
+  b:SOLO_BASES.indexOf(+x.b)>=0&&String(x.b).trim()!==""?String(+x.b):String(SOLO_BASE_DEF),   // 일반공격의 계정 기본 스탯 — 옛 저장값(필드 없음)은 기본값
+  // 일반공격의 병영 불의 수정 — 문자열 · 숫자만 받는다(배열 [5] 도 +[5]===5 라 걸러야 한다) · 목록 밖이거나 옛 저장값(필드 없음)이면 0
+  fc:(typeof x.fc==="string"||typeof x.fc==="number")&&String(x.fc).trim()!==""&&SOLO_FCS.indexOf(+x.fc)>=0?String(+x.fc):String(SOLO_FC_DEF)};
 }
 function luKey(s){return [s.m,s.l.join(","),s.r.map(v=>+v||0).join("/"),s.g].join("|");}
 function luState(){
  const v=id=>document.getElementById(id).value;
- return luClean({m:document.getElementById("mAtk").classList.contains("on")?"rally":"defender",
+ return luClean({m:modeNow(),b:v("soloBase"),fc:v("soloFc"),
   l:["hInf","hLan","hMar"].map(v),w:["wInf","wLan","wMar"].map(v),r:["r1","r2","r3"].map(v),e:["e1","e2","e3"].map(v),
   g:v("gcap"),sk:document.getElementById("skHeavy").checked?1:0});
 }
@@ -567,16 +717,26 @@ function histPush(list,s){
  const k=luKey(s);
  return [Object.assign({},s,{t:Date.now()})].concat(list.filter(x=>luKey(x)!==k)).slice(0,HIST_MAX);
 }
+// 모드 셋 — 공성 · 수성 · 일반공격(솔로). 솔로면 상대 병비 줄과 「상대 스킬 데미지」를 숨기고(카운터표는 랠리·수성 표다),
+// 전무 레벨 칸은 흐리게 둔다(솔로 추천은 Lv.10 가정이고 상황 스킬은 꺼진다 — 값을 안 쓴다). 대신 계정 기본 스탯을 보인다.
 function setMode(m){
- const d=m==="defender";
- document.getElementById(d?"mDef":"mAtk").classList.add("on");document.getElementById(d?"mAtk":"mDef").classList.remove("on");
- document.getElementById("eLab").innerHTML=d?S("lbEnD"):S("lbEnA");
+ const btn={rally:"mAtk",defender:"mDef",solo:"mSolo"},solo=m==="solo";
+ Object.keys(btn).forEach(k=>{const el=document.getElementById(btn[k]);if(el)el.classList.toggle("on",k===m);});
+ document.getElementById("eLab").innerHTML=m==="defender"?S("lbEnD"):S("lbEnA");
+ const hide=(id,h)=>{const el=document.getElementById(id);if(el)el.hidden=h;};
+ hide("eBox",solo);hide("skBox",solo);hide("soloBaseBox",!solo);hide("soloFcBox",!solo);hide("assumpSolo",!solo);
+ ["wInf","wLan","wMar"].forEach(id=>{const el=document.getElementById(id);if(el)el.classList.toggle("wdim",solo);});
+ // 솔로 화면에는 「시트」라는 말이 없다(사용자 결정) — 머리 설명을 모드에 맞게 바꾸고, 픽커의 시트 배지는 CSS(#tab-comp.solo .sheetb)가 감춘다
+ const tc=document.getElementById("tab-comp");if(tc)tc.classList.toggle("solo",solo);
+ const sub=document.getElementById("sub");if(sub)sub.innerHTML=S(solo?"subSolo":"sub");
 }
 function luApply(s){
  const set=(ids,vals)=>ids.forEach((id,i)=>{document.getElementById(id).value=vals[i];});
  setMode(s.m);
  set(["gcap"],[s.g]);set(["hInf","hLan","hMar"],s.l);set(["wInf","wLan","wMar"],s.w);set(["r1","r2","r3"],s.r);set(["e1","e2","e3"],s.e);
  document.getElementById("skHeavy").checked=!!s.sk;
+ document.getElementById("soloBase").value=s.b;
+ document.getElementById("soloFc").value=s.fc;
  PICKERS.forEach(p=>syncPicker(p[0],p[2],p[3]));
 }
 // 리더 픽커를 열어 둔 동안은 "머문" 게 아니다 — 다음 리더를 고르는 중이다. 리더 셋을 차례로 바꿀 때 격자를 훑는 몇 초가
@@ -609,12 +769,12 @@ function histDraw(){
    L("눌러서 불러옵니다 · 이 브라우저에만 저장됩니다","Click one to load it · stored in this browser only")+'</div><div class="hrow">'+
   list.map(x=>{
    const ratio=x.r.map(v=>+v||0).join("/"),k=esc(luKey(x)).replace(/"/g,"&quot;");
-   const tip=x.l.filter(Boolean).map(nm).join(" · ")+" — "+(x.m==="defender"?L("수성","Garrison"):L("공성","Rally"))+" · "+ratio+" · "+
+   const tip=x.l.filter(Boolean).map(nm).join(" · ")+" — "+(x.m==="defender"?L("수성","Garrison"):x.m==="solo"?L("일반공격","Solo march")+" · "+x.b+"%"+(x.fc!==String(SOLO_FC_DEF)?" · "+fcShort(+x.fc):""):L("공성","Rally"))+" · "+ratio+" · "+
     (x.g==="99"?L("세대 전체","all generations"):L("Gen "+x.g+" 이하","Gen "+x.g+" and below"))+
-    (x.e.some(v=>+v>0)?" · "+L("상대 ","enemy ")+x.e.map(v=>+v||0).join("/"):"");
+    (x.m!=="solo"&&x.e.some(v=>+v>0)?" · "+L("상대 ","enemy ")+x.e.map(v=>+v||0).join("/"):"");   // 일반공격은 상대 병비를 안 쓴다 — 랠리에서 넣어 둔 값이 남아 있어도 안 적는다
    // 초상은 hpic 을 안 쓴다 — 그림을 못 불러와도 alt(영웅 이름)가 그 자리에 남아야 누구의 편성인지 읽힌다
    return '<span class="hchip"><button type="button" class="hgo" data-k="'+k+'" title="'+tip+'" aria-label="'+L("불러오기: ","Load: ")+tip+'">'+
-    "<i>"+(x.m==="defender"?"🛡️":"⚔️")+"</i>"+
+    "<i>"+(x.m==="defender"?"🛡️":x.m==="solo"?"🏃":"⚔️")+"</i>"+
     x.l.map(id=>id?'<img class="hpic sm" loading="lazy" alt="'+nm(id)+'" src="img/heroes/'+encodeURIComponent(id)+'.webp">':'<i class="hnone">–</i>').join("")+
     "<b>"+ratio+'</b><span class="cap">'+(x.g==="99"?L("전체","All"):"G"+x.g)+"</span></button>"+
     '<button type="button" class="hx" data-k="'+k+'" title="'+L("이 편성 지우기","Remove this lineup")+'" aria-label="'+L("지우기: ","Remove: ")+tip+'">✕</button></span>';
@@ -634,15 +794,21 @@ function histDel(k){
 
 // ── 셀렉트 재구성 (언어 전환 시 재호출) ──
 function rebuildSelects(){
- const keep={hInf:0,hLan:0,hMar:0,gcap:0};
+ const keep={hInf:0,hLan:0,hMar:0,gcap:0,soloBase:0,soloFc:0};
  Object.keys(keep).forEach(id=>{keep[id]=document.getElementById(id).value;});
  const mk=(sel,cls)=>{const el=document.getElementById(sel);
   el.innerHTML='<option value="">'+S("pick")+"</option>"+HEROES.filter(h=>h.cls===cls)
    .sort((a,b)=>a.gen-b.gen||HN(a).localeCompare(HN(b)))
    .map(h=>'<option value="'+h.id+'">'+HN(h)+" ("+(h.gen?"Gen"+h.gen:L("에픽","Epic"))+")</option>").join("");};
  mk("hInf","infantry");mk("hLan","lancer");mk("hMar","marksman");
+ // 세대 목록은 데이터의 최대 세대에서 센다 — 글자로 박아 두면 새 세대를 넣을 때 이 자리를 또 놓친다(Gen 18 이 그랬다)
+ const maxGen=Math.max.apply(null,HEROES.map(h=>h.gen||0));
  document.getElementById("gcap").innerHTML='<option value="99">'+L("전체","All")+"</option>"+
-  [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17].map(g=>'<option value="'+g+'">'+(LANG==="en"?"Gen "+g+" and below":"Gen "+g+" 이하")+"</option>").join("");
+  Array.from({length:maxGen},(_,i)=>i+1).map(g=>'<option value="'+g+'">'+(LANG==="en"?"Gen "+g+" and below":"Gen "+g+" 이하")+"</option>").join("");
+ // 일반공격의 계정 기본 스탯 — 옵션 글자(「기본」)가 언어를 따른다
+ document.getElementById("soloBase").innerHTML=SOLO_BASES.map(b=>'<option value="'+b+'">'+b+"%"+(b===SOLO_BASE_DEF?L(" (기본)"," (default)"):"")+"</option>").join("");
+ // 병영 불의 수정 — 레벨 목록은 병사 능력치 표(TROOP_T10)의 행 수에서 센다
+ document.getElementById("soloFc").innerHTML=SOLO_FCS.map(f=>'<option value="'+f+'">'+fcLong(f)+(f===SOLO_FC_DEF?L(" (기본)"," (default)"):"")+"</option>").join("");
  Object.keys(keep).forEach(id=>{if(keep[id])document.getElementById(id).value=keep[id];});
  PICKERS.forEach(p=>mountPicker(p[0],p[1],p[2],p[3],p[4]));
  closeOnOutside();
@@ -657,6 +823,8 @@ function rebuildSelects(){
  document.getElementById("hInf").value="jeronimo";
  document.getElementById("hLan").value="mia";
  document.getElementById("hMar").value="alonso";
+ document.getElementById("soloBase").value=String(SOLO_BASE_DEF);
+ document.getElementById("soloFc").value=String(SOLO_FC_DEF);
  // 마지막 편성이 저장돼 있으면 기본값 대신 그것으로 연다
  const saved=luRead().cur;
  if(saved)luApply(saved); else PICKERS.forEach(p=>syncPicker(p[0],p[2],p[3]));
@@ -664,9 +832,16 @@ function rebuildSelects(){
  const touched=()=>{showSums();calc();luTrack();};
  document.getElementById("mAtk").onclick=()=>{setMode("rally");calc();luTrack();};
  document.getElementById("mDef").onclick=()=>{setMode("defender");calc();luTrack();};
+ document.getElementById("mSolo").onclick=()=>{setMode("solo");calc();luTrack();};
  document.getElementById("lgKo").onclick=()=>setLang("ko");
  document.getElementById("lgEn").onclick=()=>setLang("en");
  // 📍 "이 병비로 보기" — 시트 카드가 안내한 행의 병비를 내 병비 칸에 넣는다. #out 은 calc 마다 통째로 갈리므로 위임으로 듣는다.
+ // 🏃 「이 조합으로 보기」(일반공격 순위표) — data-l="보,창,궁". 같은 위임 자리에서 듣는다(#out 은 통째로 갈린다).
+ document.getElementById("out").addEventListener("click",ev=>{
+  const l=ev.target&&ev.target.closest?ev.target.closest("[data-l]"):null;if(!l)return;
+  l.getAttribute("data-l").split(",").forEach((id,i)=>{document.getElementById(["hInf","hLan","hMar"][i]).value=id;});
+  PICKERS.forEach(p=>syncPicker(p[0],p[2],p[3]));
+  touched();});
  document.getElementById("out").addEventListener("click",ev=>{
   const b=ev.target&&ev.target.closest?ev.target.closest("[data-r]"):null;if(!b)return;
   b.getAttribute("data-r").split(",").forEach((v,i)=>{document.getElementById("r"+(i+1)).value=v;});
@@ -684,7 +859,7 @@ function rebuildSelects(){
   // 지웠으면 그 자리에 온 칩의 ✕, 불러왔으면 맨 앞 칩(방금 떠난 편성 — 한 번 더 누르면 되돌아간다)
   if(had){const list=box.querySelectorAll(del?".hx":".hgo"),t=list[del?Math.min(i,list.length-1):0];if(t)t.focus();}
  });
- ["hInf","hLan","hMar","wInf","wLan","wMar","r1","r2","r3","e1","e2","e3","gcap","skHeavy"].forEach(id=>{
+ ["hInf","hLan","hMar","wInf","wLan","wMar","r1","r2","r3","e1","e2","e3","gcap","skHeavy","soloBase","soloFc"].forEach(id=>{
   const el=document.getElementById(id);el.addEventListener("change",touched);el.addEventListener("input",touched);});
  applyStatic();
  showSums();

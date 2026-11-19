@@ -8,3 +8,6 @@ package-lock.json
 
 # 시뮬레이션 산출물 (tools/sim)
 tools/sim/out/
+
+# 작업 지시서 원본 — 로컬 참고용이라 저장소에 올리지 않는다(내용은 CLAUDE.md 「버킷 엔진」 절이 정리한다)
+BUCKET-ENGINE-PROMPT.md

@@ -56,7 +56,7 @@
 // s:1 = Ton 시트의 **조이너 명단**에 오른 영웅 (19명). 리더로만 나오는 영웅은 붙이지 않는다 —
 //       이 플래그를 쓰는 곳이 ⑤ 의 "시트 등재 영웅만" 조이너 추천 하나뿐이기 때문이다.
 //       2026-09-01 갱신(시트 Gen 10+ 탭 신설): 범례의 "Sergey = Bahiti, Lumak Bokan" 과
-//       Gen 1 행 대체 조이너 Ling Xue 를 반영해 룸 보겐·료우키를 넣고,
+//       Gen 1 행 대체 조이너 Ling Xue 를 반영해 룸 보겐·료유키를 넣고,
 //       시트에 리더로만 나오는 몰리·알론소·그렉을 뺐다. 조이너 명단 자체는 Gen 8 이하 그대로다.
 const HEROES = [
 // ── Epic (원정스킬 2개, 전용무기 없음) ──
@@ -84,7 +84,7 @@ const HEROES = [
 {id:"gina",kr:"지나",en:"Gina",cls:"marksman",gen:0,rar:"epic",
  exp:[{n:"Endurance Training",slot:"ECO",v:0,t:"체력 소모 −20%",te:"stamina cost −20%"},
       {n:"Quick Paced",slot:"ECO",v:0,t:"사냥 행군 속도 +100%",te:"hunting march speed +100%"}],w:null},
-{id:"lingxue",s:1,kr:"료우키",en:"Ling Xue",cls:"lancer",gen:0,rar:"epic",
+{id:"lingxue",s:1,kr:"료유키",en:"Ling Xue",cls:"lancer",gen:0,rar:"epic",
  exp:[{n:"Fearsome Aura",slot:"H",v:.20,t:"적 전 부대 공격력 −20%",te:"all enemy troops attack −20%"},
       {n:"Total Control",slot:"ECO",v:0,t:"훈련 속도 +20%",te:"training speed +20%"}],w:null},
 // ── Gen 1 ──
@@ -313,7 +313,8 @@ const HEROES = [
 {id:"vulcanus",kr:"올카누스",en:"Vulcanus",cls:"marksman",gen:13,rar:"leg",
  exp:[{n:"Raging Storm",slot:"H",v:.20,t:"적 전 부대 공격력 −20%",te:"all enemy troops attack −20%"},
       {n:"Breaker Steel",slot:"SKILL",v:.20,p:"5공격마다",pe:"every 5th attack",t:"5공격마다 추가피해 +100%",te:"every 5th attack: +100% extra damage"},
-      {n:"True Strike",slot:"X",k:"dmg",v:.60,tgt:"marksman",t:"적 보·창 방어력 −60% & 궁병 공격력 +60%",te:"enemy infantry & lancer defense −60% and marksman attack +60%"}],
+      {n:"True Strike",slot:"X",k:"dmg",v:.20,tgt:"marksman",p:"3턴마다 1턴",pe:"1 turn every 3 turns",
+       t:"3턴마다 1턴 적 보·창 방어력 −60% & 궁병 공격력 +60%",te:"every 3 turns, for 1 turn: enemy infantry & lancer defense −60% and marksman attack +60%"}],
  w:{side:"rally",stat:"Attack",name:"Born King"}},
 {id:"flora",kr:"플로라",en:"Flora",cls:"lancer",gen:13,rar:"leg",
  exp:[{n:"Enmiring Vines",slot:"G",v:.25,p:"50%",pe:"50% chance",pc:.5,
@@ -392,14 +393,14 @@ const HEROES = [
       {n:"Poison Tips",slot:"SKILL",also:{slot:"G",v:null},k:"dmg",v:.50,tgt:"lancer",p:"2공격마다",pe:"every 2nd attack",
        t:"창병 2공격마다 추가피해 +100% · 대상 받는 피해 +25%",te:"lancers every 2nd attack: +100% extra damage, target takes +25% damage"}],
  w:{side:"rally",stat:"Attack",name:"Typhoon Drums"}},
-{id:"aiden",kr:"에이든",en:"Aiden",cls:"infantry",gen:17,rar:"leg",
+{id:"aiden",kr:"에이단",en:"Aiden",cls:"infantry",gen:17,rar:"leg",
  exp:[{n:"Starfire Wall",slot:"DEF",v:.20,p:"40%",pe:"40% chance",
        t:"보병 40% 확률로 전 부대 방어력 +50% 1턴",te:"infantry: 40% chance to give all troops +50% defense for 1 turn"},
       {n:"Scarlet Brigade",slot:"B",v:.15,t:"전 부대 공격력 +15% / 방어력 +10%",te:"all troops attack +15% / defense +10%",also:{slot:"DEF",v:.10}},
       {n:"Rush",slot:"B",v:.25,p:"2턴마다 1턴",pe:"1 turn every 2 turns",
        t:"2턴마다 1턴 전 부대 공격력 +50%",te:"every 2 turns: all troops attack +50% for 1 turn"}],
  w:{side:"defender",stat:"Attack",name:"Guardians of Iron"}},
-{id:"bertha",kr:"버사",en:"Bertha",cls:"lancer",gen:17,rar:"leg",
+{id:"bertha",kr:"베르타",en:"Bertha",cls:"lancer",gen:17,rar:"leg",
  exp:[{n:"Dissection",slot:"E",v:.25,t:"전 부대 파괴력 +25%",te:"all troops lethality +25%"},
       {n:"Vengeance",slot:"X",k:"dmg",v:.625,tgt:"lancer",also:{slot:"X",k:"dmg",v:.30,tgt:"marksman"},p:"2공격마다",pe:"every 2nd attack",
        t:"창병 2공격마다 피해 +125% · 궁병 공격력 +30% 1턴",te:"lancers every 2nd attack: +125% damage; marksmen +30% attack for 1 turn"},
@@ -412,8 +413,95 @@ const HEROES = [
        t:"궁병 50% 확률 추가피해 +100% · 궁병 피해량 +40% 1턴",te:"marksmen: 50% chance of +100% extra damage; marksman damage +40% for 1 turn"},
       {n:"Trajectoids",slot:"VSTROOP",k:"dmg",v:.30,tgt:"marksman",p:"2공격마다",pe:"every 2 attacks",
        t:"궁병 2공격마다 적 궁병에 피해 +60%",te:"marksmen every 2 attacks: +60% damage vs enemy marksmen"}],
- w:{side:"rally",stat:"Lethality",name:"Doom Patrol"}}
+ w:{side:"rally",stat:"Lethality",name:"Doom Patrol"}},
+// ── Gen 18 (2026-11-17) ──
+// 스킬 원문의 출처는 이번에는 **위키 하나**다(whiteoutsurvival.wiki 영문·국문 영웅 페이지) — wosheroes 에 Gen 18 페이지가 아직 없다(404).
+// 슬롯은 기존 규칙(원문 한 줄 · 같은 문장을 쓰는 선례)으로 정했다. 판단이 갈린 세 자리(⚠)는 CLAUDE.md 「Gen 18」 절에 적었다.
+// ⚠ 요툰 Tsunami Strike — "2턴마다" 1턴 → 시간평균 ×1/2(.30 → .15). 병종 한정 파괴력을 bk:"E" 로 버킷에 넣을 선례가 없어(bk 는 A·D·DEF 뿐) bk 없이 둔다.
+// ⚠ 니콜라 Static Tips — 도미니카 Spiky Assault · 베르타 Lethal Precision 과 같은 꼴(X 창병 .60 · bk 없음). 대상 방어↓(1턴) 몫은 지속 환산 자료가 없어 v:null.
+// ⚠ 아이시아 Scorching Tides — 올카누스 True Strike 와 같은 문장이다. "3턴마다" 1턴이라 환산값 .20 을 넣었다.
+//   (올카누스 쪽은 원값 .60 이 들어가 있었다 — 2026-11-18 같은 환산 .20 으로 맞췄다. 위키 영문 "for 1 turn" · 국문 「3턴마다 … 1턴간 지속」.
+//    방어↓ 몫은 둘 다 값을 안 넣었다 — 올카누스는 also 도 없다. 점수 외 명단을 바꾸지 않으려고 그대로 둔다.)
+{id:"jordan",kr:"요툰",en:"Jordan",cls:"infantry",gen:18,rar:"leg",
+ exp:[{n:"Blessings of the Deep",slot:"C",v:.25,t:"전 부대 체력 +25%",te:"all troops health +25%"},
+      {n:"Tsunami Strike",slot:"X",k:"dmg",v:.15,tgt:"mar+lan",also:{slot:"F",v:.15},p:"2턴마다 1턴",pe:"1 turn every 2 turns",
+       t:"2턴마다 1턴 창병·궁병 파괴력 +30% · 적 방어력 −30%",te:"every 2 turns, for 1 turn: lancer & marksman lethality +30%, enemy defense −30%"},
+      {n:"Unbreakable Dam",slot:"D",v:null,unsure:1,tgt:"infantry",
+       t:"보병 일반공격 받피 −25% / 스킬 받피 −30%",te:"infantry: normal-attack damage taken −25% / skill damage taken −30%"}],
+ w:{side:"defender",stat:"Defense",name:"Wavebreakers"}},
+{id:"nikola",kr:"니콜라",en:"Nikola",cls:"lancer",gen:18,rar:"leg",
+ exp:[{n:"Static Frailty",slot:"H",v:.25,t:"적 전 부대 공격력 −25%",te:"all enemy troops attack −25%"},
+      {n:"Static Tips",slot:"X",k:"dmg",v:.60,tgt:"lancer",also:{slot:"F",v:null,unsure:1},
+       t:"창병 공격당 피해 +60% · 대상 방어력 −25% 1턴",te:"lancers: +60% damage per attack; target defense −25% for 1 turn"},
+      {n:"Resonance Upgrade",slot:"X",k:"sur",v:.15,tgt:"inf+mar",bk:"D",also:{slot:"X",k:"dmg",v:.15,tgt:"inf+mar",bk:"A"},
+       t:"보병·궁병 받는 피해 −15% · 피해량 +15%",te:"infantry & marksmen: damage taken −15%, damage dealt +15%"}],
+ w:{side:"rally",stat:"Defense",name:"Field Generator"}},
+{id:"aisha",kr:"아이시아",en:"Aisha",cls:"marksman",gen:18,rar:"leg",
+ exp:[{n:"Fire Armor",slot:"D",v:.25,t:"전 부대 받는 피해 −25%",te:"all troops damage taken −25%"},
+      {n:"Scorching Tides",slot:"X",k:"dmg",v:.20,tgt:"marksman",also:{slot:"F",v:null,unsure:1},p:"3턴마다 1턴",pe:"1 turn every 3 turns",
+       t:"3턴마다 1턴 적 보·창 방어력 −60% & 궁병 공격력 +60%",te:"every 3 turns, for 1 turn: enemy infantry & lancer defense −60% and marksman attack +60%"},
+      {n:"Light Blast",slot:"SKILL",k:"dmg",v:.20,tgt:"marksman",p:"20%",pe:"20% chance",
+       t:"궁병 20% 확률 적 전체 추가피해 +100%",te:"marksmen, 20% chance: +100% extra damage to all enemies"}],
+ w:{side:"defender",stat:"Lethality",name:"Laser Garrison"}}
 ];
+
+// ── 위키 원정 스탯 — 일반공격(솔로) 모드의 스탯 항 입력 (2026-11-17) ─────────────────────────
+// 출처: whiteoutsurvival.wiki 영웅 개별 페이지의 Stats 「Expedition」(영웅 공격력 = 방어력 %)과 Exclusive Gear 「Expedition」(파괴력 = HP %).
+// 값은 **다 키웠을 때** — 5성 · 전용무기 Lv.10. 위키 영웅 페이지는 성급·레벨별 값을 적지 않는다.
+// 정답지는 test/fixtures-wiki.mjs(위키 수집본에서 자동 생성) — unit.mjs 가 이 표와 한 영웅씩 대조한다. 손으로 고치면 거기서 걸린다.
+// 원정 스탯은 세대가 정한다(같은 세대의 보·창·궁이 같은 값). 세대 값과 다른 영웅은 셋뿐이라 WIKI_GEN_EX 에 따로 둔다.
+const WIKI_AT="2026-11-17";
+// 세대 → [영웅 원정 공격력·방어력 %, 전용무기 원정 파괴력·HP %]. 0 = 에픽(전용무기 없음).
+const WIKI_GEN={0:[140.11,null],1:[200.16,50],2:[240.19,60],3:[290.23,70],4:[370.29,92.5],5:[444.35,111],
+ 6:[540.43,133.5],7:[650.52,160.5],8:[780.62,193],9:[940.75,232],10:[1110.88,277.5],11:[1281.02,320],
+ 12:[1451.16,362.5],13:[1621.29,405],14:[1791.43,447.5],15:[1961.56,490],16:[2131.7,532.5],17:[2301.84,575],18:[2471.97,617.5]};
+const WIKI_GEN_EX={jeronimo:[260.2,62.5],natalia:[null,55.5],gina:[110.08,null]};   // 세대 값과 다른 자리만. null = 세대 값
+// 세대 → 위키 「Server Timeline/Age」 의 서버 일차. **표시 전용**(#soloWiki 카드) — 계산에 안 쓴다. 없는 세대는 위키에 없다.
+const WIKI_DAY={1:0,2:40,3:120,4:195,5:270,6:360,7:440,8:520,9:600,10:700,11:800,12:870,13:950};
+
+// ── 병사 1명의 능력치 — 일반공격(솔로) 스탯 항의 병종 가중 (2026-11-18 · 사용자 요청) ─────────────────
+// 출처: whiteoutsurvival.wiki 「Fire Crystal Troop Stats」 — 병영 불의 수정 창의 게임 화면 캡처(2024-04-12). T10 = 보병 Apex Infantry · 창병 Apex Lancer · 궁병 Supreme Marksman.
+// 병종 → 레벨별 [공격, 방어, 체력, 파괴력]. 인덱스 0 = 불의 수정 없음(화면의 「1-30」 행) · 1..8 = 불의 수정 1..8.
+// 2026-11-18 에 캡처 세 장(보·창·궁)을 직접 열어 27행을 한 칸씩 대조했다. 위키 표는 8 까지라 불의 수정 9~10 · T11 은 넣지 않는다(자료 없음).
+// 랠리 화면의 병종 스탯 표(engine.js MECH.stat)도 이 표의 레벨 0 행을 읽는다(2026-11-20 · 그 전에는 궁병 행이 14/10/10/15 로 달랐다).
+const TROOP_T10={
+ infantry:[[10,13,15,10],[11,14,16,10],[12,16,17,11],[13,17,18,12],[13,18,19,13],[14,20,20,13],[14,21,21,13],[15,22,22,14],[15,23,23,15]],
+ lancer:  [[13,11,11,14],[14,12,11,15],[16,13,12,16],[17,14,13,17],[18,14,13,18],[20,15,14,19],[21,15,14,20],[22,16,15,21],[23,17,15,22]],
+ marksman:[[13,9,9,14],[14,10,10,15],[16,11,11,16],[17,12,12,17],[18,13,12,18],[20,13,13,19],[21,14,13,20],[22,14,14,21],[23,15,14,22]]};
+const TROOP_AT="2024-04-12";   // 캡처 날짜(위키 표기)
+// 불의 수정 병종 스킬 — [이름(게임 영문), 열리는 레벨]. **점수에 넣지 않는다**(「계산 방식과 한계」에 이름만 싣는다).
+// 같은 캡처의 툴팁(2026-11-18 열어 봄): Crystal Shield 25% 확률 피해 36 상쇄(5 레벨 37.5%) · Body of Light 보병 방어 +4% · Shield 가 켜지면 받피 −10% 더 ·
+// Crystal Lance 10% 확률 2배 피해(5 레벨 15%) · Incandescent Field 10% 확률 받피 절반 · Crystal Gunpowder 20% 확률 피해 +50%(5 레벨 30%) ·
+// Flame Charge 궁병 기본 공격력(원문 "basic Attack") +4% · Gunpowder 가 켜지면 피해 +25% 더. 전부 확률 · 조건부이고 Shield 는 비율이 아니라 고정 피해라 점수에 안 넣는다(2026-11-18 작업 지시 — 기대값으로 넣어 본 측정은 CLAUDE.md 솔로 절 민감도 표).
+const TROOP_FC_SKILL={infantry:[["Crystal Shield",3],["Body of Light",8]],lancer:[["Crystal Lance",3],["Incandescent Field",8]],marksman:[["Crystal Gunpowder",3],["Flame Charge",8]]};
+
+// 솔로 발동 판정 전용 주석 — 위키 스킬 원문에서 옮겼다(2026-11-17 수집). 키 = "영웅 id|스킬 이름".
+// k: by  = 원문이 그 병종의 공격을 발동 주체로 적었다(효과는 전 부대) → 그 병종이 정확히 0% 면 솔로 점수에서 뺀다
+//    eff = 원문이 효과 대상을 그 병종으로 적었는데 HEROES 에는 tgt 가 없다 → 점수는 data 대로 · 화면에 「확인」만
+//    free= HEROES 는 스킬 전체에 tgt 를 달았는데 원문에는 내 병종과 무관한 몫이 있다(t 는 그 tgt) → 표시만
+// q: [위키 한국어판 구절, 영어판 구절] — 글자 그대로(둥근 따옴표만 곧은 따옴표로). unit.mjs 가 정답지 원문의 부분 문자열인지 본다.
+// ⚠️ 문구가 비슷하다고 항목을 늘리지 말 것 — 원문 한 줄이 있을 때만. 랠리·수성 점수에는 닿지 않는다.
+const SOLO_NOTE={
+ "lynn|Oonai Cadenza":{k:"eff",t:"marksman",q:["궁병이 3번 공격할 때마다 자신의 공격력이 1%/2%/3%/4%/5% 향상된다.","increasing her Marksmen's attack by 1%/2%/3%/4%/5% for every 3 attacks."]},
+ "norah|Momentum":{k:"by",t:"lancer",q:["창병이 5번 공격할 때마다","every 5 attack made by lancer"]},
+ "sonya|Bounty Temptation":{k:"by",t:"lancer",q:["휘하의 창병이 2회 공격할 때마다","her Lancers deal 15%/30%/45%/60%/75% more damage every 2 attacks"]},
+ "eleonora|Soaring Flame":{k:"by",t:"infantry",q:["엘레오노라가 이끄는 방패병이 5회 공격할 때마다","every 5 attacks made by Infantry"]},
+ "gisela|Scavengeworks":{k:"by",t:"infantry",q:["기젤라 휘하의 방패병이 공격 시 40% 확률로","Infantry under Gisela's command have a 40% chance"]},
+ "hank|Flying Sparks":{k:"by",t:"infantry",q:["행크 휘하의 방패병이 5회 공격할 때마다","For every 5 attacks Hank's Infantry perform"]},
+ "aiden|Starfire Wall":{k:"by",t:"infantry",q:["에이단 휘하의 방패병이 공격 시 40% 확률로","Infantry under Aiden's command have a 40% chance"]},
+ "vulcanus|True Strike":{k:"free",t:"marksman",q:["적군 방패병 및 창병의 방어력이 12%/24%/36%/48%/60% 감소하고, 아군 궁병의 공격력이 12%/24%/36%/48%/60% 증가한다.",
+   "reduce enemy Infantry and Lancer Defense by 12%/24%/36%/48%/60% for 3 turns and increase our Marksmen's Attack by 12%/24%/36%/48%/60% for 1 turn."]}};
+// 위키 가이드 「Lineup Guide For Expedition」 의 한 구절 — [영어 원문 글자 그대로, 우리 한국어 옮김]. #soloWiki 카드 전용.
+const SOLO_WQ={
+ best:["use heroes that provide the best stats. The game will automatically select the three strongest heroes for you, one of each type. This is usually the best lineup for you.",
+   "스탯이 가장 좋은 영웅을 쓰세요. 게임이 병종마다 하나씩, 가장 강한 영웅 셋을 자동으로 골라 줍니다. 대개 그게 가장 좋은 편성입니다."]};
+// 출처 링크 — Ton 은 영상 하나, 위키는 넷. [글자, 주소(, 한국어판 주소)]
+const SOLO_SRC={
+ ton:["Ton's video","https://youtu.be/08Ba4gf5MZw"],
+ wikiH:["Heroes","https://www.whiteoutsurvival.wiki/heroes/","https://www.whiteoutsurvival.wiki/ko/heroes/"],
+ wikiT:["Server Timeline/Age","https://www.whiteoutsurvival.wiki/server-timeline-age/"],
+ wikiL:["Lineup Guide For Expedition","https://www.whiteoutsurvival.wiki/lineup-guide-for-expedition/"],
+ wikiF:["Fire Crystal Troop Stats","https://www.whiteoutsurvival.wiki/fire-crystal-troop-stats/"]};
 
 // ── Ton 시트의 편성 행 ───────────────────────────────────────────
 // EN 툴 둘("Gen 1~9" · "Gen 10+")의 편성 행을 그대로 옮겼다 (2026-09-12, CSV 수집 · 2026-11-10 재수집:
