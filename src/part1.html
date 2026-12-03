@@ -173,6 +173,11 @@ details.fold>summary{cursor:pointer;font-size:12.5px;color:var(--accent);margin:
 /* 일반공격 모드에서는 「시트」 배지를 감춘다(사용자 결정 — 솔로 화면에는 시트라는 말이 없다). 랠리 · 수성에서는 그대로 */
 #tab-comp.solo .sheetb{display:none}
 input.wdim{opacity:.35}
+/* 공유 줄 — 채팅용 복사 · 링크 복사. 복사한 글은 아래 상자에 그대로 보인다(자동 복사가 막힌 브라우저에서는 거기서 직접 복사한다) */
+.sharebar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 0}
+.sharebar .chip{margin:0;font-size:12.5px;padding:5px 12px;color:var(--ink)}
+.sharebar .note{min-width:0}
+#shareBox{flex:1 0 100%;min-height:0;margin-top:2px;white-space:pre;overflow-x:auto}
 .wq{border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin:10px 0;font-size:13px}.wq .note{display:block;margin-top:4px}
 ul.rules q{display:block;color:var(--sub);margin:3px 0 0;font-style:italic}
 footer{margin-top:36px;color:var(--muted);font-size:12px;text-align:center;border-top:1px solid var(--line);padding-top:16px}
@@ -274,6 +279,8 @@ textarea{width:100%;background:var(--card2);color:var(--ink);border:1px solid va
   <div class="note" style="margin-top:6px" id="assumpSolo" hidden></div>
 </div>
 
+<!-- 공유 — 채팅용 복사 · 편성 링크(2026-12-03). #out 밖에 둔다: #out 은 계산마다 통째로 갈리므로 여기 두면 안내 글이 안 날아간다 -->
+<div class="sharebar" id="share"><button type="button" class="chip" id="shChat"></button><button type="button" class="chip" id="shLink"></button><span class="note" id="shareMsg" role="status" aria-live="polite"></span><textarea id="shareBox" readonly hidden spellcheck="false"></textarea></div>
 <div id="out"></div>
 </div><!-- /tab-comp -->
 
