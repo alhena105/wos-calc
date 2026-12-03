@@ -1119,6 +1119,74 @@ section("보유 영웅 풀");
   await octx.close();
 }
 
+// ── 3.97 결과 요약 · 버킷 배지 · 모바일 하단 바 (2026-12-03) ─────────────
+// 요약 줄이 결과 맨 위에 보이는지 · 배지가 칩 줄을 넘치게 하지 않는지 · 하단 바가 좁은 화면에서만, 결과가 화면 밖일 때만 뜨는지.
+section("결과 요약 · 배지 · 하단 바");
+{
+  const mctx = await browser.newContext();
+  mctx.on("weberror", e => errors.push(String(e.error())));
+  mctx.setDefaultTimeout(6000);
+  try {
+    const p = await open("?lang=ko&l=jeronimo,mia,bradley&r=48,4,48&g=8", mctx);
+    const st = () => p.evaluate(() => { const b = document.getElementById("mbar"), cs = getComputedStyle(b), r = b.getBoundingClientRect();
+      return {shown: cs.display !== "none" && r.height > 0, bottom: Math.round(r.bottom), vh: innerHeight, pad: getComputedStyle(document.body).paddingBottom,
+              body: document.documentElement.scrollWidth - innerWidth}; });
+    // 데스크톱 — 요약 줄은 보이고 하단 바는 없다
+    ok(await p.isVisible("#jsum") && /🧮 계산/.test(await p.textContent("#jsum")), "데스크톱 — 결과 맨 위 요약 줄이 보인다");
+    ok(!(await st()).shown, "데스크톱(1280) — 하단 바는 안 보인다");
+    const badges = await p.evaluate(() => [...document.querySelectorAll("#rec h3+p .bb")].map(b => getComputedStyle(b).display !== "none" && b.getBoundingClientRect().height > 0).length);
+    ok(badges === 4, "계산 카드 칩 넷에 배지가 하나씩 보인다", String(badges));
+    // 모바일 390 — 페이지 맨 위(결과가 화면 밖)면 바가 화면 아래에 붙는다
+    await p.setViewportSize({width: 390, height: 800}); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(120);
+    let s = await st();
+    ok(s.shown && Math.abs(s.bottom - s.vh) <= 1 && s.pad !== "0px", "390px · 페이지 맨 위 — 하단 바가 화면 아래에 붙고 본문에 그만큼 여백이 생긴다", JSON.stringify(s));
+    const barIds = await p.evaluate(() => [...document.querySelectorAll("#mbar img")].map(i => /heroes\/([a-z-]+)\.webp/.exec(i.src)[1]).join());
+    const recIds = await p.evaluate(() => [...document.querySelectorAll("#rec h3+p img")].map(i => /heroes\/([a-z-]+)\.webp/.exec(i.src)[1]).join());
+    ok(barIds === recIds && /×2\.353/.test(await p.textContent("#mbar")), "하단 바 = 계산 카드의 넷 · 배율", barIds + " / " + recIds);
+    ok(s.body <= 0, "390px — 하단 바가 본문을 넘치게 하지 않는다", s.body + "px");
+    // 「결과로」 — 결과까지 내려가면 바가 사라진다(첫 클릭에)
+    await p.click("#mbGo"); await p.waitForTimeout(900);
+    const top = await p.evaluate(() => Math.round(document.getElementById("out").getBoundingClientRect().top));
+    ok(top < 120 && !(await st()).shown, "「결과로 ↓」 한 번에 결과로 내려가고 바가 사라진다", "out.top=" + top);
+    // 다시 위로 — 바가 돌아온다 / 리더 픽커를 열면 감춘다(팝오버를 가리지 않게)
+    await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(150);
+    ok((await st()).shown, "위로 올라오면 바가 다시 보인다");
+    await p.click("#pInf > summary"); await p.waitForTimeout(150);
+    ok(!(await st()).shown, "리더 픽커를 열면 바가 숨는다");
+    await p.click("#pInf > summary"); await p.waitForTimeout(150);
+    ok((await st()).shown, "픽커를 닫으면 다시 보인다");
+    // 320 — 넘침 0
+    await p.setViewportSize({width: 320, height: 700}); await p.waitForTimeout(120);
+    s = await st();
+    ok(s.shown && s.body <= 0, "320px — 하단 바가 보이고 본문이 넘치지 않는다", JSON.stringify(s));
+    // 결과 영역(요약 줄 · 배지 칩)도 320/390 에서 넘치지 않는다
+    for (const w of [390, 320]) {
+      await p.setViewportSize({width: w, height: 800}); await p.evaluate(() => document.getElementById("jsum").scrollIntoView()); await p.waitForTimeout(80);
+      const ov = await p.evaluate(() => { const j = document.getElementById("jsum"); return {body: document.documentElement.scrollWidth - innerWidth, j: j.scrollWidth - j.clientWidth}; });
+      ok(ov.body <= 0 && ov.j <= 1, w + "px — 요약 줄 · 배지 칩이 넘치지 않는다", JSON.stringify(ov));
+    }
+    // 일반공격 — 바가 없다
+    await p.evaluate(() => scrollTo(0, 0)); await p.click("#mSolo"); await p.waitForTimeout(150);
+    ok(!(await st()).shown && (await p.evaluate(() => getComputedStyle(document.body).paddingBottom)) === "0px", "일반공격에서는 하단 바도 여백도 없다");
+    await p.click("#mAtk"); await p.waitForTimeout(150);
+    ok((await st()).shown, "공성으로 돌아오면 바가 돌아온다");
+    // 장비 탭 — 바가 없다
+    await p.click("#tabGear");
+    await p.waitForTimeout(150);
+    ok(!(await st()).shown, "장비 탭에서는 하단 바가 안 보인다");
+    await p.close();
+    // 영어
+    const e = await open("?lang=en&l=jeronimo,mia,bradley&r=48,4,48&g=8", mctx);
+    await e.setViewportSize({width: 390, height: 800}); await e.evaluate(() => scrollTo(0, 0)); await e.waitForTimeout(120);
+    const et = (await e.textContent("#mbar")) + (await e.textContent("#jsum")) + (await e.textContent("#rec"));
+    ok(!/[가-힣]/.test(et) && /Results ↓/.test(et), "영어 — 하단 바 · 요약 줄 · 배지에 한글이 없다", et.slice(0, 80));
+    await e.close();
+  } catch (e) {
+    ok(false, "결과 요약 · 하단 바 절이 끝까지 돌았다", String(e).split("\n")[0].slice(0, 160));
+  }
+  await mctx.close();
+}
+
 // ── 4. 언어 ────────────────────────────────────────────────────────────
 section("언어");
 const en = await open("?lang=en&tab=gear");
