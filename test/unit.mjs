@@ -2292,7 +2292,10 @@ section("편성 저장 · 이전 편성");
   {
     const src = readFileSync(join(ROOT, "src", "render.js"), "utf8");
     const uses = src.split("\n").filter(l => /localStorage\./.test(l));
-    ok(uses.length === 2 && uses.every(l => /try\{/.test(l)), "render.js 의 localStorage 접근은 읽기·쓰기 한 곳씩이고 둘 다 try 안이다", uses.map(l => l.trim().slice(0, 60)).join(" | "));
+    // 편성(luRead · luWrite)과 보유 영웅 풀(ownRead · ownWrite · 2026-12-03) — 저장소마다 읽기·쓰기 한 곳씩
+    const fnOf = l => (/function (\w+)\(/.exec(l) || /^\s*(try)/.exec(l) || [, "?"])[1];
+    ok(uses.length === 4 && uses.every(l => /try\{/.test(l)) && ["luRead|try", "luWrite", "ownRead", "ownWrite"].every(n => uses.some(l => new RegExp("^(" + n + ")$").test(fnOf(l)))),
+       "render.js 의 localStorage 접근은 저장소마다 읽기·쓰기 한 곳씩(luRead · luWrite · ownRead · ownWrite)이고 전부 try 안이다", uses.map(l => l.trim().slice(0, 60)).join(" | "));
     ok(/LU_TIMER=setTimeout\(\(\)=>\{LU_TIMER=null;if\(luBusy\(\)\)luArm\(\);else LU_SETTLED=true;\},HIST_SETTLE_MS\)/.test(src), "머무는 시간 타이머의 콜백은 표시만 바꾸거나 다시 잴 뿐이다(DOM · 저장소를 건드리는 코드가 들어가면 안 된다)");
     const busy = (src.match(/function luBusy\(\)\{[^\n]*/) || [""])[0];
     ok(busy && !/innerHTML|\.value\s*=|\.open\s*=|luWrite|histDraw/.test(busy), "픽커가 열렸는지는 읽기만 한다", busy.slice(0, 120));
@@ -2446,6 +2449,120 @@ section("공유 — 채팅용 복사 · 편성 링크 (2026-12-03)");
     const r = src("render.js"), sec = r.slice(r.indexOf("// ── 공유 —"), r.indexOf("// ── 셀렉트 재구성"));
     ok(/try\{p=typeof navigator/.test(sec) && !/localStorage/.test(sec) && !/innerHTML/.test(sec),
        "공유 절은 클립보드 접근을 try 로 감싸고, 저장소에 직접 손대지 않으며(luRead/luWrite 경유), #out 을 건드리지 않는다");
+  }
+}
+
+section("보유 영웅 풀 — 「🎒 보유 영웅으로」 카드 (2026-12-03)");
+{
+  // 벤치마크 M1 · 소유자 결정: 내 계정 하나의 명단(보유 수 없음) · 후보는 시트 조이너 명단 안 · 넷에 못 든 영웅은 「대기」 · localStorage · 링크에 안 넣음.
+  // 지키는 것: ① 풀이 비면 카드가 없다 ② 같은 방법(포화를 보며 한 명씩) · 한 영웅 한 장 ③ #rec · #recAll 은 풀을 모른다
+  //           ④ 채팅용 줄이 카드와 같다 · 링크에는 안 든다 ⑤ 저장값 정리 ⑥ 일반공격 · 영어
+  const ids = s => [...s.matchAll(/heroes\/([a-z-]+)\.webp/g)].map(m => m[1]);
+  const card = html => { const i = html.indexOf('id="recOwn"'); return i < 0 ? null : html.slice(i, html.indexOf('data-k="ownscope"', i)); };
+  const picks = c => { const b = /<p><b>([\s\S]*?)<\/b><\/p>/.exec(c); return b ? ids(b[1]) : []; };
+  const multOf = c => +((/(?:전투 배율|Combat multiplier) ×([\d.]+)/.exec(c) || [0, "0"])[1]);
+  const recIds = html => { const s = html.slice(html.indexOf('id="rec"')); const b = /<p><b>([\s\S]*?)<\/b><\/p>/.exec(s); return b ? ids(b[1]) : []; };
+  const block = (html, id) => { const i = html.indexOf('id="' + id + '"'); return i < 0 ? "" : html.slice(i, html.indexOf("</p></div>", i)); };   // 카드의 마지막 문단까지(표 안의 </div><p 와 헷갈리지 않게)
+  const SHEETJ = run(CTX_KO, "HEROES.filter(h=>h.s).map(h=>h.id)");
+  const G8 = () => boot("ko").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]);
+  const MINE = ["jessie", "jasser", "seoyoon", "hendrik", "philly", "reina", "lynn", "norah", "patrick"];
+
+  // ① 풀이 비면 카드 · 채팅 줄이 없다
+  {
+    const a = G8(), html = a.render(); a.js("shareCopy('chat')");
+    ok(card(html) === null && !/🎒/.test(a.el("shareBox").value), "보유 영웅을 안 담으면 「보유 영웅으로」 카드도 채팅 줄도 없다");
+  }
+  // ② 골든 — G8 제로니모 · 미아 · 브레들리 48/4/48 · 담은 9명
+  {
+    const a = G8(); a.js("OWN=" + JSON.stringify(MINE));
+    const html = a.render(), c = card(html);
+    ok(c && picks(c).join() === "patrick,hendrik,norah,philly" && multOf(c) === 2.345,
+       "골든 — 담은 9명에서 패트릭 · 헨드릭 · 노라 · 필리 ×2.345 (계산 추천의 둘째 노라 대신 필리 — 한 영웅 한 장)", c && picks(c).join() + " ×" + multOf(c));
+    ok(/계산 추천\(시트 등재 전체\) 대비 -0\.4%/.test(c), "계산 추천(×2.353) 대비 차이를 적는다", (/대비 [^<]*/.exec(c) || [""])[0]);
+    const w = (/data-k="wait">([\s\S]*?)<\/ul>/.exec(c) || ["", ""])[1].split("<li>").slice(1).map(x => x.replace(/<[^>]+>/g, "").trim());
+    ok(w.length === 5 && w[0] === "제시 — 단독 ×1.200 · 필리 대신 넣으면 ×2.325 (-0.8%)" && w[2] === "서윤 — 단독 ×1.167 · 필리 대신 넣으면 ×2.261 (-3.6%)",
+       "대기 — 담았지만 넷에 못 든 다섯 명 · 단독 배율 · 가장 덜 깎이는 맞교환과 그 차이 (골든)", w.join(" | "));
+    a.js("shareCopy('chat')");
+    const line = a.el("shareBox").value.split("\n").filter(l => /^🎒/.test(l));
+    ok(line.length === 1 && line[0] === "🎒 보유 영웅으로(담은 영웅 안에서 · 한 영웅 한 장): 패트릭 · 헨드릭 · 노라 · 필리 — 전투 배율 ×2.345",
+       "채팅용 글에 보유 영웅 줄 — 카드와 같은 넷 · 같은 배율 · 시트 줄 · 계산 줄과 따로", line.join(" | "));
+    ok(!/own|jessie,jasser/.test(a.js("shareUrl()")), "링크에는 보유 영웅이 안 들어간다(기본값 · 소유자 결정)", a.js("shareUrl()"));
+    // 일부만 담았을 때 — 명단 전부를 담은 아래 스윕에서는 풀이 안 좁아져 "#rec 이 보유 풀을 쓴다" 를 못 가린다
+    //   #rec 의 넷(패트릭 · 헨드릭 · 노라)을 하나도 안 담은 명단이라야 갈린다
+    const h0 = G8().render(), z = G8(); z.js('OWN=["jessie","seoyoon","philly","reina"]'); const hz = z.render();
+    ok(card(hz) && block(h0, "rec") === block(hz, "rec") && block(h0, "recAll") === block(hz, "recAll") && recIds(hz).join() === "patrick,hendrik,norah,norah",
+       "#rec 의 영웅을 하나도 안 담아도 #rec · #recAll 은 그대로다 — 계산 추천은 보유 풀을 모른다", recIds(hz).join());
+  }
+  // ③ 시트 60행 스윕 — 담은 풀 = 시트 조이너 명단 전부면 #rec 과 같은 방법이라, #rec 에 겹친 영웅이 없는 행에서는 넷이 같아야 한다.
+  //    #rec · #recAll 은 풀을 모른다 — 담기 전후로 두 카드가 글자까지 같다. 보유 카드는 같은 영웅을 두 번 안 넣는다.
+  {
+    let same = 0, n = 0, rep = 0;
+    const bad = [], leak = [], twice = [];
+    E.SHEET_COMPS.forEach(c => {
+      const mk = () => boot("ko").leaders(c.l[0][0], c.l[1][0], c.l[2][0]).gcap(c.g).mine(c.rs[0]);
+      const h0 = mk().render(), a = mk(); a.js("OWN=" + JSON.stringify(SHEETJ));
+      const h1 = a.render(), k = card(h1), p = k ? picks(k) : [], r = recIds(h1), tag = "G" + c.g + " " + c.lb;
+      if (block(h0, "rec") !== block(h1, "rec") || block(h0, "recAll") !== block(h1, "recAll")) leak.push(tag);
+      if (new Set(p).size !== p.length) twice.push(tag);
+      if (new Set(r).size === r.length) { n++; if (p.join() === r.join()) same++; else bad.push(tag + " " + p.join() + " vs " + r.join()); } else rep++;
+    });
+    ok(n >= 30 && same === n, "시트 명단을 전부 담으면 — #rec 에 겹친 영웅이 없는 " + n + "행에서 보유 카드의 넷이 #rec 과 같다", bad.slice(0, 3).join(" ; "));
+    ok(rep >= 5, "#rec 이 노라 · 패트릭을 두 장 넣는 행(" + rep + "행)도 있다 — 거기서는 보유 카드가 한 장만 넣어 갈린다(검사가 헛돌지 않게)");
+    ok(!twice.length, "보유 카드는 어느 행에서도 같은 영웅을 두 번 넣지 않는다", twice.slice(0, 3).join(" ; "));
+    ok(!leak.length, "보유 영웅을 담아도 #rec · #recAll 카드는 글자까지 그대로다(60행)", leak.slice(0, 3).join(" ; "));
+  }
+  // 대기 사유 — 서버 세대 밖 · 이 편성에서 값 없음 · 넷이 안 찼을 때
+  {
+    const a = G8().gcap(5); a.js('OWN=["hendrik","norah","patrick"]');
+    const c = card(a.render());
+    ok(/헨드릭 <span class="cap">— Gen 8 — 고른 서버 세대 밖/.test(c) && picks(c).sort().join() === "norah,patrick" && /data-k="short"/.test(c),
+       "서버 세대 밖 영웅은 대기에 사유를 적고, 값 있는 영웅이 넷보다 적으면 그만큼만 넣고 그렇다고 적는다", picks(c).join());
+    // 값이 0 인 영웅 — 병종 한정 S1 의 대상 병종이 0% 인 병비에서 찾는다
+    const b = boot("ko").leaders("jeronimo", "mia", "bradley").gcap(99);
+    let found = null;
+    for (const r of [[100, 0, 0], [0, 100, 0], [0, 0, 100], [50, 50, 0], [50, 0, 50], [0, 50, 50]]) {
+      b.mine(r); b.js("OWN=" + JSON.stringify(SHEETJ));
+      const c2 = card(b.render()), z = (/<li>([^<]*) <span class="cap">— 이 편성에서는 값이 없습니다/.exec(c2) || [])[1];
+      if (z) { found = r.join("/") + " " + z; break; }
+    }
+    ok(found, "이 편성에서 값이 0 인 영웅은 대기에 그 사유를 적는다", found);
+  }
+  // ⑤ 저장 — 읽은 값은 전부 정리한다(없는 영웅 · 시트 명단 밖 · 중복 · 엉뚱한 형식) · 고치면 그대로 쓴다
+  {
+    const KEY = "wos-calc:own:v1", mk = init => { const m = new Map(Object.entries(init)); return {getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), raw: () => m.get(KEY)}; };
+    const own = ls => boot("ko", {localStorage: ls}, {reset: false}).js("JSON.stringify(OWN)");
+    ok(own(mk({[KEY]: JSON.stringify({v: 1, ids: ["norah", "flint", "nobody", "norah", 7, "patrick"]})})) === '["norah","patrick"]',
+       "저장값에서 없는 영웅 · 시트 조이너 명단 밖(플린트) · 중복 · 숫자를 걸러 읽는다");
+    let bad = true;
+    for (const raw of ["{", "null", "[]", '{"ids":"norah"}', '{"v":1}']) { let o = null; try { o = own(mk({[KEY]: raw})); } catch (e) { o = String(e); } if (o !== "[]") bad = false; }
+    ok(bad, "깨진 저장값은 빈 풀로 연다 — 계산이 죽지 않는다");
+    const ls = mk({}), a = boot("ko", {localStorage: ls}, {reset: false});
+    a.js('ownToggle("norah");ownToggle("patrick");ownToggle("norah");ownToggle("jessie")');
+    ok(ls.raw() === '{"v":1,"ids":["patrick","jessie"]}', "누르면 담고 다시 누르면 뺀다 — {v:1, ids} 로 저장", ls.raw());
+    ok(/aria-pressed="true"[^>]*title="패트릭"/.test(a.el("ownGrid").innerHTML) && /data-id="norah" aria-pressed="false"/.test(a.el("ownGrid").innerHTML) &&
+       /19명 중 2명 담음/.test(a.el("ownSum").innerHTML) && a.el("ownClear").hidden === false,
+       "격자 — 담은 영웅은 aria-pressed=true · 요약에 담은 수 · 「모두 해제」 보임", a.el("ownSum").innerHTML);
+    ok((a.el("ownGrid").innerHTML.match(/data-id="/g) || []).length === SHEETJ.length, "격자는 시트 조이너 명단(" + SHEETJ.length + "명)만 싣는다");
+    const b = boot("ko", {localStorage: ls}, {reset: false});
+    ok(b.js("JSON.stringify(OWN)") === '["patrick","jessie"]' && /id="recOwn"/.test(b.el("out").innerHTML), "다시 열면 담은 영웅과 카드가 그대로다");
+    b.js("ownSet([])");
+    ok(ls.raw() === '{"v":1,"ids":[]}' && !/id="recOwn"/.test(b.el("out").innerHTML) && b.el("ownClear").hidden === true, "모두 해제하면 카드가 사라진다");
+    const lc = mk({}); boot("ko", {localStorage: lc}, {reset: false}).js('ownToggle("norah")');
+    ok(lc.raw() === '{"v":1,"ids":["norah"]}' && !/"ids"/.test(lc.getItem("wos-calc:comp:v1") || ""), "보유 영웅은 편성 저장소(wos-calc:comp:v1)와 따로 저장한다");
+    ok(!lc.getItem("wos-calc:comp:v1") || !/norah/.test(JSON.stringify(JSON.parse(lc.getItem("wos-calc:comp:v1")).cur.l)), "보유 영웅을 담아도 편성 저장값의 리더는 그대로다");
+  }
+  // ⑥ 일반공격 · 영어
+  {
+    const a = boot("ko").mode("solo").leaders("aiden", "", "bradley").gcap(17).mine([50, 20, 30]); a.js("OWN=" + JSON.stringify(MINE));
+    const html = a.render(); a.js("shareCopy('chat')");
+    ok(!/recOwn/.test(html) && !/🎒/.test(a.el("shareBox").value), "일반공격에는 보유 영웅 카드 · 채팅 줄이 없다(조이너가 없는 모드)");
+    ok(/#tab-comp\.solo #own\{display:none\}/.test(src("part1.html")), "일반공격에서는 보유 영웅 칸도 감춘다(CSS)");
+    const e = boot("en").leaders("jeronimo", "mia", "bradley").gcap(3).mine([48, 4, 48]); e.js('OWN=["hendrik","norah","patrick","jessie","jasser","philly"]');
+    const c = card(e.render()) + e.el("ownGrid").innerHTML + e.el("ownSum").innerHTML; e.js("shareCopy('chat')");
+    const left = [...new Set((c + e.el("shareBox").value).match(/[가-힣][가-힣 ·]*/g) || [])].slice(0, 3);
+    ok(/With your heroes/.test(c) && /beyond the chosen server generation/.test(c) && !left.length, "영어 화면 — 카드 · 대기 · 격자 · 채팅 줄에 한글이 없다", left.join(" | "));
+    e.setLang("ko");
+    ok(/내 보유 조이너/.test(e.el("ownSum").innerHTML) && /title="노라"/.test(e.el("ownGrid").innerHTML), "언어를 바꾸면 격자 이름 · 요약도 따라간다");
   }
 }
 

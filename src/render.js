@@ -448,6 +448,38 @@ function render(d){
   // ⚠️ "시트를 안 본다" 고 뭉뚱그려 적지 말 것 — 후보 풀(시트 조이너 명단)과 동률 순서(sheetUse)는 시트에서 온다. 안 보는 것은 **이 편성에 걸리는 행**이다.
   '<p class="note" data-k="scope">'+L("<b>Ton 시트 조이너 명단에 오른 영웅 안에서</b>, 버킷 겹침을 보며 전투 배율이 가장 커지는 한 명씩 고른 답입니다. <b>이 편성에 걸리는 시트 행(시트 카드의 조합)은 보지 않습니다.</b> 시트에서 가져오는 것은 셋입니다 — ① 그 명단 ② 같은 영웅을 두 장 이상 넣을 수 있는 영웅("+stackNames+" — 시트가 한 행에 두 칸 이상 적은 영웅입니다) ③ 배율이 <b>완전히 같은</b> 후보끼리의 순서를 정할 때 쓰는 근처 세대(±2) 시트 행의 등장 빈도. ③ 에서도 이 편성의 행은 뺍니다.",
     "Chosen <b>among heroes on the Ton sheet’s joiner list</b>, one at a time — whoever raises the combat multiplier most given bucket overlap. <b>The sheet row for this lineup (the set on the sheet card) is not consulted.</b> Three things do come from the sheet: (1) that list; (2) which heroes may be taken more than once ("+stackNames+" — the ones the sheet writes in two or more cells of a single row); (3) how often a hero appears in sheet rows of nearby generations (±2) — used only to order candidates whose multipliers are <b>exactly equal</b>, and counted without this lineup’s own row.")+"</p></div>";
+ // ── 🎒 보유 영웅으로 (2026-12-03 · 벤치마크 M1) — 입력 패널의 보유 영웅 풀(내 계정 하나 · 시트 조이너 명단 안)에서 같은 방법으로 고른다.
+ // 보유 수를 받지 않으므로 **한 영웅은 한 장**이다(#rec 은 노라·패트릭을 두 장까지 집는다 — 여러 연맹원이 같은 영웅을 데려온다는 가정).
+ // 풀이 비면 카드를 안 낸다. #rec · #recAll 은 이 풀을 모른다 — 기존 지표 · 검사가 그대로다.
+ let ownRes=null;
+ const own=OWN.filter(id=>byId[id]&&byId[id].s);
+ if(own.length){
+  const oPool=poolS.filter(x=>own.indexOf(x.h.id)>=0);
+  const oTop=(()=>{const out=[];for(let k=0;k<4;k++){let best=null,bv=-1;
+   oPool.forEach(c=>{if(out.indexOf(c)>=0)return;const v=comboAll(out.concat([c]));if(v>bv+1e-9){bv=v;best=c;}});
+   if(!best)break;out.push(best);}return out;})();
+  const oV=oTop.length?comboAll(oTop):1;
+  ownRes={ids:oTop.map(x=>x.h.id),v:oV};
+  // 대기 — 담았지만 넷에 못 든 영웅. 지금 넷 중 한 장과 바꿔 넣었을 때 가장 덜 깎이는 값을 적는다(누구와 바꾸는지도).
+  const wait=own.filter(id=>oTop.every(x=>x.h.id!==id)).map(id=>{
+   const h=byId[id],z=poolS.filter(x=>x.h.id===id)[0];
+   if(h.gen>gcap)return '<li>'+esc(HN(h))+' <span class="cap">— '+L("Gen "+h.gen+" — 고른 서버 세대 밖","Gen "+h.gen+" — beyond the chosen server generation")+"</span></li>";
+   if(!z)return '<li>'+esc(HN(h))+' <span class="cap">— '+L("이 편성에서는 값이 없습니다(배율 ×1.000 · 버킷 미확정이거나 대상 병종 없음)","adds nothing in this lineup (×1.000 · bucket unconfirmed or no target troops)")+"</span></li>";
+   if(oTop.length<4)return '<li>'+esc(HN(h))+"</li>";
+   let bi=-1,bv=-1;oTop.forEach((x,i)=>{const t=oTop.slice();t[i]=z;const v=comboAll(t);if(v>bv){bv=v;bi=i;}});
+   return '<li>'+esc(HN(h))+' <span class="cap">— '+L("단독 ×"+z.mul.toFixed(3)+" · "+esc(HN(oTop[bi].h))+" 대신 넣으면 ×"+bv.toFixed(3)+" ("+((bv/oV-1)*100).toFixed(1)+"%)",
+     "alone ×"+z.mul.toFixed(3)+" · in place of "+esc(HN(oTop[bi].h))+" ×"+bv.toFixed(3)+" ("+((bv/oV-1)*100).toFixed(1)+"%)")+"</span></li>";});
+  const same=oTop.map(x=>x.h.id).join()===rec.map(x=>x.h.id).join();
+  o+='<div class="jcard own" id="recOwn"><h3>🎒 '+L("보유 영웅으로","With your heroes")+' <span class="tag t-ok">'+L("담은 "+own.length+"명 안에서","from your "+own.length)+"</span></h3>"+
+   (oTop.length?'<p><b>'+oTop.map(x=>hc(x,false)).join("")+'</b></p><p class="mult"><b>'+L("전투 배율 ×","Combat multiplier ×")+oV.toFixed(3)+'</b> <span class="note">'+
+     (same?L("위 계산 추천과 같습니다","same as the calculated pick above"):L("계산 추천(시트 등재 전체) 대비 ","vs the calculated pick (whole sheet list) ")+(oV>=recV?"+":"")+((oV/recV-1)*100).toFixed(1)+"%")+"</span></p>"+
+     (oTop.length<4?'<p class="note" data-k="short">'+L("이 편성에서 값이 있는 보유 영웅이 "+oTop.length+"명뿐입니다 — 나머지 자리는 비워 뒀습니다.","Only "+oTop.length+" of your heroes add anything here — the other slots are left empty.")+"</p>":"")+
+     effTable(oTop,"effOwn"):
+     '<p class="note" data-k="empty">'+L("담은 영웅 중 이 편성에서 값이 있는 영웅이 없습니다.","None of your heroes adds anything in this lineup.")+"</p>")+
+   (wait.length?'<div class="jlab">'+L("대기 <span>넷에 못 든 보유 영웅</span>","Waiting <span>your heroes not in the four</span>")+'</div><ul class="wait" data-k="wait">'+wait.join("")+"</ul>":"")+
+   '<p class="note" data-k="ownscope">'+L("위 계산 추천과 같은 방법(버킷 겹침을 보며 한 명씩)이고, 후보만 <b>입력 칸 아래 「🎒 내 보유 조이너」에 담은 영웅</b>으로 좁혔습니다. 보유 수를 받지 않으므로 <b>같은 영웅은 한 장만</b> 넣습니다.",
+     "Same method as the calculated pick above (one at a time, watching bucket overlap), with candidates narrowed to <b>the heroes you picked under “🎒 Your joiner heroes”</b> below the inputs. Copies are not counted, so <b>each hero is used once</b>.")+"</p></div>";
+ }
  if(rec.map(x=>x.h.id).join()!==calcTop.map(x=>x.h.id).join())
   o+='<div class="jcard theory" id="recAll"><h3>🧮 '+L("계산 추천 — 전체 영웅","Calculated pick — all heroes")+' <span class="tag t-warn">'+L("이론 포함","includes theory")+'</span></h3><p><b>'+
    calcTop.map(x=>hc(x,true)).join("")+'</b></p><p class="mult"><b>'+L("전투 배율 ×","Combat multiplier ×")+allV.toFixed(3)+'</b> <span class="note">'+
@@ -594,6 +626,8 @@ function render(d){
  else shareLines.push("📋 "+L("시트: 이 편성의 행 없음","Sheet: no row for this lineup")+
    (near&&near.length?" ("+L("같은 리더가 다른 병비로 있음: ","same leaders at other ratios: ")+uniq(near.map(c=>c.rs.map(v=>v.join("/")).join(", "))).join(" · ")+")":""));
  shareLines.push("🧮 "+L("계산 추천(우리 공식 · 시트 등재만)","Calculated pick (our formula · sheet-listed only)")+": "+rec.map(x=>HN(x.h)).join(" · ")+" — "+L("전투 배율 ×","combat multiplier ×")+recV.toFixed(3));
+ if(ownRes)shareLines.push("🎒 "+L("보유 영웅으로(담은 영웅 안에서 · 한 영웅 한 장)","With your heroes (from your picks · one copy each)")+": "+
+  (ownRes.ids.length?ownRes.ids.map(id=>HN(byId[id])).join(" · ")+" — "+L("전투 배율 ×","combat multiplier ×")+ownRes.v.toFixed(3):L("이 편성에서 값이 있는 영웅 없음","none adds anything here")));
  setOut(["warn","join","ctr","lead","buck","wid","cls"].map(key=>part[key]?part[key].replace("{{n}}",()=>NUM[k++]):"").join(""),{lines:shareLines});
 }
 // #out 을 갈아끼우는 **유일한 자리**다 — render 도, calc 의 "리더를 고르세요" 안내도 여기를 거친다.
@@ -812,6 +846,27 @@ function histDel(k){
  const d=luRead();d.hist=d.hist.filter(x=>luKey(x)!==k);luWrite(d);histDraw();
 }
 
+// ── 보유 영웅 풀 (2026-12-03 · 벤치마크 M1) ─────────────────────────────
+// 내 계정 하나의 조이너 영웅 목록(보유 수는 받지 않는다 · 사용자 결정). 후보는 시트 조이너 명단(s:1) 안 — #rec 과 같은 풀을 좁힐 뿐이다.
+// 편성과 따로 저장한다(편성을 바꿔도 내 영웅은 그대로다) · 링크 · 이전 편성에는 안 들어간다. 저장이 막혀도 계산은 돈다(try).
+const OWN_LS="wos-calc:own:v1";
+let OWN=[];
+function ownClean(a){return Array.isArray(a)?a.filter((id,i)=>typeof id==="string"&&byId[id]&&!!byId[id].s&&a.indexOf(id)===i):[];}
+function ownRead(){let d=null;try{d=JSON.parse(localStorage.getItem(OWN_LS)||"null");}catch(e){}return ownClean(d&&typeof d==="object"?d.ids:null);}
+function ownWrite(ids){try{localStorage.setItem(OWN_LS,JSON.stringify({v:1,ids:ids}));}catch(e){}}
+function ownDraw(){
+ const g=document.getElementById("ownGrid");if(!g)return;
+ const list=HEROES.filter(h=>h.s).slice().sort((a,b)=>a.gen-b.gen||HN(a).localeCompare(HN(b)));
+ document.getElementById("ownSum").innerHTML="🎒 "+L("내 보유 조이너","Your joiner heroes")+' <span class="cap">'+
+  (OWN.length?L(list.length+"명 중 "+OWN.length+"명 담음",OWN.length+" of "+list.length+" picked"):L("담으면 「보유 영웅으로」 추천이 생깁니다","pick some to get a “With your heroes” card"))+"</span>";
+ document.getElementById("ownHelp").innerHTML=S("ownHelp");
+ g.innerHTML=list.map(h=>{const on=OWN.indexOf(h.id)>=0,nm=esc(HN(h));
+  return '<button type="button" data-id="'+h.id+'" aria-pressed="'+on+'" title="'+nm+'">'+hpic(h,"sm")+nm+' <span class="cap">'+(h.gen?"G"+h.gen:L("에픽","Epic"))+"</span></button>";}).join("");
+ const c=document.getElementById("ownClear");c.textContent=S("ownClear");c.hidden=!OWN.length;
+}
+function ownSet(ids){OWN=ownClean(ids);ownWrite(OWN);ownDraw();calc();}
+function ownToggle(id){ownSet(OWN.indexOf(id)>=0?OWN.filter(x=>x!==id):OWN.concat([id]));}
+
 // ── 공유 — 채팅용 복사 · 편성 링크 (2026-12-03) ─────────────────────────
 // 남의 조합을 상담하는 도구라 결과를 건네는 길이 있어야 한다. 둘 다 **입력칸 · 화면 결과를 읽기만** 한다 — 판정·계산은 이 절을 모른다.
 //  · 링크 = 편성 입력칸 그대로(?m=모드&l=보,창,궁&w=전무&r=병비&g=세대 …). 받는 쪽은 luClean 을 거쳐 연다 — 변조된 값이 계산을 죽이지 않는다.
@@ -888,9 +943,11 @@ function rebuildSelects(){
  mountPresets("rPre",["r1","r2","r3"]); mountPresets("ePre",["e1","e2","e3"]);
  showSum("rSum",["r1","r2","r3"]); showSum("eSum",["e1","e2","e3"]);
  histDraw();   // 칩의 영웅 이름·툴팁도 언어를 따른다
+ ownDraw();
 }
 // ── init ──
 (function(){
+ OWN=ownRead();
  rebuildSelects();
  document.getElementById("gcap").value="4";
  document.getElementById("hInf").value="jeronimo";
@@ -902,6 +959,11 @@ function rebuildSelects(){
  const linked=luFromUrl(),saved=luRead().cur,first=linked||saved;
  if(first)luApply(first); else PICKERS.forEach(p=>syncPicker(p[0],p[2],p[3]));
  if(linked)luLinked(saved,linked);
+ document.getElementById("ownGrid").addEventListener("click",ev=>{
+  const b=ev.target&&ev.target.closest?ev.target.closest("button[data-id]"):null;if(!b)return;
+  const id=b.getAttribute("data-id");ownToggle(id);
+  const nb=document.querySelector('#ownGrid button[data-id="'+id+'"]');if(nb&&(ev.detail===0||document.activeElement===document.body))nb.focus();});   // 격자를 갈아끼워도 키보드 포커스가 그 자리에 남게
+ document.getElementById("ownClear").onclick=()=>{ownSet([]);const s=document.getElementById("ownSum");if(s)s.focus();};
  document.getElementById("shChat").onclick=()=>shareCopy("chat");
  document.getElementById("shLink").onclick=()=>shareCopy("link");
  // 사용자가 입력을 건드린 뒤의 공통 처리 — 다시 계산하고, 편성을 저장·기록한다
