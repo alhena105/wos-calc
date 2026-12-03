@@ -2566,6 +2566,144 @@ section("보유 영웅 풀 — 「🎒 보유 영웅으로」 카드 (2026-12-03
   }
 }
 
+section("결과 요약 · 버킷 배지 · 하단 바 · 수성 안내 (2026-12-03)");
+{
+  // 벤치마크 M2 · Q4 · Q3 · M3. 지키는 것:
+  //   M2 요약 줄(#jsum)이 아래 카드와 **같은 값**이다 — 시트 = 시트 카드 기본 조합(걸린 행마다) · 계산 = #rec 넷 · 배율 · (보유 카드)
+  //   Q4 배지는 계산 카드에만 · 장별 이득 표와 같은 값 · 시트 카드에는 없다
+  //   Q3 하단 바는 #rec 넷 · 배율을 싣고 #out 밖이다 · 일반공격에는 없다
+  //   M3 수성 한 줄 · 채팅 줄
+  const ids = s => [...s.matchAll(/heroes\/([a-z-]+)\.webp/g)].map(m => m[1]);
+  const HNk = (ctx, id) => run(ctx, "HN(byId[" + JSON.stringify(id) + "])");
+  const fold = a => { const o = []; a.forEach(t => { const l = o[o.length - 1]; if (l && l.t === t) l.n++; else o.push({t, n: 1}); }); return o.map(z => z.t + (z.n > 1 ? "×" + z.n : "")).join(" · "); };
+  const strip = s => s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  const jsum = html => { const i = html.indexOf('id="jsum"'); return i < 0 ? null : html.slice(i, html.indexOf("</div>", i)); };
+  const line = (j, k) => { const m = new RegExp('data-k="' + k + '">([\\s\\S]*?)</p>').exec(j || ""); return m ? strip(m[1]) : null; };
+  const recCard = html => { const s = html.slice(html.indexOf('id="rec"')); return s.slice(0, s.indexOf("</p></div>")); };
+  const chipsOf = c => { const b = /<p><b>([\s\S]*?)<\/b><\/p>/.exec(c); return b ? b[1].split('<span class="hc">').slice(1) : []; };
+  const bbs = c => chipsOf(c).map(x => (/data-bb="(\w+)"/.exec(x) || [])[1] || null);
+  const G8 = () => boot("ko").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]);
+
+  // ── M2 골든 ──
+  {
+    const a = G8(), html = a.render(), j = jsum(html);
+    ok(j && html.indexOf('id="jsum"') < html.indexOf('id="sheet"') && html.indexOf("조이너 안내") < html.indexOf('id="jsum"'), "요약 줄은 조이너 안내 제목 바로 아래 · 카드들보다 위다");
+    ok(line(j, "s") === "📋 시트 노라×3 · 헨드릭", "요약 — 시트 줄은 시트 카드 기본 조합 원문(같은 영웅은 ×N) (골든)", line(j, "s"));
+    ok(line(j, "c") === "🧮 계산 패트릭 · 헨드릭 · 노라×2 ×2.353 시트 조합 대비 +4.7%", "요약 — 계산 줄은 계산 카드 넷 · 배율 · 시트 조합 대비 (골든 · #cmp 의 +4.7% 와 같다)", line(j, "c"));
+    ok(/계산 쪽 \+4\.7%/.test(html), "같은 차이를 🔍 비교 칸도 적는다(+4.7%)");
+    ok(line(j, "o") === null && line(j, "garrison") === null, "보유 영웅을 안 담은 공성 화면에는 보유 줄 · 수성 줄이 없다");
+    a.js('OWN=["jessie","jasser","seoyoon","hendrik","philly","reina","lynn","norah","patrick"]');
+    const j2 = jsum(a.render());
+    ok(line(j2, "o") === "🎒 보유 패트릭 · 헨드릭 · 노라 · 필리 ×2.345", "보유 영웅을 담으면 보유 줄 — 「보유 영웅으로」 카드와 같은 넷 · 배율", line(j2, "o"));
+  }
+  // ── M2 스윕 — 시트 60행 × 한·영: 시트 줄 = 시트 카드 블록마다의 기본 조합 · 계산 줄 = #rec 칩 · 배율 ──
+  {
+    const bad = [];
+    for (const lang of ["ko", "en"]) {
+      const ctx = lang === "en" ? CTX_EN : CTX_KO;
+      E.SHEET_COMPS.forEach(c => {
+        const html = boot(lang).leaders(c.l[0][0], c.l[1][0], c.l[2][0]).gcap(c.g).mine(c.rs[0]).render(), j = jsum(html);
+        const sh = html.slice(html.indexOf('id="sheet"')).split('class="jcol"')[0];
+        const rows = sh.split('<div class="srow">').slice(1).map(b => { const m = /data-k="main">([\s\S]*?)<\/div>/.exec(b);
+          const cells = m ? m[1].split('<span class="hc').slice(1) : [];
+          const named = cells.filter(x => !/^ free/.test(x)).map(x => ids(x).map(id => HNk(ctx, id)).join("/"));
+          const blank = cells.some(x => /^ free/.test(x)) ? 4 - named.length : 0;
+          return fold(named) + (blank ? " · " + (lang === "en" ? "blank " : "빈칸 ") + blank : ""); });
+        const wantS = (lang === "en" ? "📋 Sheet " : "📋 시트 ") + rows.join(" | ");
+        const rc = recCard(html), want = fold(ids(chipsOf(rc).join("")).map(id => HNk(ctx, id))), v = (/(?:전투 배율|Combat multiplier) ×([\d.]+)/.exec(rc) || [])[1];
+        const gotC = line(j, "c") || "";
+        if (line(j, "s") !== wantS || !gotC.startsWith((lang === "en" ? "🧮 Calc " : "🧮 계산 ") + want + " ×" + v)) bad.push(lang + " G" + c.g + " " + c.lb + " :: " + line(j, "s") + " / " + gotC);
+      });
+    }
+    ok(!bad.length, "시트 60행 × 한·영 — 요약 줄의 시트 줄이 시트 카드 블록과, 계산 줄이 계산 카드와 같다", bad.slice(0, 2).join(" ; "));
+  }
+  // 행이 없을 때 — 📍 병비가 다른 행 / 아예 없음
+  {
+    const n = jsum(boot("ko").leaders("ahmose", "philly", "lynn").gcap(99).mine([60, 40, 0]).render());
+    ok(/^📋 시트 이 병비의 행 없음 — 같은 리더: 50\/2\/48/.test(line(n, "s") || ""), "병비만 다른 행이 있으면 그 병비를 적는다(📍 카드와 같다)", line(n, "s"));
+    const z = jsum(boot("ko").leaders("jeronimo", "lynn", "gwen").gcap(99).mine([60, 40, 0]).render());
+    ok(line(z, "s") === "📋 시트 이 편성의 행 없음" && /×[\d.]+$/.test(line(z, "c")), "시트에 행이 없으면 그렇게 적고 계산 줄만 배율을 적는다(시트 대비 % 없음)", line(z, "s") + " / " + line(z, "c"));
+    const tw = jsum(boot("ko").leaders("gatot", "sonya", "bradley").gcap(8).mine([60, 40, 0]).render());
+    ok(/\|/.test(line(tw, "s")) && !/시트 조합 대비/.test(line(tw, "c")), "시트가 답을 둘 적은 편성 — 시트 줄에 둘 다 · 어느 쪽 대비 % 도 고르지 않는다", line(tw, "s") + " / " + line(tw, "c"));
+  }
+  // ── M3 수성 ──
+  {
+    const a = boot("ko").mode("defender").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]), html = a.render();
+    ok(/주둔\(개리슨\) 조이너도 같은 공식/.test(line(jsum(html), "garrison") || ""), "수성 화면 — 요약 줄 아래에 「주둔 조이너도 같은 공식」 한 줄");
+    const r = G8(), hr = r.render();
+    ok(recCard(html) === recCard(hr), "수성과 공성의 계산 카드가 같다 — 문구가 말하는 그대로(같은 리더 · 병비)");
+    a.js("shareCopy('chat')"); const t = a.el("shareBox").value.split("\n");
+    ok(t.length === 5 && /^🛡️ 수성 · /.test(t[0]) && /^🛡️ 주둔 조이너도 같은 공식/.test(t[3]) && /^🔗 /.test(t[4]), "수성 채팅용 글 — 계산 줄 다음에 주둔 줄", t.join(" | "));
+    r.js("shareCopy('chat')");
+    ok(!/주둔/.test(r.el("shareBox").value), "공성 채팅용 글에는 주둔 줄이 없다");
+    const e = boot("en").mode("defender").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]), he = e.render(); e.js("shareCopy('chat')");
+    ok(/Garrison joiners use the same formula/.test(he + e.el("shareBox").value) && !/[가-힣]/.test(jsum(he) + e.el("shareBox").value), "영어 — 요약 · 수성 줄 · 채팅에 한글 없음");
+  }
+  // ── Q4 배지 ──
+  {
+    const a = G8(), html = a.render(), rc = recCard(html);
+    ok(bbs(rc).join() === "new,new,full,dup", "계산 카드 배지 — 패트릭 · 헨드릭 새 버킷 · 첫 노라 이미 찬 버킷(리더) · 둘째 노라 겹침 (골든)", bbs(rc).join());
+    const eff = [...(/id="effRec"[\s\S]*?<\/tbody>/.exec(html) || [""])[0].matchAll(/<tr><td>[^<]*<\/td><td>[^<]*<\/td><td>[^<]*<\/td><td>([^<]*)<\/td>/g)].map(m => m[1]);
+    ok(eff.length === 4 && eff.every((e, i) => (bbs(rc)[i] === "new") === (e === "100%")), "「새 버킷」 배지는 장별 이득 표의 효율 100% 와 같은 자리다", eff.join() + " / " + bbs(rc).join());
+    ok(!/data-bb=/.test(html.slice(html.indexOf('id="sheet"'), html.indexOf('class="jcol"'))), "시트 카드에는 배지가 없다 — 원문 그대로");
+    ok(/data-k="bbkey"[^>]*>[^<]*<b>새 버킷/.test(html) && /고르는 순서를 정하지 않습니다/.test(html), "계산 방식 접기에 배지 범례 — 표시만 하고 순서를 정하지 않는다고 적는다");
+    // 모든 계산 카드 칩에 배지가 하나씩 — 시트 60행
+    const miss = [];
+    E.SHEET_COMPS.forEach(c => { const h = boot("ko").leaders(c.l[0][0], c.l[1][0], c.l[2][0]).gcap(c.g).mine(c.rs[0]).render();
+      for (const id of ["rec", "recAll"]) { const i = h.indexOf('id="' + id + '"'); if (i < 0) continue; const card = h.slice(i, h.indexOf("</p></div>", i)), b = bbs(card);
+        if (!b.length || b.some(x => !x)) miss.push(id + " G" + c.g + " " + c.lb); } });
+    ok(!miss.length, "시트 60행 — #rec · #recAll 의 칩마다 배지가 하나씩 있다", miss.slice(0, 3).join(" ; "));
+  }
+  // 배지 종류 함수 — 겹침 표시가 없는데 효율만 덜한 칸(시트 60행에는 없다)까지 직접 본다
+  {
+    const k = x => boot("ko").js("bbKind(" + JSON.stringify(x) + ")[0]");
+    const got = [k({eff: 1}), k({eff: 0.996}), k({eff: 0.99}), k({eff: 0.92}), k({eff: 0.5, byL: true}), k({eff: 0.5, byJ: true, byL: true}), k({eff: null}), k({ns: true, eff: 1})].join();
+    ok(got === "new,new,dup,dup,full,dup,off,off", "bbKind — 효율 99.5% 이상만 새 버킷 · 표시 없이 덜하면 겹침 · 앞 조이너 겹침이 리더보다 먼저 · 값 0 / 점수 외", got);
+  }
+  // ── 시트 60행 스윕 — 배지 · 하단 바 · 답이 둘일 때 % ──
+  // G8 골든만으로는 못 가르는 것: ① 「새 버킷」 이 효율 100% 와 정확히 같은 자리인가(겹침 표시가 없는데 효율이 덜한 칩)
+  // ② 하단 바가 #recAll 이 아니라 #rec 인가(G8 은 둘이 같다) ③ 답이 둘인 편성에서 첫 행만 보고 % 를 내지 않는가(첫 행이 네 칸 다 잴 수 있는 편성에서)
+  {
+    const bad = [];
+    let nonNew = 0, diffAll = 0, twinScored = 0;
+    E.SHEET_COMPS.forEach(c => {
+      const a = boot("ko").leaders(c.l[0][0], c.l[1][0], c.l[2][0]).gcap(c.g).mine(c.rs[0]), h = a.render(), tag = "G" + c.g + " " + c.lb;
+      const rc = recCard(h), b = bbs(rc);
+      const eff = [...(/id="effRec"[\s\S]*?<\/tbody>/.exec(h) || [""])[0].matchAll(/<tr><td>[^<]*<\/td><td>[^<]*<\/td><td>[^<]*<\/td><td>([^<]*)<\/td>/g)].map(m => m[1]);
+      if (eff.length !== b.length || b.some((x, i) => (x === "new") !== (eff[i] === "100%"))) bad.push("배지 " + tag + " " + b.join() + " / " + eff.join());
+      nonNew += eff.filter(e => e !== "100%" && /%$/.test(e)).length;
+      const bar = ids(a.el("mbar").innerHTML), rIds = ids(chipsOf(rc).join(""));
+      if (bar.join() !== rIds.join() || !a.el("mbar").innerHTML.includes("×" + (/전투 배율 ×([\d.]+)/.exec(rc) || [])[1])) bad.push("하단 바 " + tag);
+      const ai = h.indexOf('id="recAll"');
+      if (ai >= 0 && ids(chipsOf(h.slice(ai, h.indexOf("</p></div>", ai))).join("")).join() !== rIds.join()) diffAll++;
+      const j = jsum(h);
+      if (/\|/.test(line(j, "s") || "")) {
+        if (/시트 조합 대비/.test(line(j, "c"))) bad.push("답 둘인데 % " + tag);
+        const first = h.slice(h.indexOf('id="sheet"')).split('<div class="srow">')[1] || "";
+        if (!/data-k="unscored"/.test(first)) twinScored++;
+      }
+    });
+    ok(!bad.length, "시트 60행 — 「새 버킷」 = 효율 100% · 하단 바 = 계산 카드(#rec) · 답이 둘이면 % 없음", bad.slice(0, 3).join(" ; "));
+    ok(nonNew >= 10 && diffAll >= 1 && twinScored >= 1, "위 스윕이 헛돌지 않는다 — 효율 100% 미만 칩 · #recAll 이 #rec 과 다른 편성 · 첫 행을 다 잴 수 있는 답 둘 편성이 있다",
+       "nonNew=" + nonNew + " diffAll=" + diffAll + " twinScored=" + twinScored);
+  }
+  // ── Q3 하단 바 ──
+  {
+    const a = G8(); a.render();
+    const bar = a.el("mbar").innerHTML, rc = recCard(a.el("out").innerHTML);
+    ok(ids(bar).join() === ids(chipsOf(rc).join("")).join() && /×2\.353/.test(bar) && /id="mbGo"/.test(bar), "하단 바 — 계산 카드의 넷 · 전투 배율 · 「결과로」 버튼", ids(bar).join());
+    ok(/<div id="mbar" hidden role="region"><\/div>\n<\/div><!-- \/tab-comp -->/.test(src("part1.html")) && src("part1.html").indexOf('id="mbar"') > src("part1.html").indexOf('<div id="out">'),
+       "하단 바는 #out 밖(편성 탭 안)에 있다 — 결과가 다시 그려져도 남고, 장비 탭에서는 같이 숨는다");
+    ok(/@media\(max-width:700px\)\{\n #mbar:not\(\[hidden\]\)\{display:block;position:fixed/.test(src("part1.html")) && /#mbar\{display:none\}/.test(src("part1.html")), "하단 바는 700px 이하에서만 보인다(CSS)");
+    a.mode("solo").leaders("aiden", "", "bradley").gcap(17).mine([50, 20, 30]).render();
+    ok(a.el("mbar").innerHTML === "", "일반공격에는 하단 바 내용이 없다");
+    const e = boot("en").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]); e.render();
+    ok(/Results ↓/.test(e.el("mbar").innerHTML) && !/[가-힣]/.test(e.el("mbar").innerHTML), "영어 하단 바에 한글이 없다");
+    const r = src("render.js"), body = (r.match(/function mbarSync\(\)\{[\s\S]*?\n\}/) || [""])[0];
+    ok(body && !/innerHTML/.test(body) && /luBusy\(\)/.test(body), "mbarSync 는 보일지 말지만 정한다(내용은 mbarDraw) · 리더 픽커가 열려 있으면 감춘다");
+  }
+}
+
 section("일반공격(솔로) (2026-11-17)");
 {
   const T_SOLO = Date.now();

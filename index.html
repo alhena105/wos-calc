@@ -130,6 +130,27 @@ td.cdone{opacity:.45}
 #tab-comp.solo #own{display:none}
 .jcard.own{border-top-color:var(--pick)}
 .jcard .wait{margin:4px 0 0;padding-left:18px}.jcard .wait li{margin:2px 0;font-size:13px}
+/* 결과 머리 요약 줄(M2) · 버킷 배지(Q4) · 모바일 하단 바(Q3) — 2026-12-03 */
+.jsum{border:1px solid var(--line);border-radius:10px;background:var(--card2);padding:8px 12px;margin:0 0 14px}
+.jsum p{margin:3px 0;font-size:13.5px;line-height:1.55}
+.jsum p b.k{display:inline-block;min-width:3.2em;color:var(--sub);font-weight:600}
+.jsum .mv{color:var(--star);font-weight:700}
+.bb{display:inline-block;margin-left:6px;padding:0 6px;border-radius:8px;font-size:10.5px;font-weight:600;line-height:17px;border:1px solid var(--line);color:var(--sub);white-space:nowrap}
+.bb-new{border-color:var(--pick);color:var(--pick)}
+.bb-dup{border-color:var(--cond);color:var(--cond)}
+.bb-full{border-style:dashed}
+.bb-off{opacity:.7}
+#mbar{display:none}
+@media(max-width:700px){
+ #mbar:not([hidden]){display:block;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(0,0,0,.25);padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px))}
+ body.mbar-on{padding-bottom:76px}
+}
+#mbar .mb-in{display:flex;align-items:center;gap:8px;min-width:0}
+#mbar .mb-p{display:flex;gap:3px;min-width:0;overflow:hidden}
+#mbar .mb-p .hpic.sm{border-radius:50%}
+#mbar .mb-v{color:var(--star);font-weight:700;white-space:nowrap}
+#mbar .mb-l{font-size:12px;color:var(--sub);white-space:nowrap}
+#mbar .chip{margin:0 0 0 auto;white-space:nowrap;font-size:12.5px;padding:5px 12px;color:var(--ink)}
 #hist:empty{display:none}
 #hist{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
 .hhd{font-size:12px;color:var(--sub);margin-bottom:6px}.hhd b{color:var(--ink);font-weight:600;margin-right:6px}
@@ -298,6 +319,8 @@ textarea{width:100%;background:var(--card2);color:var(--ink);border:1px solid va
 <!-- 공유 — 채팅용 복사 · 편성 링크(2026-12-03). #out 밖에 둔다: #out 은 계산마다 통째로 갈리므로 여기 두면 안내 글이 안 날아간다 -->
 <div class="sharebar" id="share"><button type="button" class="chip" id="shChat"></button><button type="button" class="chip" id="shLink"></button><span class="note" id="shareMsg" role="status" aria-live="polite"></span><textarea id="shareBox" readonly hidden spellcheck="false"></textarea></div>
 <div id="out"></div>
+<!-- 모바일 하단 바(2026-12-03 · 벤치마크 Q3) — 좁은 화면에서 입력을 고치는 동안 계산 추천을 보인다. #out 밖이라 결과가 다시 그려져도 남는다 -->
+<div id="mbar" hidden role="region"></div>
 </div><!-- /tab-comp -->
 
 <div id="tab-gear" hidden>
@@ -2559,11 +2582,19 @@ function render(d){
  const effRows=list=>{let prev=1;return list.map((c,i)=>{
    const v=comboAll(list.slice(0,i+1)),gain=v/prev-1;prev=v;
    const alone=scoreAtoms(c.at).s-1,mine=c.at.filter(a=>a.t!=="free"&&a.sl).map(a=>a.sl).filter((x,k,arr)=>arr.indexOf(x)===k);
-   const why=[];
-   mine.forEach(sl=>{const who=[];if(buck[sl]>1+1e-9)who.push(L("리더","leaders"));
-    list.slice(0,i).forEach(o=>{if(o.at.some(a=>a.sl===sl)){const n=esc(HN(o.h));if(who.indexOf(n)<0)who.push(n);}});
+   const why=[];let byL=false,byJ=false;
+   mine.forEach(sl=>{const who=[];if(buck[sl]>1+1e-9){who.push(L("리더","leaders"));byL=true;}
+    list.slice(0,i).forEach(o=>{if(o.at.some(a=>a.sl===sl)){byJ=true;const n=esc(HN(o.h));if(who.indexOf(n)<0)who.push(n);}});
     if(who.length)why.push(SLOTS[sl].n+" ← "+who.join("·"));});
-   return {c:c,gain:gain,alone:alone,eff:alone>1e-9?gain/alone:null,why:why,ns:!scored(c)};});};
+   return {c:c,gain:gain,alone:alone,eff:alone>1e-9?gain/alone:null,why:why,ns:!scored(c),byL:byL,byJ:byJ};});};
+ // 버킷 배지(Q4) — 계산 카드(#rec · #recAll · #recOwn) 칩에만. 시트 카드는 원문 그대로 두고(여러 이름 칸이면 누구 배지인지도 모호하다) 장별 이득 표로 본다.
+ // 장별 이득 표와 같은 값(effRows)에서 만든다. **표시만 한다 — 순서 · 문턱에 쓰지 않는다**(효율은 순서를 정하지 않는다).
+ //   새 버킷 = 아무도 안 채운 버킷 · 겹침 = 앞선 조이너와 같은 버킷(같은 스킬 포함) · 이미 찬 버킷 = 리더가 채운 버킷 · 값 0 / 점수 외
+ const bbOf=list=>effRows(list).map(x=>{
+   const k=bbKind(x);
+   const tip=x.ns?L("버킷 미확정 — 배율에 안 들어갑니다","bucket unconfirmed — not scored"):x.eff==null?L("이 병비에서는 값이 0 입니다(대상 병종 없음)","adds nothing at this ratio (no target troops)"):
+     L("이 편성에서 +"+(x.gain*100).toFixed(1)+"% · 빈 버킷일 때의 "+(x.eff*100).toFixed(0)+"%","+"+(x.gain*100).toFixed(1)+"% in this lineup · "+(x.eff*100).toFixed(0)+"% of its empty-bucket value")+(x.why.length?" · "+x.why.join(" / "):"");
+   return '<span class="bb bb-'+k[0]+'" data-bb="'+k[0]+'" title="'+tip.replace(/<[^>]+>/g,"").split(String.fromCharCode(34)).join("&quot;")+'">'+k[1]+"</span>";});
  const effTable=(list,id)=>'<details class="fold"><summary>'+L("장별 이득 · 겹치는 버킷 보기","Per-joiner gain and bucket overlap")+'</summary><div class="xscroll"><table id="'+id+'"><thead><tr><th>'+L("조이너","Joiner")+"</th><th>"+L("빈 버킷일 때","On empty buckets")+"</th><th>"+
    L("이 편성","This lineup")+"</th><th>"+L("효율","Efficiency")+"</th><th>"+L("겹치는 버킷","Overlapping buckets")+"</th></tr></thead><tbody>"+
   effRows(list).map(x=>"<tr><td>"+esc(HN(x.c.h))+"</td><td>"+(x.ns?"—":"+"+(x.alone*100).toFixed(1)+"%")+"</td><td>"+(x.ns?"—":"+"+(x.gain*100).toFixed(1)+"%")+
@@ -2576,7 +2607,7 @@ function render(d){
  // 펴 놓기만 하면 시트가 실제로 뭐라고 적었는지(별표가 있는지 없는지)가 화면에서 사라진다 — 원문을 작은 글씨로 같이 싣는다.
  const faces=(cell,raw)=>cell.map(id=>hpic(byId[id],"sm")+esc(HN(byId[id]))).join('<i class="or">/</i>')+(raw?'<i class="raw">'+esc(raw)+"</i>":"");
  const stackNames=HEROES.filter(h=>h.stack).map(h=>esc(HN(h))).join(" · ");
- const hc=(x,theory)=>'<span class="hc">'+hpic(x.h,"sm")+esc(HN(x.h))+(theory&&!x.h.s?' <span class="tag t-warn">'+L("이론","theory")+'</span>':"")+"</span>";
+ const hc=(x,theory,bb)=>'<span class="hc">'+hpic(x.h,"sm")+esc(HN(x.h))+(theory&&!x.h.s?' <span class="tag t-warn">'+L("이론","theory")+'</span>':"")+(bb||"")+"</span>";
  // 시트 행 라벨 — 원문은 영어다. 한국어 화면에서는 낱말만 옮기고(비율은 그대로) 원문을 옆에 같이 싣는다.
  const lbText=c=>{let s=c.lb.replace(/^\s*(META|NEW)\s*-?\s*/i,"");
   [["Offense & Defense",L("공격·수비","Offense & Defense")],["Lancers",L("창병","Lancers")],["Marksmen",L("궁병","Marksmen")],["Mix",L("혼합","Mix")],
@@ -2634,7 +2665,7 @@ function render(d){
  const recV=comboAll(rec),allV=comboAll(calcTop);
  const sheetRows=comp?[comp].concat(rivals||[]):[];
  o+='<h2>{{n}} '+L("조이너 안내","Joiner guide")+' <span>'+L("시트 조합 · 계산 추천 · S1만 기여","sheet set · calculated pick · only S1 counts")+
-  (gcap<99?(LANG==="en"?' · Gen '+gcap+' and below':' · Gen '+gcap+' 이하'):'')+L(" · 병비 "," · ratio ")+r.inf.toFixed(0)+"/"+r.lan.toFixed(0)+"/"+r.mar.toFixed(0)+'</span></h2><div class="jgrid">';
+  (gcap<99?(LANG==="en"?' · Gen '+gcap+' and below':' · Gen '+gcap+' 이하'):'')+L(" · 병비 "," · ratio ")+r.inf.toFixed(0)+"/"+r.lan.toFixed(0)+"/"+r.mar.toFixed(0)+'</span></h2><!--jsum--><div class="jgrid">';
  // ── 📋 시트 카드 ──
  o+='<div class="jcard sheet" id="sheet"><h3>📋 '+L("Ton 시트 조합","Ton sheet set")+' <span class="tag t-ok">'+L("시트 원문","sheet, as written")+"</span></h3>";
  if(comp){
@@ -2656,7 +2687,7 @@ function render(d){
  // ── 🧮 계산 카드 ──
  const dups=uniq(rec.filter(x=>x.dup).map(x=>esc(HN(x.h))));
  o+='<div class="jcol"><div class="jcard calc" id="rec"><h3>🧮 '+L("계산 추천","Calculated pick")+' <span class="tag t-ok">'+L("시트 등재만","sheet-listed only")+'</span></h3><p><b>'+
-  rec.map(x=>hc(x,false)).join("")+'</b></p><p class="mult"><b>'+L("전투 배율 ×","Combat multiplier ×")+recV.toFixed(3)+'</b> <span class="note">'+L("리더만 있을 때 대비","vs the leaders alone")+"</span></p>"+
+  (b=>rec.map((x,i)=>hc(x,false,b[i])).join(""))(bbOf(rec))+'</b></p><p class="mult"><b>'+L("전투 배율 ×","Combat multiplier ×")+recV.toFixed(3)+'</b> <span class="note">'+L("리더만 있을 때 대비","vs the leaders alone")+"</span></p>"+
   stackNote(rec)+
   (dups.length?'<p class="note" data-k="dup">'+L("<b>"+dups.join("·")+"</b> — 리더도 쓰는 영웅입니다. 다른 연맹원이 자기 것을 데려오므로 막지 않습니다. 이미 채워진 버킷에 <b>한 장 더 얹는 값</b>으로 쟀습니다.",
     "<b>"+dups.join(", ")+"</b> is also a leader — another member brings their own copy, so it is allowed. It is scored as <b>one more copy</b> on a bucket the leader already filled.")+"</p>":"")+
@@ -2687,7 +2718,7 @@ function render(d){
      "alone ×"+z.mul.toFixed(3)+" · in place of "+esc(HN(oTop[bi].h))+" ×"+bv.toFixed(3)+" ("+((bv/oV-1)*100).toFixed(1)+"%)")+"</span></li>";});
   const same=oTop.map(x=>x.h.id).join()===rec.map(x=>x.h.id).join();
   o+='<div class="jcard own" id="recOwn"><h3>🎒 '+L("보유 영웅으로","With your heroes")+' <span class="tag t-ok">'+L("담은 "+own.length+"명 안에서","from your "+own.length)+"</span></h3>"+
-   (oTop.length?'<p><b>'+oTop.map(x=>hc(x,false)).join("")+'</b></p><p class="mult"><b>'+L("전투 배율 ×","Combat multiplier ×")+oV.toFixed(3)+'</b> <span class="note">'+
+   (oTop.length?'<p><b>'+(b=>oTop.map((x,i)=>hc(x,false,b[i])).join(""))(bbOf(oTop))+'</b></p><p class="mult"><b>'+L("전투 배율 ×","Combat multiplier ×")+oV.toFixed(3)+'</b> <span class="note">'+
      (same?L("위 계산 추천과 같습니다","same as the calculated pick above"):L("계산 추천(시트 등재 전체) 대비 ","vs the calculated pick (whole sheet list) ")+(oV>=recV?"+":"")+((oV/recV-1)*100).toFixed(1)+"%")+"</span></p>"+
      (oTop.length<4?'<p class="note" data-k="short">'+L("이 편성에서 값이 있는 보유 영웅이 "+oTop.length+"명뿐입니다 — 나머지 자리는 비워 뒀습니다.","Only "+oTop.length+" of your heroes add anything here — the other slots are left empty.")+"</p>":"")+
      effTable(oTop,"effOwn"):
@@ -2698,11 +2729,30 @@ function render(d){
  }
  if(rec.map(x=>x.h.id).join()!==calcTop.map(x=>x.h.id).join())
   o+='<div class="jcard theory" id="recAll"><h3>🧮 '+L("계산 추천 — 전체 영웅","Calculated pick — all heroes")+' <span class="tag t-warn">'+L("이론 포함","includes theory")+'</span></h3><p><b>'+
-   calcTop.map(x=>hc(x,true)).join("")+'</b></p><p class="mult"><b>'+L("전투 배율 ×","Combat multiplier ×")+allV.toFixed(3)+'</b> <span class="note">'+
+   (b=>calcTop.map((x,i)=>hc(x,true,b[i])).join(""))(bbOf(calcTop))+'</b></p><p class="mult"><b>'+L("전투 배율 ×","Combat multiplier ×")+allV.toFixed(3)+'</b> <span class="note">'+
    L("시트 등재만 대비 ","vs sheet-listed only ")+(allV>=recV?"+":"")+((allV/recV-1)*100).toFixed(1)+"%</span></p>"+stackNote(calcTop)+effTable(calcTop,"effAll")+
    '<p class="note">'+L('시트 조이너 명단으로 <b>거르지 않고 전체 영웅에서</b> 같은 방법으로 고른 답입니다(두 장 이상 넣을 수 있는 영웅과 완전 동률일 때의 순서는 위와 같은 기준을 씁니다). <span class="tag t-warn">이론</span> 배지 영웅은 시트 조이너 명단에 없습니다 — <b>배율이 틀렸다는 뜻이 아니라</b> 실제로 Lv.5 로 올라와 조이너로 들어올 가능성이 낮다는 뜻입니다. <b>연맹원이 이미 만렙으로 갖고 있다면 이쪽이 맞습니다.</b>',
      'The same method <b>over every hero, without filtering by the sheet’s joiner list</b> (which heroes may repeat, and how exact ties are ordered, follow the same rules as above). Heroes tagged <span class="tag t-warn">theory</span> are not on that list — that does <b>not</b> mean the multiplier is wrong, only that such a hero is unlikely to show up maxed as a joiner. <b>If someone in your alliance already has it maxed, this is the list to use.</b>')+"</p></div>";
  o+="</div></div>";
+ // ── 결과 머리 요약 줄(M2 · 2026-12-03) — 아래 카드와 **같은 값**에서 만든다(시트 = 시트 카드 기본 조합 원문 · 계산 = #rec 넷 · 배율).
+ // 같은 영웅이 이어 나오면 ×N 으로 접는다. 시트와 계산을 한 줄에 섞지 않는다 — 줄이 따로다.
+ {const fold=a=>{const out=[];a.forEach(t=>{const l=out[out.length-1];if(l&&l.t===t)l.n++;else out.push({t:t,n:1});});return out.map(z=>z.t+(z.n>1?"×"+z.n:"")).join(" · ");};
+  const cellTxt=cell=>cell.map(id=>esc(HN(byId[id]))).join("/");
+  let sTxt;
+  if(sheetRows.length)sTxt=sheetRows.map(c=>fold(c.j.map(cellTxt))+(c.j.length<4?" · "+L("빈칸 ","blank ")+(4-c.j.length):"")).join(' <span class="cap">|</span> ');
+  else if(near&&near.length)sTxt='<span class="cap">'+L("이 병비의 행 없음 — 같은 리더: ","no row at this ratio — same leaders at: ")+uniq(near.map(c=>c.rs.map(v=>v.join("/")).join(", "))).join(" · ")+"</span>";
+  else sTxt='<span class="cap">'+L("이 편성의 행 없음","no row for this lineup")+"</span>";
+  let diff="";
+  if(sheetRows.length===1){const got=sheetPick(sheetRows[0]).filter(Boolean),sv=comboAll(got);
+   if(got.length===4&&got.every(scored))diff=' <span class="cap">'+L("시트 조합 대비 ","vs the sheet set ")+(recV>=sv?"+":"")+((recV/sv-1)*100).toFixed(1)+"%</span>";}
+  const js='<div class="jsum" id="jsum"><p data-k="s">📋 <b class="k">'+L("시트","Sheet")+"</b> "+sTxt+"</p>"+
+   '<p data-k="c">🧮 <b class="k">'+L("계산","Calc")+"</b> "+fold(rec.map(x=>esc(HN(x.h))))+' <span class="mv">×'+recV.toFixed(3)+"</span>"+diff+"</p>"+
+   (ownRes&&ownRes.ids.length?'<p data-k="o">🎒 <b class="k">'+L("보유","Yours")+"</b> "+fold(ownRes.ids.map(id=>esc(HN(byId[id]))))+' <span class="mv">×'+ownRes.v.toFixed(3)+"</span></p>":"")+
+   // 수성(M3) — 주둔 조이너도 같은 공식이라 같은 답이다. 새 판정이 아니라 문구다(공수 동일은 아래 「계산 방식과 한계」에 이미 있다).
+   (mode==="defender"?'<p class="note" data-k="garrison">🛡️ '+L("수성 — <b>주둔(개리슨) 조이너도 같은 공식</b>이라 위 답이 그대로입니다. 생존 버킷도 피해 버킷과 같은 무게로 세므로 「수성용 조이너」가 따로 있지 않습니다.",
+     "Garrison — <b>garrison joiners use the same formula</b>, so the answer above stands. Survival buckets weigh the same as damage buckets, so there is no separate “defensive joiner”.")+"</p>":"")+
+   "</div>";
+  o=o.replace("<!--jsum-->",()=>js);}
  // ── 🔍 시트 vs 계산 — **걸린 시트 행마다** 비교한다. 시트가 답을 둘 적은 편성에서 대표 행 하나만 비교하면,
  // 위에서는 "우리도 고르지 않는다" 고 해 놓고 여기서 몰래 한 행을 고른 셈이 된다(2026-11-11 리뷰).
  const sheetIds=[];
@@ -2752,6 +2802,8 @@ function render(d){
      "The combat multiplier is not the product of the four individual figures — it is what you get after <b>adding up the parts that land in the same slot</b>. Multiplying the single figures together gives a larger number that ignores saturation. <b>Survival slots count the same</b>: expand the kill ratio for both sides and it reduces to <code>(my damage-up × my reduction) ÷ (theirs × theirs)</code>, so your damage slots and your reduction slots multiply the outcome equally.")+"</p>"+
   '<p class="cap">'+L("기본 계산 추천을 <b>시트 조이너 명단 영웅으로 한정</b>하는 이유는 <b>투자 문턱</b>입니다 — 이론 순위가 높아도 전설은 만렙 보유자가 적고, 만렙 찍은 사람은 대개 이미 그 영웅을 리더로 쓰고 있어 조이너로 못 뺍니다. 시트 58행과 대조했더니 <b>이쪽이 #1 재현 81.0% · 겹침 62.2%</b> 로, 계산 순위 그대로(81.0% · 61.8%)와 같거나 낫고 <b>한 행도 나빠지지 않았습니다</b>. (#1 을 놓친 행은 대부분 시트 #1 이 레니인 행입니다 — 레니 S1 은 버킷이 미확정이라 점수에 넣지 않습니다. 그 행을 빼면 97.9% 입니다.)",
      "The default calculated pick is <b>limited to heroes on the sheet’s joiner list</b> because of the <b>investment threshold</b>: legendaries are rarely maxed, and whoever did max one is usually already running it as a leader. Checked against all 58 sheet rows, this list reproduces the sheet’s #1 joiner <b>81.0%</b> of the time with <b>62.2%</b> overlap, against 81.0% / 61.8% for the all-hero pick — the same or better, and never worse on any row. (Most #1 misses are rows whose sheet #1 is Renee — her S1 bucket is unconfirmed, so she is not scored. Without those rows it is 97.9%.)")+"</p>"+
+  '<p class="cap" data-k="bbkey">'+L("계산 카드 칩 옆의 작은 배지 — <b>새 버킷</b>: 아무도 안 채운 버킷이라 제값을 다 냅니다 · <b>겹침</b>: 앞에 고른 조이너와 같은 버킷(같은 스킬 포함)이라 덜 냅니다 · <b>이미 찬 버킷</b>: 리더가 채운 버킷이라 덜 냅니다 · <b>값 0</b> / <b>점수 외</b>. 「장별 이득」 표와 같은 값이고, <b>표시만 할 뿐 고르는 순서를 정하지 않습니다</b> — 덜 내는 장이라도 다른 후보보다 크면 그대로 뽑힙니다.",
+    "The small badge next to a chip on the calculated cards — <b>new bucket</b>: nobody filled it, so it pays in full · <b>overlap</b>: shares a bucket (or the same skill) with an earlier joiner, so it pays less · <b>filled bucket</b>: the leaders already fill it, so it pays less · <b>adds 0</b> / <b>not scored</b>. Same numbers as the per-joiner table; <b>display only — it does not set the order</b>: a reduced copy is still picked when it beats the other candidates.")+"</p>"+
   '<p class="cap">'+L("계산이 같은 영웅을 두 번 고를 수 있는 것은 <b>시트가 한 행에 그 영웅을 두 칸 이상 적어 둔 경우만</b>입니다 — 지금은 <b>노라·패트릭</b> 둘뿐이고, 나머지는 중복이 막혀 있습니다. 둘째 장도 같은 칸에 합연산으로 들어가 <b>자기끼리 포화</b>하므로, 그래도 이득일 때만 집습니다. 같은 버킷의 확률형은 효과가 겹치지 않고 발동 확률만 오른다고 보고, 미아·플로라는 병종마다 50% 판정입니다.",
      "The calculation may pick a hero twice only where <b>the sheet itself writes that hero in two or more cells of a row</b> — today that is <b>Norah and Patrick</b>; everyone else is blocked from repeating. A second copy still adds into the same slot, so it <b>saturates against itself</b> and is taken only when it still wins. Chance skills in the same bucket are assumed not to stack their effect — only the trigger chance rises — and Mia/Flora roll 50% per troop type.")+"</p>"+
   // 감소 계열이 왜 25% 증가에 지는지 — 근거는 볼트 「랠리 조이너 선정 규칙·개리슨 운영 (Ton)」 §5·§8.
@@ -2842,9 +2894,10 @@ function render(d){
  else shareLines.push("📋 "+L("시트: 이 편성의 행 없음","Sheet: no row for this lineup")+
    (near&&near.length?" ("+L("같은 리더가 다른 병비로 있음: ","same leaders at other ratios: ")+uniq(near.map(c=>c.rs.map(v=>v.join("/")).join(", "))).join(" · ")+")":""));
  shareLines.push("🧮 "+L("계산 추천(우리 공식 · 시트 등재만)","Calculated pick (our formula · sheet-listed only)")+": "+rec.map(x=>HN(x.h)).join(" · ")+" — "+L("전투 배율 ×","combat multiplier ×")+recV.toFixed(3));
+ if(mode==="defender")shareLines.push("🛡️ "+L("주둔 조이너도 같은 공식 — 위 계산 추천이 그대로입니다(수성용 조이너는 따로 없음)","Garrison joiners use the same formula — the calculated pick above stands (no separate defensive joiners)"));
  if(ownRes)shareLines.push("🎒 "+L("보유 영웅으로(담은 영웅 안에서 · 한 영웅 한 장)","With your heroes (from your picks · one copy each)")+": "+
   (ownRes.ids.length?ownRes.ids.map(id=>HN(byId[id])).join(" · ")+" — "+L("전투 배율 ×","combat multiplier ×")+ownRes.v.toFixed(3):L("이 편성에서 값이 있는 영웅 없음","none adds anything here")));
- setOut(["warn","join","ctr","lead","buck","wid","cls"].map(key=>part[key]?part[key].replace("{{n}}",()=>NUM[k++]):"").join(""),{lines:shareLines});
+ setOut(["warn","join","ctr","lead","buck","wid","cls"].map(key=>part[key]?part[key].replace("{{n}}",()=>NUM[k++]):"").join(""),{lines:shareLines,bar:{ids:rec.map(x=>x.h.id),v:recV}});
 }
 // #out 을 갈아끼우는 **유일한 자리**다 — render 도, calc 의 "리더를 고르세요" 안내도 여기를 거친다.
 // 결과가 같으면 다시 그리지 않는다. 입력칸은 input 과 change 를 둘 다 듣는데, 숫자를 고치고 곧바로 결과 안의 버튼·접기를 누르면
@@ -2857,6 +2910,7 @@ let LAST_OUT=null;
 function setOut(html,share){
  const out=document.getElementById("out");
  SHARE=share||null;
+ mbarDraw();mbarSync();   // 하단 바는 #out 밖 — 결과가 같아도 지금 값으로 맞춘다(그릴 글이 같으면 안 갈아끼운다)
  if(html===LAST_OUT)return;
  shareReset();   // 결과가 바뀌었으면 방금 복사한 글 · 안내는 묵은 것이다
  const fkey=x=>x.id||(x.querySelector("table[id]")||{}).id||"";
@@ -3011,6 +3065,12 @@ function luApply(s){
 }
 // 리더 픽커를 열어 둔 동안은 "머문" 게 아니다 — 다음 리더를 고르는 중이다. 리더 셋을 차례로 바꿀 때 격자를 훑는 몇 초가
 // 머문 시간으로 세어지면 중간 편성(새 보병 + 옛 창·궁)이 목록에 쌓인다. 읽기만 한다(아래 규칙 그대로 — 타이머는 화면을 안 바꾼다).
+// 버킷 배지 종류(Q4) — effRows 한 줄 → [종류, 라벨]. render 밖에 둔 순수 함수라 단위 검사가 직접 부른다
+// (겹침 표시 없이 효율만 덜한 칸은 시트 60행 어디에도 없어서, 화면 스윕으로는 그 갈래를 못 밟는다).
+function bbKind(x){
+ return x.ns?["off",L("점수 외","not scored")]:x.eff==null?["off",L("값 0","adds 0")]:x.byJ?["dup",L("겹침","overlap")]:
+  x.byL?["full",L("이미 찬 버킷","filled bucket")]:x.eff<0.995?["dup",L("겹침","overlap")]:["new",L("새 버킷","new bucket")];
+}
 function luBusy(){return PICKERS.some(p=>{const d=document.getElementById(p[1]);return !!(d&&d.open);});}
 function luArm(){
  if(LU_TIMER!=null&&typeof clearTimeout==="function")clearTimeout(LU_TIMER);
@@ -3082,6 +3142,29 @@ function ownDraw(){
 }
 function ownSet(ids){OWN=ownClean(ids);ownWrite(OWN);ownDraw();calc();}
 function ownToggle(id){ownSet(OWN.indexOf(id)>=0?OWN.filter(x=>x!==id):OWN.concat([id]));}
+
+// ── 모바일 하단 바 (2026-12-03 · 벤치마크 Q3) ─────────────────────────
+// 좁은 화면(≤700px · CSS)에서 결과가 입력 패널 아래 멀리 있어, 입력을 고치며 계산 추천이 어떻게 바뀌는지 보이게 한다.
+// 값은 render 가 setOut 에 넘긴 SHARE.bar(#rec 넷 · 전투 배율) 하나다 — 따로 계산하지 않는다. 일반공격에는 없다(조이너 추천이 없다).
+// 보이는 때: 값이 있고 · 리더 픽커가 닫혀 있고 · 조이너 안내(#out) 머리가 아직 화면 아래에 있을 때. 「결과로」는 #out 으로 내려간다.
+let MB_HTML=null;
+function mbarDraw(){
+ const bar=document.getElementById("mbar");if(!bar)return;
+ const b=SHARE&&SHARE.bar;
+ const html=!b||!b.ids.length?"":'<div class="mb-in"><span class="mb-l">🧮 '+L("계산","Calc")+'</span><span class="mb-p">'+
+   b.ids.map(id=>hpic(byId[id],"sm")).join("")+'</span><span class="mb-v">×'+b.v.toFixed(3)+'</span><button type="button" class="chip" id="mbGo">'+L("결과로 ↓","Results ↓")+"</button></div>";
+ if(html===MB_HTML)return;
+ MB_HTML=html;bar.innerHTML=html;
+ if(bar.setAttribute)bar.setAttribute("aria-label",L("계산 추천 요약","Calculated pick summary"));
+}
+function mbarSync(){
+ const bar=document.getElementById("mbar");if(!bar)return;
+ let show=!!MB_HTML&&!luBusy();
+ if(show){const out=document.getElementById("out"),rc=out&&out.getBoundingClientRect?out.getBoundingClientRect():null;
+  show=!!rc&&typeof innerHeight==="number"&&rc.top>innerHeight-8;}
+ if(bar.hidden!==!show)bar.hidden=!show;
+ if(document.body&&document.body.classList)document.body.classList.toggle("mbar-on",show);
+}
 
 // ── 공유 — 채팅용 복사 · 편성 링크 (2026-12-03) ─────────────────────────
 // 남의 조합을 상담하는 도구라 결과를 건네는 길이 있어야 한다. 둘 다 **입력칸 · 화면 결과를 읽기만** 한다 — 판정·계산은 이 절을 모른다.
@@ -3180,6 +3263,11 @@ function rebuildSelects(){
   const id=b.getAttribute("data-id");ownToggle(id);
   const nb=document.querySelector('#ownGrid button[data-id="'+id+'"]');if(nb&&(ev.detail===0||document.activeElement===document.body))nb.focus();});   // 격자를 갈아끼워도 키보드 포커스가 그 자리에 남게
  document.getElementById("ownClear").onclick=()=>{ownSet([]);const s=document.getElementById("ownSum");if(s)s.focus();};
+ document.getElementById("mbar").addEventListener("click",ev=>{
+  const b=ev.target&&ev.target.closest?ev.target.closest("#mbGo"):null;if(!b)return;
+  const out=document.getElementById("out");if(out&&out.scrollIntoView)out.scrollIntoView({behavior:"smooth",block:"start"});});
+ if(typeof addEventListener==="function"){addEventListener("scroll",mbarSync,{passive:true});addEventListener("resize",mbarSync);}
+ document.addEventListener("toggle",mbarSync,true);   // 리더 픽커를 열면 바를 감춘다(팝오버를 가리지 않게) — toggle 은 거품이 안 올라와서 잡기 단계로 듣는다
  document.getElementById("shChat").onclick=()=>shareCopy("chat");
  document.getElementById("shLink").onclick=()=>shareCopy("link");
  // 사용자가 입력을 건드린 뒤의 공통 처리 — 다시 계산하고, 편성을 저장·기록한다
