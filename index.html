@@ -173,6 +173,11 @@ details.fold>summary{cursor:pointer;font-size:12.5px;color:var(--accent);margin:
 /* 일반공격 모드에서는 「시트」 배지를 감춘다(사용자 결정 — 솔로 화면에는 시트라는 말이 없다). 랠리 · 수성에서는 그대로 */
 #tab-comp.solo .sheetb{display:none}
 input.wdim{opacity:.35}
+/* 공유 줄 — 채팅용 복사 · 링크 복사. 복사한 글은 아래 상자에 그대로 보인다(자동 복사가 막힌 브라우저에서는 거기서 직접 복사한다) */
+.sharebar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 0}
+.sharebar .chip{margin:0;font-size:12.5px;padding:5px 12px;color:var(--ink)}
+.sharebar .note{min-width:0}
+#shareBox{flex:1 0 100%;min-height:0;margin-top:2px;white-space:pre;overflow-x:auto}
 .wq{border-left:3px solid var(--accent);padding:2px 0 2px 10px;margin:10px 0;font-size:13px}.wq .note{display:block;margin-top:4px}
 ul.rules q{display:block;color:var(--sub);margin:3px 0 0;font-style:italic}
 footer{margin-top:36px;color:var(--muted);font-size:12px;text-align:center;border-top:1px solid var(--line);padding-top:16px}
@@ -274,6 +279,8 @@ textarea{width:100%;background:var(--card2);color:var(--ink);border:1px solid va
   <div class="note" style="margin-top:6px" id="assumpSolo" hidden></div>
 </div>
 
+<!-- 공유 — 채팅용 복사 · 편성 링크(2026-12-03). #out 밖에 둔다: #out 은 계산마다 통째로 갈리므로 여기 두면 안내 글이 안 날아간다 -->
+<div class="sharebar" id="share"><button type="button" class="chip" id="shChat"></button><button type="button" class="chip" id="shLink"></button><span class="note" id="shareMsg" role="status" aria-live="polite"></span><textarea id="shareBox" readonly hidden spellcheck="false"></textarea></div>
 <div id="out"></div>
 </div><!-- /tab-comp -->
 
@@ -388,6 +395,9 @@ var STR={
  assumpSoloNoSk:["스킬 데미지는 점수에 넣지 않습니다.","leaves skill damage out of the score."],
  srcModel:['계산 모델: <a href="https://blog.astris.kr/posts/f7a87706-3c2f-40c0-b282-d77a311ab4e3">랠리 편성 × 조이너 스킬 × 데미지 공식 통합 해설</a> · 확률/주기 스킬은 기대값으로 환산한 근사치입니다.',
    'Model: <a href="https://blog.astris.kr/posts/adb04f46-d525-46a6-810c-940b72f26c77">Rally Comps × Joiner Skills × the Damage Formula</a> · chance and periodic skills are expected-value approximations.'],
+ // 공유 줄(render.js 「공유」 절) — 채팅용 복사 · 편성 링크 복사
+ shChat:["💬 채팅용 복사","💬 Copy for chat"], shLink:["🔗 링크 복사","🔗 Copy link"],
+ shBox:["복사한 글","Copied text"],
  pick:["— 선택 —","— select —"],
  needLeader:["리더를 한 명 이상 선택하세요.","Select at least one leader."]
 };
@@ -406,6 +416,8 @@ function applyStatic(){
  set("lbInf",S("lbInf")); set("lbLan",S("lbLan")); set("lbMar",S("lbMar"));
  set("lbMine",S("lbMine")); set("lbGcap",S("lbGcap")); set("lbSkHeavy",S("lbSkHeavy"));
  set("assump",S("assump")); set("srcData",S("srcData")); set("srcModel",S("srcModel"));
+ set("shChat",S("shChat")); set("shLink",S("shLink"));
+ var sb=document.getElementById("shareBox"); if(sb)sb.setAttribute&&sb.setAttribute("aria-label",S("shBox"));
  ["wInf","wLan","wMar"].forEach(function(id){var e=document.getElementById(id); if(e)e.title=S("wTip");});
  [["r1","phInf"],["r2","phLan"],["r3","phMar"],["e1","phInf"],["e2","phLan"],["e3","phMar"]]
    .forEach(function(p){var e=document.getElementById(p[0]); if(e)e.placeholder=S(p[1]);});
@@ -2352,7 +2364,12 @@ function renderSolo(d){
   ' <a href="'+SOLO_SRC.ton[1]+'" target="_blank" rel="noopener">'+L("Ton 영상 ↗","Ton's video ↗")+"</a></p></details></div>";
  part.more=o;
  const NUM=["①","②","③","④"];let k=0;
- setOut(["rank","diag","wiki","more"].map(key=>part[key]?part[key].replace("{{n}}",()=>NUM[k++]):"").join(""));
+ // 채팅용 복사 — 순위표 · 내 조합과 같은 값(soloScore)에서 만든다
+ const shareLines=["🏃 "+L("일반공격","Solo march")+" · "+L("병비 ","ratio ")+[r.inf,r.lan,r.mar].map(v=>v.toFixed(0)).join("/")+" · "+genTxt.replace(/<[^>]+>/g,"")+" · "+L("기본 스탯 ","base ")+base+"% · "+fcShort(fc)];
+ if(top.length)shareLines.push("🥇 "+L("1위","#1")+": "+top[0].ids.map(id=>HN(byId[id])).join(" · "));
+ if(mine&&mine.full)shareLines.push("🙋 "+L("내 조합","My lineup")+": "+mine.hs.map(h=>HN(h)).join(" · ")+" — "+
+   (mine.rank?L(soloNum(mine.n)+"개 중 "+mine.rank+"위 · ","#"+mine.rank+" of "+soloNum(mine.n)+" · "):"")+L("1위 대비 ","")+pc(mine.sc.s)+L(""," of #1"));
+ setOut(["rank","diag","wiki","more"].map(key=>part[key]?part[key].replace("{{n}}",()=>NUM[k++]):"").join(""),{lines:shareLines});
 }
 
 function render(d){
@@ -2762,7 +2779,19 @@ function render(d){
  part.ctr=o;
  // 순서 (2026-11-11 사용자 결정): 조이너 안내가 맨 위. 상대 병비를 넣었으면 카운터 판정이 그다음이고, 리더·버킷·위젯·병종 진단은 그 아래다.
  const NUM=["①","②","③","④","⑤","⑥","⑦"];let k=0;
- setOut(["warn","join","ctr","lead","buck","wid","cls"].map(key=>part[key]?part[key].replace("{{n}}",()=>NUM[k++]):"").join(""));
+ // 채팅용 복사 — 화면의 카드와 **같은 값**에서 만든다. 시트 줄과 계산 줄을 섞지 않는다(라벨로 가른다 · 배율은 계산 줄에만).
+ const nmCell=cell=>cell.map(id=>HN(byId[id])).join("/");
+ const shareLines=[(mode==="rally"?"⚔️ "+L("공성","Rally"):"🛡️ "+L("수성","Garrison"))+" · "+leaders.map(p=>HN(p.hero)).join(" / ")+
+   " · "+L("병비 ","ratio ")+[r.inf,r.lan,r.mar].map(v=>v.toFixed(0)).join("/")+" · "+(gcap<99?L("Gen "+gcap+" 이하","Gen "+gcap+" and below"):L("세대 전체","all generations"))];
+ if(sheetRows.length)sheetRows.forEach((c,i)=>{
+  const seq=c.ao||(c.alt||[]).map((_,j)=>j);
+  shareLines.push("📋 "+L("시트 조합(원문)","Sheet set (as written)")+(sheetRows.length>1?" "+(i+1):"")+": "+c.j.map(nmCell).join(" · ")+
+   (c.j.length<4?" · "+L("빈칸 ","blank ")+(4-c.j.length):"")+
+   (seq.length?" — "+L("대안 ","alternatives ")+seq.map(a=>typeof a==="number"?nmCell(c.alt[a]):"“"+a+"”").join(" · "):""));});   // 자유 문구 칸(or 25% 등)은 원문 그대로 따옴표 안에
+ else shareLines.push("📋 "+L("시트: 이 편성의 행 없음","Sheet: no row for this lineup")+
+   (near&&near.length?" ("+L("같은 리더가 다른 병비로 있음: ","same leaders at other ratios: ")+uniq(near.map(c=>c.rs.map(v=>v.join("/")).join(", "))).join(" · ")+")":""));
+ shareLines.push("🧮 "+L("계산 추천(우리 공식 · 시트 등재만)","Calculated pick (our formula · sheet-listed only)")+": "+rec.map(x=>HN(x.h)).join(" · ")+" — "+L("전투 배율 ×","combat multiplier ×")+recV.toFixed(3));
+ setOut(["warn","join","ctr","lead","buck","wid","cls"].map(key=>part[key]?part[key].replace("{{n}}",()=>NUM[k++]):"").join(""),{lines:shareLines});
 }
 // #out 을 갈아끼우는 **유일한 자리**다 — render 도, calc 의 "리더를 고르세요" 안내도 여기를 거친다.
 // 결과가 같으면 다시 그리지 않는다. 입력칸은 input 과 change 를 둘 다 듣는데, 숫자를 고치고 곧바로 결과 안의 버튼·접기를 누르면
@@ -2771,9 +2800,12 @@ function render(d){
 // ⚠️ 다른 곳에서 out.innerHTML 을 직접 쓰지 말 것. LAST_OUT 이 안 따라가면 "같은 결과" 라고 오판해 화면이 안 돌아온다 —
 // 리더를 다 비웠다가 같은 리더를 다시 고르면 안내문이 그대로 남던 버그가 그거였다(2026-11-11 리뷰).
 let LAST_OUT=null;
-function setOut(html){
+// share — 채팅용 복사가 쓸 줄들(render · renderSolo 가 같은 값에서 만든다). 안 넘기면(리더 0명 안내 등) 복사할 결과가 없다는 뜻이다.
+function setOut(html,share){
  const out=document.getElementById("out");
+ SHARE=share||null;
  if(html===LAST_OUT)return;
+ shareReset();   // 결과가 바뀌었으면 방금 복사한 글 · 안내는 묵은 것이다
  const fkey=x=>x.id||(x.querySelector("table[id]")||{}).id||"";
  const opened=Array.from(out.querySelectorAll("details[open]")).map(fkey).filter(Boolean);
  out.innerHTML=html;LAST_OUT=html;
@@ -2977,6 +3009,59 @@ function histDel(k){
  const d=luRead();d.hist=d.hist.filter(x=>luKey(x)!==k);luWrite(d);histDraw();
 }
 
+// ── 공유 — 채팅용 복사 · 편성 링크 (2026-12-03) ─────────────────────────
+// 남의 조합을 상담하는 도구라 결과를 건네는 길이 있어야 한다. 둘 다 **입력칸 · 화면 결과를 읽기만** 한다 — 판정·계산은 이 절을 모른다.
+//  · 링크 = 편성 입력칸 그대로(?m=모드&l=보,창,궁&w=전무&r=병비&g=세대 …). 받는 쪽은 luClean 을 거쳐 연다 — 변조된 값이 계산을 죽이지 않는다.
+//  · 채팅용 글 = render/renderSolo 가 setOut 에 같이 넘긴 줄(SHARE) + 링크 한 줄. 시트 줄과 계산 줄은 라벨로 가르고 섞지 않는다.
+// 자동 복사(navigator.clipboard)가 막힌 환경(file:// · 오래된 브라우저 · 권한 거부)에서는 아래 상자에 글을 띄워 직접 복사하게 한다.
+let SHARE=null;
+const SHARE_KEYS=["m","l","w","r","e","g","sk","b","fc"];
+function shareUrl(){
+ const s=luState(),enc=a=>a.map(v=>encodeURIComponent(v)).join(",");
+ const q=["m="+s.m,"l="+enc(s.l),"w="+enc(s.w),"r="+enc(s.r)];
+ if(s.m!=="solo"&&s.e.some(v=>v!==""))q.push("e="+enc(s.e));   // 일반공격은 상대 병비를 안 쓴다
+ q.push("g="+s.g);
+ if(s.m!=="solo"&&s.sk)q.push("sk=1");
+ if(s.m==="solo")q.push("b="+s.b,"fc="+s.fc);
+ let base="";try{base=String(location.href).split(/[?#]/)[0];}catch(e){}
+ return base+"?"+q.join("&");
+}
+// 링크로 열었는가 — l(리더)이 있으면 링크다. 없는 칸은 화면 기본값으로 채우고 전부 luClean 을 거친다.
+function luFromUrl(){
+ let q=null;try{q=new URLSearchParams(location.search);}catch(e){return null;}
+ if(!q||!q.has("l"))return null;
+ const a3=(k,def)=>{if(!q.has(k))return def.slice();const v=String(q.get(k)).split(",");while(v.length<3)v.push("");return v.slice(0,3);};
+ return luClean({m:q.get("m")||"rally",l:a3("l",["","",""]),w:a3("w",["10","10","10"]),r:a3("r",["48","4","48"]),e:a3("e",["","",""]),
+  g:q.get("g")||"99",sk:q.get("sk")==="1"?1:0,b:q.get("b")||"",fc:q.get("fc")||""});
+}
+// 링크로 연 편성은 "마지막 편성" 이 되고, 그 전에 화면에 있던 내 편성은 이전 편성 칩으로 남긴다(링크 하나로 내 편성을 잃지 않게).
+// 주소창에서는 편성 값을 걷어낸다 — 남겨 두면 편성을 고친 뒤 새로 고칠 때 링크 편성으로 되돌아간다.
+function luLinked(saved,linked){
+ const d=luRead();
+ if(saved&&saved.l.some(Boolean)&&luKey(saved)!==luKey(linked))d.hist=histPush(d.hist,saved);
+ d.cur=linked;luWrite(d);
+ try{const u=new URL(location.href);SHARE_KEYS.forEach(k=>u.searchParams.delete(k));history.replaceState(null,"",u);}catch(e){}
+}
+function shareChat(){return SHARE?SHARE.lines.concat(["🔗 "+shareUrl()]).join("\n"):"";}
+function shareReset(){
+ const m=document.getElementById("shareMsg"),b=document.getElementById("shareBox");
+ if(m)m.textContent="";if(b){b.hidden=true;b.value="";}
+}
+// kind — "chat" | "link". 복사한 글은 언제나 상자에 같이 보인다(무엇이 복사됐는지 보이게 · 자동 복사가 막혔으면 거기서 직접 복사).
+function shareCopy(kind){
+ const msg=document.getElementById("shareMsg"),box=document.getElementById("shareBox");
+ const text=kind==="link"?shareUrl():shareChat();
+ if(!text){shareReset();msg.textContent=S("needLeader");return;}
+ box.value=text;box.rows=Math.min(8,text.split("\n").length);box.hidden=false;
+ const done=()=>{msg.textContent=kind==="link"?L("링크를 복사했습니다 — 열면 이 편성이 그대로 뜹니다.","Link copied — it opens this exact lineup."):
+   L("채팅용 글을 복사했습니다 ("+text.split("\n").length+"줄).","Copied for chat ("+text.split("\n").length+" lines).");};
+ const fail=()=>{msg.textContent=L("자동 복사가 막혀 있습니다 — 아래 글을 선택해 복사하세요.","Automatic copy is blocked here — select the text below and copy it.");
+   try{box.focus();box.select();}catch(e){}};
+ let p=null;
+ try{p=typeof navigator!=="undefined"&&navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(text):null;}catch(e){p=null;}
+ if(p&&typeof p.then==="function")p.then(done,fail);else fail();
+}
+
 // ── 셀렉트 재구성 (언어 전환 시 재호출) ──
 function rebuildSelects(){
  const keep={hInf:0,hLan:0,hMar:0,gcap:0,soloBase:0,soloFc:0};
@@ -3010,9 +3095,12 @@ function rebuildSelects(){
  document.getElementById("hMar").value="alonso";
  document.getElementById("soloBase").value=String(SOLO_BASE_DEF);
  document.getElementById("soloFc").value=String(SOLO_FC_DEF);
- // 마지막 편성이 저장돼 있으면 기본값 대신 그것으로 연다
- const saved=luRead().cur;
- if(saved)luApply(saved); else PICKERS.forEach(p=>syncPicker(p[0],p[2],p[3]));
+ // 편성 링크로 열었으면 그 편성으로, 아니면 마지막 편성이 저장돼 있으면 그것으로 연다(둘 다 없으면 기본값)
+ const linked=luFromUrl(),saved=luRead().cur,first=linked||saved;
+ if(first)luApply(first); else PICKERS.forEach(p=>syncPicker(p[0],p[2],p[3]));
+ if(linked)luLinked(saved,linked);
+ document.getElementById("shChat").onclick=()=>shareCopy("chat");
+ document.getElementById("shLink").onclick=()=>shareCopy("link");
  // 사용자가 입력을 건드린 뒤의 공통 처리 — 다시 계산하고, 편성을 저장·기록한다
  const touched=()=>{showSums();calc();luTrack();};
  document.getElementById("mAtk").onclick=()=>{setMode("rally");calc();luTrack();};
@@ -3050,7 +3138,8 @@ function rebuildSelects(){
  showSums();
  calc();
  // 지금 화면의 편성을 기준점으로 잡는다. 되살린 편성은 이미 조합했던 것이라 머문 것으로 치고, 처음 뜬 기본 편성은 사용자가 건드리기 전에는 기록하지 않는다
- LU_PREV=luState();LU_SETTLED=!!saved;histDraw();
+ // 링크로 연 편성도 일부러 연 것이라 머문 것으로 친다 — 고치고 떠나면 이전 편성에 남는다
+ LU_PREV=luState();LU_SETTLED=!!first;histDraw();
 })();
 /* =============================================================================
    gear-render.js — 장비 탭의 DOM 계층. 계산은 gear-engine.js 가 한다.

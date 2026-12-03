@@ -989,6 +989,74 @@ section("일반공격(솔로)");
   await sctx.close();
 }
 
+// ── 3.95 공유 — 채팅용 복사 · 편성 링크 (2026-12-03) ─────────────────────
+// 진짜 클립보드로 본다(권한을 준 별도 컨텍스트). 링크로 열면 입력칸 · 결과가 같은지, 주소창에서 편성 값이 걷히는지, 자동 복사가 막혔을 때 직접 복사할 상자가 뜨는지.
+section("공유 — 채팅용 복사 · 편성 링크");
+{
+  const shctx = await browser.newContext();
+  shctx.on("weberror", e => errors.push(String(e.error())));
+  shctx.setDefaultTimeout(6000);
+  try {
+    await shctx.grantPermissions(["clipboard-read", "clipboard-write"]);
+    // Windows 클립보드는 줄바꿈을 \r\n 으로 돌려준다 — 비교 전에 맞춘다
+    const clip = pg => pg.evaluate(() => navigator.clipboard.readText()).then(t => t.replace(/\r\n/g, "\n"));
+    const state = pg => pg.evaluate(() => JSON.stringify(luState()));
+    const p = await open("?lang=ko&m=rally&l=jeronimo,mia,bradley&r=48,4,48&g=8", shctx);
+    ok(await p.evaluate(() => ["hInf", "hLan", "hMar", "gcap"].map(id => document.getElementById(id).value).join()) === "jeronimo,mia,bradley,8",
+       "링크로 열면 링크의 편성이 입력칸에 들어간다");
+    ok(/브레들리/.test(await p.textContent("#sMar")), "초상 픽커도 링크의 리더를 보인다");
+    ok(!/[?&](l|m|r|g)=/.test(p.url()) && /lang=ko/.test(p.url()), "주소창에서 편성 값은 걷히고 lang 은 남는다", p.url());
+    await p.click("#shChat");
+    await p.waitForFunction(() => /복사했습니다/.test(document.getElementById("shareMsg").textContent));
+    const c1 = await clip(p), box = await p.inputValue("#shareBox");
+    ok(c1 === box && c1.split("\n").length === 4 && /^⚔️ 공성 · 제로니모/.test(c1) && /📋 시트 조합\(원문\): 노라 · 노라 · 노라 · 헨드릭/.test(c1),
+       "💬 채팅용 복사 — 클립보드와 상자의 글이 같고 네 줄이다", c1.replace(/\n/g, " | "));
+    await p.click("#shLink");
+    await p.waitForFunction(() => /링크를 복사했습니다/.test(document.getElementById("shareMsg").textContent));
+    const link = await clip(p), st = await state(p), outHtml = await p.innerHTML("#out");
+    ok(/\?m=rally&l=jeronimo,mia,bradley&w=10,10,10&r=48,4,48&g=8$/.test(link), "🔗 링크 복사 — 지금 편성의 링크", link);
+    const q = await shctx.newPage();
+    q.on("pageerror", e => errors.push(String(e)));
+    await q.goto(link); await q.waitForSelector("#out h2", {state: "attached"});
+    ok(await state(q) === st && await q.innerHTML("#out") === outHtml, "복사한 링크로 새로 열면 입력칸 · 결과가 글자까지 같다");
+    // 입력을 바꾸면 결과가 바뀌고, 복사한 글 상자는 묵은 것이라 닫힌다
+    await setRatio(p, "r", [50, 0, 50]);
+    ok(await p.isHidden("#shareBox") && (await p.textContent("#shareMsg")) === "", "입력을 바꾸면 복사한 글 상자 · 안내가 사라진다");
+    // 첫 클릭이 안 삼켜진다 — 병비를 고치고 곧바로 복사를 누른다(포커스가 빠지며 change 가 한 번 더 온다)
+    await p.fill("#r1", "60"); await p.click("#shChat");
+    await p.waitForFunction(() => /복사했습니다/.test(document.getElementById("shareMsg").textContent));
+    ok(/병비 60\/0\/50|병비 55\/0\/45/.test(await clip(p)), "병비를 고친 직후 첫 클릭으로 복사된다 — 고친 값이 들어간다", (await clip(p)).split("\n")[0]);
+    // 링크 편성은 머문 것으로 친다 — 바꾸고 나면 이전 편성 칩에 남는다
+    ok(await p.evaluate(() => document.querySelectorAll("#hist .hgo").length) >= 1, "링크로 연 편성을 바꾸면 이전 편성 칩에 남는다");
+    // 좁은 화면 — 공유 줄이 본문을 밀지 않는다
+    for (const w of [390, 320]) {
+      await p.setViewportSize({width: w, height: 800}); await p.click("#shChat"); await p.waitForTimeout(80);
+      const ov = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      ok(ov <= 0, w + "px — 공유 줄 · 복사한 글 상자가 본문을 넘치게 하지 않는다", ov + "px");
+    }
+    await q.close(); await p.close();
+    // 자동 복사가 막힌 브라우저 — 상자에 글을 띄우고 골라 둔다
+    const bctx = await browser.newContext();
+    await bctx.addInitScript(() => { try { Object.defineProperty(navigator, "clipboard", {value: {writeText: () => Promise.reject(new Error("denied"))}}); } catch (e) {} });
+    const b = await open("?lang=ko&l=jeronimo,mia,bradley&r=48,4,48&g=8", bctx);
+    await b.click("#shChat");
+    await b.waitForFunction(() => /막혀/.test(document.getElementById("shareMsg").textContent));
+    const sel = await b.evaluate(() => { const t = document.getElementById("shareBox"); return [!t.hidden, document.activeElement === t, t.selectionEnd - t.selectionStart, t.value.length]; });
+    ok(sel[0] && sel[1] && sel[2] === sel[3] && sel[3] > 0, "자동 복사가 막히면 상자에 글을 띄우고 전부 골라 둔다(바로 복사할 수 있게)", JSON.stringify(sel));
+    await bctx.close();
+    // 영어
+    const e = await open("?lang=en&l=jeronimo,mia,bradley&r=48,4,48&g=8", shctx);
+    await e.click("#shChat");
+    await e.waitForFunction(() => /Copied/.test(document.getElementById("shareMsg").textContent));
+    const ce = await clip(e), bar = await e.textContent("#share");
+    ok(!/[가-힣]/.test(ce + bar), "영어 화면 — 공유 줄 · 복사한 글에 한글이 없다", (ce + bar).slice(0, 80));
+    await e.close();
+  } catch (e) {
+    ok(false, "공유 절이 끝까지 돌았다", String(e).split("\n")[0].slice(0, 160));
+  }
+  await shctx.close();
+}
+
 // ── 4. 언어 ────────────────────────────────────────────────────────────
 section("언어");
 const en = await open("?lang=en&tab=gear");

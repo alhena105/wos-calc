@@ -70,6 +70,9 @@ var STR={
  assumpSoloNoSk:["스킬 데미지는 점수에 넣지 않습니다.","leaves skill damage out of the score."],
  srcModel:['계산 모델: <a href="https://blog.astris.kr/posts/f7a87706-3c2f-40c0-b282-d77a311ab4e3">랠리 편성 × 조이너 스킬 × 데미지 공식 통합 해설</a> · 확률/주기 스킬은 기대값으로 환산한 근사치입니다.',
    'Model: <a href="https://blog.astris.kr/posts/adb04f46-d525-46a6-810c-940b72f26c77">Rally Comps × Joiner Skills × the Damage Formula</a> · chance and periodic skills are expected-value approximations.'],
+ // 공유 줄(render.js 「공유」 절) — 채팅용 복사 · 편성 링크 복사
+ shChat:["💬 채팅용 복사","💬 Copy for chat"], shLink:["🔗 링크 복사","🔗 Copy link"],
+ shBox:["복사한 글","Copied text"],
  pick:["— 선택 —","— select —"],
  needLeader:["리더를 한 명 이상 선택하세요.","Select at least one leader."]
 };
@@ -88,6 +91,8 @@ function applyStatic(){
  set("lbInf",S("lbInf")); set("lbLan",S("lbLan")); set("lbMar",S("lbMar"));
  set("lbMine",S("lbMine")); set("lbGcap",S("lbGcap")); set("lbSkHeavy",S("lbSkHeavy"));
  set("assump",S("assump")); set("srcData",S("srcData")); set("srcModel",S("srcModel"));
+ set("shChat",S("shChat")); set("shLink",S("shLink"));
+ var sb=document.getElementById("shareBox"); if(sb)sb.setAttribute&&sb.setAttribute("aria-label",S("shBox"));
  ["wInf","wLan","wMar"].forEach(function(id){var e=document.getElementById(id); if(e)e.title=S("wTip");});
  [["r1","phInf"],["r2","phLan"],["r3","phMar"],["e1","phInf"],["e2","phLan"],["e3","phMar"]]
    .forEach(function(p){var e=document.getElementById(p[0]); if(e)e.placeholder=S(p[1]);});

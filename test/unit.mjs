@@ -2305,6 +2305,150 @@ section("편성 저장 · 이전 편성");
 // 대조할 시트가 없는 계산이다. 그래서 세 갈래로 지킨다: ① 위키 정답지(fixtures-wiki — 자동 생성)와 데이터 대조
 // ② 식을 손으로 다시 쓴 골든 · 브루트포스 ③ Ton 솔로 규칙(fixtures-solo — 구조화한 사실). 독립 구현 대조는 tools/sim/05-solo.mjs.
 // SOLO_SKILL(엔진의 상수 하나)이 [SKILL, VSTROOP] 이면 Ton 사실을, [] 이면 그때 잰 값을 기대한다 — 사용자 결정이 바뀌어도 이 절을 고칠 일이 없게.
+section("공유 — 채팅용 복사 · 편성 링크 (2026-12-03)");
+{
+  // 남의 조합을 상담하는 도구라 결과를 건네는 길이 있어야 한다(벤치마크 Q1 · Q2). 지키는 것:
+  //   ① 채팅용 글이 **화면의 카드와 같은 값**이다 — 시트 줄 = 시트 카드 기본 조합, 계산 줄 = 계산 카드 넷 · 배율
+  //   ② 시트 줄과 계산 줄을 섞지 않는다 — 라벨이 다르고 배율(×)은 계산 줄에만 있다
+  //   ③ 링크 하나로 같은 화면이 열린다(왕복) · 변조된 링크는 luClean 이 걸러 계산이 안 죽는다
+  //   ④ 링크로 열어도 내 마지막 편성은 이전 편성 칩으로 남고, 주소창에서 편성 값은 걷힌다
+  const ids = s => [...s.matchAll(/heroes\/([a-z-]+)\.webp/g)].map(m => m[1]);
+  const chat = a => { a.js("shareCopy('chat')"); return a.el("shareBox").value; };
+  const recOf = html => { const s = html.slice(html.indexOf('id="rec"')); const b = /<p><b>([\s\S]*?)<\/b><\/p>/.exec(s);
+    return {ids: b ? ids(b[1]) : [], v: (/(?:전투 배율|Combat multiplier) ×([\d.]+)/.exec(s) || [0, ""])[1]}; };
+  const sheetMain = html => { const s = html.slice(html.indexOf('id="sheet"')).split('class="jcol"')[0];
+    return s.split('<div class="srow">').slice(1).map(b => { const m = /data-k="main">([\s\S]*?)<\/div>/.exec(b);
+      return m ? m[1].split('<span class="hc').slice(1).filter(c => !/hc free/.test('<span class="hc' + c)).map(c => ids(c)) : []; }); };
+  const HN = (lang, id) => run(lang === "en" ? CTX_EN : CTX_KO, "HN(byId[" + JSON.stringify(id) + "])");
+
+  // ── ① ② 골든 — G8 제로니모·미아·브레들리 48/4/48 (시트 Offense 행) ──
+  {
+    const a = boot("ko").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]);
+    const html = a.render(), t = chat(a).split("\n"), rec = recOf(html);
+    ok(t.length === 4 && /^⚔️ 공성 · /.test(t[0]) && /^📋 시트 조합\(원문\): /.test(t[1]) && /^🧮 계산 추천/.test(t[2]) && /^🔗 /.test(t[3]),
+       "채팅용 글은 머리 · 시트 줄 · 계산 줄 · 링크 순서다", t.join(" | "));
+    ok(t[0] === "⚔️ 공성 · 제로니모 / 미야 / 브레들리 · 병비 48/4/48 · Gen 8 이하", "머리 줄 — 모드 · 리더 · 병비 · 세대 (골든)", t[0]);
+    ok(t[1] === "📋 시트 조합(원문): 노라 · 노라 · 노라 · 헨드릭 — 대안 “or 25%”", "시트 줄은 시트 카드의 기본 조합 원문 그대로 · 자유 문구 대안은 따옴표 (골든)", t[1]);
+    ok(t[2] === "🧮 계산 추천(우리 공식 · 시트 등재만): " + rec.ids.map(id => HN("ko", id)).join(" · ") + " — 전투 배율 ×" + rec.v && rec.ids.length === 4,
+       "계산 줄은 계산 카드(#rec)의 넷과 배율 그대로", t[2] + " / " + rec.ids.join());
+    ok(!/×/.test(t[1]) && /×/.test(t[2]), "배율(×)은 계산 줄에만 있다 — 시트 줄에 우리 공식 값을 섞지 않는다");
+    ok(a.el("shareBox").hidden === false && /막혀/.test(a.el("shareMsg").textContent),
+       "자동 복사가 없는 환경이면 상자에 글을 띄우고 직접 복사하라고 적는다", a.el("shareMsg").textContent);
+    // 결과가 바뀌면 방금 복사한 글은 묵은 것이다 — 상자 · 안내를 지운다. 결과가 같으면(포커스 이동 등) 그대로 둔다
+    a.render();
+    ok(a.el("shareBox").hidden === false && a.el("shareBox").value !== "", "같은 결과로 다시 계산하면 복사한 글을 그대로 둔다");
+    a.mine([50, 0, 50]); a.render();
+    ok(a.el("shareBox").hidden === true && a.el("shareMsg").textContent === "", "결과가 바뀌면 복사한 글 · 안내를 지운다");
+    // 영어
+    const e = boot("en").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]); e.render();
+    const te = chat(e);
+    ok(!/[가-힣]/.test(te) && /^⚔️ Rally · Jeronimo \/ Mia \/ Bradley/.test(te) && /📋 Sheet set \(as written\): Norah · Norah · Norah · Hendrik/.test(te),
+       "영어 화면의 채팅용 글에 한글이 없다", te.split("\n")[1]);
+  }
+
+  // ── 시트 60행 스윕 — 채팅용 글이 화면과 같은가 (한 · 영) ──
+  {
+    const comps = JSON.parse(run(CTX_KO, "JSON.stringify(SHEET_COMPS)"));
+    let bad = [], badEn = [], twoRows = 0;
+    for (const c of comps) {
+      const lead = c.l.map(x => x[0]), r = c.rs[0];
+      for (const lang of ["ko", "en"]) {
+        const a = boot(lang).leaders(...lead).gcap(c.g).mine(r), html = a.render(), t = chat(a).split("\n");
+        const rec = recOf(html), sm = sheetMain(html);
+        const sl = t.filter(x => x.startsWith("📋")), cl = t.filter(x => x.startsWith("🧮"));
+        const near = /data-k="near"/.test(html);
+        const calcOk = cl.length === 1 && cl[0].endsWith("×" + rec.v) && rec.ids.every(id => cl[0].includes(HN(lang, id)));
+        const sheetOk = near ? sl.length === 1 && /(행 없음|no row)/.test(sl[0])
+          : sl.length === sm.length && sl.every((x, i) => !/×/.test(x) && sm[i].every(cell => cell.every(id => x.includes(HN(lang, id)))));
+        if (sm.length > 1 && lang === "ko") twoRows++;
+        if (!(calcOk && sheetOk)) bad.push(lang + " G" + c.g + " " + c.lb);
+        if (lang === "en" && /[가-힣]/.test(t.join("\n"))) badEn.push(c.lb);
+      }
+    }
+    ok(bad.length === 0, "시트 60행 × 한·영 — 시트 줄 수 · 이름이 시트 카드와, 계산 줄이 계산 카드와 같다", bad.slice(0, 4).join(" ; "));
+    ok(twoRows >= 1, "시트가 답을 둘 적은 편성에서는 시트 줄도 둘이다(번호를 붙여) — 그 편성이 스윕에 있다", String(twoRows));
+    ok(badEn.length === 0, "영어 채팅용 글 60행에 한글이 없다", badEn.slice(0, 3).join(" ; "));
+  }
+
+  // ── 시트에 행이 없는 편성 · 수성 · 리더 0명 · 일반공격 ──
+  {
+    const a = boot("ko").leaders("ahmose", "philly", "lynn").gcap(99).mine([60, 40, 0]), html = a.render(), t = chat(a).split("\n");
+    ok(/data-k="near"/.test(html) && /^📋 시트: 이 편성의 행 없음 \(같은 리더가 다른 병비로 있음: /.test(t[1]),
+       "병비만 다른 시트 행이 있으면 시트 줄이 '행 없음' 과 그 병비를 적는다(시트 조합을 지어내지 않는다)", t[1]);
+    const n = boot("ko").leaders("jordan", "nikola", "aisha").gcap(99).mine([40, 20, 40]); n.render();
+    ok(chat(n).split("\n")[1] === "📋 시트: 이 편성의 행 없음", "시트에 없는 편성 — 시트 줄은 '행 없음' 한마디", chat(n).split("\n")[1]);
+    const d = boot("ko").mode("defender").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]); d.render();
+    ok(/^🛡️ 수성 · /.test(chat(d)), "수성 모드의 머리 줄은 🛡️ 수성", chat(d).split("\n")[0]);
+    const z = boot("ko").leaders("", "", ""); z.render(); z.js("shareCopy('chat')");
+    ok(z.el("shareBox").hidden === true && /리더를 한 명 이상/.test(z.el("shareMsg").textContent), "리더가 없으면 복사할 글이 없다고 적는다(빈 글을 복사하지 않는다)");
+    const s = boot("ko").mode("solo").leaders("aiden", "bertha", "bradley").gcap(18).mine([60, 40, 0]), sh = s.render(), st = chat(s).split("\n");
+    const top1 = (/id="soloRank"[\s\S]*?<tbody>([\s\S]*?)<\/tr>/.exec(sh) || [0, ""])[1], rank = (/data-k="rank">([\s\S]*?)<\/span>/.exec(sh) || [0, ""])[1].replace(/<[^>]+>/g, "");
+    ok(/^🏃 일반공격 · 병비 60\/40\/0 · /.test(st[0]) && st[1] === "🥇 1위: " + ids(top1).map(id => HN("ko", id)).join(" · "),
+       "일반공격 채팅용 글 — 1위 줄은 순위표 첫 행과 같다", st.slice(0, 2).join(" | "));
+    ok(/^🙋 내 조합: 에이단 · 베르타 · 브레들리 — /.test(st[2]) && st[2].includes(rank.replace(/\s+/g, "")) && !/시트/.test(st.join("\n")),
+       "일반공격 — 내 조합 줄은 화면의 순위와 같고, '시트' 라는 말이 없다", st[2] + " / " + rank);
+  }
+
+  // ── ③ 링크 왕복 — 링크 하나로 같은 화면 ──
+  {
+    const linkBoot = (url, g = {}) => boot("ko", Object.assign({location: {search: url.slice(url.indexOf("?")), href: url}, URL}, g), {reset: false});
+    const cases = [
+      a => a.mode("rally").leaders("jeronimo", "mia", "bradley").gear(8).gcap(8).mine([48, 4, 48]).enemy([60, 40, 0]),
+      a => a.mode("defender").leaders("logan", "philly", "zinman").gear(6).gcap(3).mine([60, 40, 0]),
+      a => a.mode("solo").leaders("aiden", "", "bradley").gcap(17).mine([50, 20, 30]).soloBase(900).soloFc(5),
+    ];
+    cases.forEach((f, i) => {
+      const a = f(boot("ko")); if (i === 0) a.js("document.getElementById('skHeavy').checked=true");
+      const html = a.render(), url = a.js("shareUrl()"), st = a.js("JSON.stringify(luState())");
+      const b = linkBoot(url);
+      ok(b.js("JSON.stringify(luState())") === st && b.el("out").innerHTML === html,
+         "링크 왕복 " + (i + 1) + " — 링크로 연 입력칸 · 결과가 원래 화면과 글자까지 같다", url);
+    });
+    const u = boot("ko").leaders("jeronimo", "mia", "bradley").gcap(8).js("shareUrl()");
+    ok(u === "https://x/?m=rally&l=jeronimo,mia,bradley&w=10,10,10&r=48,4,48&g=8", "링크 모양 — 기본값이 아닌 것만 붙이고(상대 병비 · 토글 · 일반공격 값) 쉼표는 그대로", u);
+    // 변조된 링크 — 없는 영웅 · 병종이 안 맞는 영웅 · 범위 밖 숫자 · 엉뚱한 모드/세대
+    let threw = null, b = null;
+    try { b = linkBoot("https://x/?m=hack&l=nobody,flint,bradley&w=99,-3,x&r=-5,40,60&g=007&e=1,2&fc=77&b=5"); } catch (e) { threw = e; }
+    const s = b && JSON.parse(b.js("JSON.stringify(luState())"));
+    ok(!threw && s.m === "rally" && s.l.join() === ",,bradley" && s.w.join() === "10,0," && s.r.join() === "0,40,60" && s.g === "7" && s.e.join() === "1,2," && /id="sheet"/.test(b.el("out").innerHTML),
+       "변조된 링크는 luClean 이 걸러 연다 — 계산이 죽지 않는다", threw ? String(threw) : JSON.stringify(s));
+    // l 이 없으면 링크가 아니다 — 저장된 마지막 편성으로 연다
+    const KEY = "wos-calc:comp:v1", mk = init => { const m = new Map(Object.entries(init)); return {getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), raw: () => m.get(KEY)}; };
+    const cur = {m: "rally", l: ["hector", "norah", "lynn"], w: ["10", "10", "10"], r: ["50", "20", "30"], e: ["", "", ""], g: "5", sk: 0};
+    const ls1 = mk({[KEY]: JSON.stringify({v: 1, cur, hist: []})});
+    const c = linkBoot("https://x/?lang=ko&m=rally&g=8", {localStorage: ls1});
+    ok(c.el("hInf").value === "hector" && c.el("gcap").value === "5", "리더(l)가 없는 주소는 링크로 치지 않는다 — 저장된 편성으로 연다");
+    // ④ 링크로 열면 내 편성은 이전 편성 칩으로 남고, 주소창에서 편성 값만 걷힌다
+    const calls = [], ls2 = mk({[KEY]: JSON.stringify({v: 1, cur, hist: []})});
+    const u0 = "https://x/?lang=ko&m=rally&l=jeronimo,mia,bradley&r=48,4,48&g=8#top", loc = {search: u0.slice(u0.indexOf("?"), u0.indexOf("#")), href: u0};
+    // 진짜 브라우저처럼 replaceState 가 주소를 바꾼다 — 뒤에 오는 탭 전환(gearShowTab)도 바뀐 주소에서 읽는다
+    const d = boot("ko", {URL, location: loc, localStorage: ls2, history: {replaceState: (x, y, z) => { calls.push(String(z)); loc.href = String(z); loc.search = new URL(String(z)).search; }}}, {reset: false});
+    const sv = JSON.parse(ls2.raw());
+    ok(d.el("hInf").value === "jeronimo" && sv.cur.l.join() === "jeronimo,mia,bradley" && sv.hist.length === 1 && sv.hist[0].l.join() === "hector,norah,lynn",
+       "링크 편성이 마지막 편성이 되고, 그 전 내 편성은 이전 편성에 들어간다", JSON.stringify(sv.hist.map(x => x.l)));
+    ok(/class="hgo" data-k="rally\|hector,norah,lynn\|50\/20\/30\|5"/.test(d.el("hist").innerHTML), "그 전 편성이 칩으로 보인다 — 눌러서 되돌아갈 수 있다");
+    ok(calls.length >= 1 && calls.every(c => c === "https://x/?lang=ko#top"), "주소창에서는 편성 값만 걷고 lang · 해시는 남긴다", calls.join(" ; "));
+    ok(d.js("LU_SETTLED") === true, "링크로 연 편성은 머문 것으로 친다 — 고치고 떠나면 이전 편성에 남는다");
+    // 저장된 편성이 없는 브라우저(처음 연 사람)에서도 — 위 경우는 저장값이 있어서 "되살린 편성" 규칙만으로도 참이 된다
+    const ls5 = mk({}), e = linkBoot("https://x/?l=jeronimo,mia,bradley&r=48,4,48&g=8", {localStorage: ls5});
+    const settled = e.js("LU_SETTLED");
+    e.js("document.getElementById('hInf').value='logan';luTrack()");
+    const h5 = JSON.parse(ls5.raw()).hist;
+    ok(settled === true && h5.length === 1 && h5[0].l.join() === "jeronimo,mia,bradley",
+       "저장값이 없어도 링크 편성은 머문 것 — 리더를 바꾸면 링크 편성이 이전 편성 칩으로 남는다", settled + " " + JSON.stringify(h5.map(x => x.l)));
+    // 같은 편성 링크를 다시 열면 칩이 늘지 않는다
+    const ls3 = mk({[KEY]: JSON.stringify({v: 1, cur: Object.assign({}, cur, {l: ["jeronimo", "mia", "bradley"], r: ["48", "4", "48"], g: "8"}), hist: []})});
+    linkBoot("https://x/?l=jeronimo,mia,bradley&r=48,4,48&g=8", {localStorage: ls3});
+    ok(JSON.parse(ls3.raw()).hist.length === 0, "지금 편성과 같은 링크를 열면 이전 편성이 늘지 않는다");
+  }
+  // 공유 절은 입력을 읽기만 한다 — 저장소 · 클립보드 접근이 try 안에 있다
+  {
+    const r = src("render.js"), sec = r.slice(r.indexOf("// ── 공유 —"), r.indexOf("// ── 셀렉트 재구성"));
+    ok(/try\{p=typeof navigator/.test(sec) && !/localStorage/.test(sec) && !/innerHTML/.test(sec),
+       "공유 절은 클립보드 접근을 try 로 감싸고, 저장소에 직접 손대지 않으며(luRead/luWrite 경유), #out 을 건드리지 않는다");
+  }
+}
+
 section("일반공격(솔로) (2026-11-17)");
 {
   const T_SOLO = Date.now();
