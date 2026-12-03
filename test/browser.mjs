@@ -1057,6 +1057,68 @@ section("공유 — 채팅용 복사 · 편성 링크");
   await shctx.close();
 }
 
+// ── 3.96 보유 영웅 풀 — 「🎒 보유 영웅으로」 (2026-12-03) ─────────────────
+// 진짜 클릭 · 키보드로 담고, 새로 고쳐도 남는지, 좁은 화면에서 넘치지 않는지, 일반공격에서 감추는지, 저장이 막혀도 도는지.
+section("보유 영웅 풀");
+{
+  const octx = await browser.newContext();
+  octx.on("weberror", e => errors.push(String(e.error())));
+  octx.setDefaultTimeout(6000);
+  try {
+    const p = await open("?lang=ko&l=jeronimo,mia,bradley&r=48,4,48&g=8", octx);
+    ok(await p.isHidden("#recOwn") && !(await p.evaluate(() => document.getElementById("own").open)), "처음에는 보유 영웅 카드가 없고 칸은 접혀 있다");
+    await p.click("#ownSum");
+    for (const id of ["patrick", "hendrik", "norah", "philly", "jessie"]) await p.click('#ownGrid button[data-id="' + id + '"]');
+    await p.waitForSelector("#recOwn");
+    const picks = () => p.evaluate(() => [...document.querySelectorAll("#recOwn h3+p img")].map(i => /heroes\/([a-z-]+)\.webp/.exec(i.src)[1]).join());
+    ok(await picks() === "patrick,hendrik,norah,philly", "담으면 조이너 안내에 카드가 생기고 넷을 고른다(한 영웅 한 장)", await picks());
+    ok(/제시 — 단독 ×1\.200/.test(await p.textContent("#recOwn [data-k=wait]")), "넷에 못 든 영웅은 대기에 적힌다");
+    ok(await p.evaluate(() => document.getElementById("own").open), "담는 동안 칸이 열린 채다(결과가 다시 그려져도)");
+    // 키보드 — Enter 로 빼고, 포커스가 그 버튼에 남는다
+    await p.focus('#ownGrid button[data-id="philly"]'); await p.keyboard.press("Enter");
+    const kb = await p.evaluate(() => [document.activeElement && document.activeElement.getAttribute("data-id"), document.querySelector('#ownGrid button[data-id="philly"]').getAttribute("aria-pressed")]);
+    ok(kb[0] === "philly" && kb[1] === "false", "키보드로 빼면 aria-pressed 가 바뀌고 포커스가 그 버튼에 남는다", kb.join());
+    ok(!/필리/.test(await p.textContent("#recOwn h3+p")), "뺀 영웅은 카드에서도 빠진다");
+    // 새로 고쳐도 남는다
+    await p.reload(); await p.waitForSelector("#out h2", {state: "attached"});
+    ok(await p.isVisible("#recOwn") && (await p.evaluate(() => document.querySelectorAll('#ownGrid [aria-pressed="true"]').length)) === 4, "새로 고쳐도 담은 영웅 · 카드가 그대로다");
+    // 좁은 화면 — 칸을 열고 카드가 뜬 채로 넘침 0
+    await p.click("#ownSum");
+    for (const w of [390, 320]) {
+      await p.setViewportSize({width: w, height: 800}); await p.waitForTimeout(80);
+      const ov = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      ok(ov <= 0, w + "px — 보유 영웅 격자 · 카드가 본문을 넘치게 하지 않는다", ov + "px");
+    }
+    await p.setViewportSize({width: 1280, height: 900});
+    // 일반공격 — 칸 · 카드가 안 보인다
+    await p.click("#mSolo"); await p.waitForTimeout(80);
+    ok(await p.isHidden("#own") && !(await p.$("#recOwn")), "일반공격에서는 보유 영웅 칸 · 카드가 안 보인다");
+    await p.click("#mAtk");
+    // 모두 해제
+    await p.click("#ownSum").catch(() => {});
+    if (!(await p.evaluate(() => document.getElementById("own").open))) await p.click("#ownSum");
+    await p.click("#ownClear"); await p.waitForTimeout(80);
+    ok(!(await p.$("#recOwn")) && await p.isHidden("#ownClear"), "「모두 해제」를 누르면 카드가 사라지고 버튼도 숨는다");
+    await p.close();
+    // 영어
+    const e = await open("?lang=en&l=jeronimo,mia,bradley&r=48,4,48&g=8", octx);
+    await e.click("#ownSum"); await e.click('#ownGrid button[data-id="norah"]'); await e.waitForSelector("#recOwn");
+    const t = (await e.textContent("#own")) + (await e.textContent("#recOwn"));
+    ok(!/[가-힣]/.test(t), "영어 화면 — 보유 영웅 칸 · 카드에 한글이 없다", t.slice(0, 80));
+    await e.close();
+    // 저장이 막힌 브라우저 — 담는 동안은 돌고, 계산이 안 죽는다
+    const bctx = await browser.newContext();
+    await bctx.addInitScript(() => { try { Object.defineProperty(window, "localStorage", {get() { throw new Error("blocked"); }}); } catch (e) {} });
+    const b = await open("?lang=ko&l=jeronimo,mia,bradley&r=48,4,48&g=8", bctx);
+    await b.click("#ownSum"); await b.click('#ownGrid button[data-id="norah"]');
+    ok(await b.isVisible("#recOwn"), "저장이 막힌 브라우저에서도 담으면 카드가 뜬다(저장만 안 될 뿐)");
+    await bctx.close();
+  } catch (e) {
+    ok(false, "보유 영웅 절이 끝까지 돌았다", String(e).split("\n")[0].slice(0, 160));
+  }
+  await octx.close();
+}
+
 // ── 4. 언어 ────────────────────────────────────────────────────────────
 section("언어");
 const en = await open("?lang=en&tab=gear");

@@ -71,7 +71,10 @@ var STR={
  srcModel:['계산 모델: <a href="https://blog.astris.kr/posts/f7a87706-3c2f-40c0-b282-d77a311ab4e3">랠리 편성 × 조이너 스킬 × 데미지 공식 통합 해설</a> · 확률/주기 스킬은 기대값으로 환산한 근사치입니다.',
    'Model: <a href="https://blog.astris.kr/posts/adb04f46-d525-46a6-810c-940b72f26c77">Rally Comps × Joiner Skills × the Damage Formula</a> · chance and periodic skills are expected-value approximations.'],
  // 공유 줄(render.js 「공유」 절) — 채팅용 복사 · 편성 링크 복사
- shChat:["💬 채팅용 복사","💬 Copy for chat"], shLink:["🔗 링크 복사","🔗 Copy link"],
+ shChat:["💬 채팅용 복사","💬 Copy for chat"],
+ ownHelp:["Ton 시트 조이너 명단에 오른 영웅 중 <b>내 계정에 원정 스킬 Lv.5 로 키워 둔</b> 영웅을 눌러 담으세요. 담으면 조이너 안내에 「🎒 보유 영웅으로」 카드가 생깁니다. 이 브라우저에만 저장되고 링크에는 안 들어갑니다.",
+  "Tap the heroes from the Ton sheet’s joiner list that <b>your account has at expedition skill Lv.5</b>. Once you pick any, the joiner guide gains a “🎒 With your heroes” card. Saved in this browser only and never put in shared links."],
+ ownClear:["모두 해제","Clear all"], shLink:["🔗 링크 복사","🔗 Copy link"],
  shBox:["복사한 글","Copied text"],
  pick:["— 선택 —","— select —"],
  needLeader:["리더를 한 명 이상 선택하세요.","Select at least one leader."]

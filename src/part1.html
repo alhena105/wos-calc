@@ -116,6 +116,20 @@ td.cdone{opacity:.45}
 .chip:hover{border-color:var(--accent);color:#fff}
 .sumwarn{font-size:11px;margin-top:5px;color:var(--skip)}
 /* 이전 편성 — 입력 패널 아래의 칩 줄. 비어 있으면 자리도 안 차지한다. 좁은 화면에서는 줄바꿈 대신 가로로 민다(본문은 안 넘친다) */
+#own{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+#own>summary{cursor:pointer;font-size:13px;color:var(--ink);font-weight:600}
+#own>summary .cap{font-weight:400;margin-left:6px}
+.ogrid{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px}
+.ogrid button{display:inline-flex;align-items:center;gap:5px;padding:3px 10px 3px 4px;border:1px solid var(--line);border-radius:20px;background:var(--card2);color:var(--sub);font:inherit;font-size:12.5px;cursor:pointer;min-height:32px}
+.ogrid button .hpic.sm{border-radius:50%;filter:grayscale(1);opacity:.55}
+.ogrid button[aria-pressed="true"]{border-color:var(--accent);color:var(--ink);font-weight:700;background:var(--card)}
+.ogrid button[aria-pressed="true"] .hpic.sm{filter:none;opacity:1}
+.ogrid button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ogrid button .cap{font-weight:400}
+#ownClear{font-size:12px;padding:4px 10px}
+#tab-comp.solo #own{display:none}
+.jcard.own{border-top-color:var(--pick)}
+.jcard .wait{margin:4px 0 0;padding-left:18px}.jcard .wait li{margin:2px 0;font-size:13px}
 #hist:empty{display:none}
 #hist{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
 .hhd{font-size:12px;color:var(--sub);margin-bottom:6px}.hhd b{color:var(--ink);font-weight:600;margin-right:6px}
@@ -275,6 +289,8 @@ textarea{width:100%;background:var(--card2);color:var(--ink);border:1px solid va
     <div><label id="lbGcap"></label><select id="gcap"></select><label class="note" id="skBox" style="margin-top:8px"><input type="checkbox" id="skHeavy"> <span id="lbSkHeavy"></span></label><div id="soloBaseBox" hidden style="margin-top:10px"><label id="lbSoloBase" for="soloBase"></label><select id="soloBase"></select><div class="note" id="soloBaseHelp" style="margin-top:4px"></div></div><div id="soloFcBox" hidden style="margin-top:10px"><label id="lbSoloFc" for="soloFc"></label><select id="soloFc"></select><div class="note" id="soloFcHelp" style="margin-top:4px"></div></div></div>
   </div>
   <div id="hist"></div>
+  <!-- 보유 영웅 풀(2026-12-03 · 벤치마크 M1) — 내 계정의 조이너 영웅. 고르면 조이너 안내에 「🎒 보유 영웅으로」 카드가 생긴다 -->
+  <details id="own"><summary id="ownSum"></summary><div class="note" id="ownHelp"></div><div class="ogrid" id="ownGrid"></div><button type="button" class="chip" id="ownClear" hidden></button></details>
   <div class="note" style="margin-top:10px" id="assump"></div>
   <div class="note" style="margin-top:6px" id="assumpSolo" hidden></div>
 </div>
