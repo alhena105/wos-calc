@@ -305,6 +305,16 @@ textarea{width:100%;background:var(--card2);color:var(--ink);border:1px solid va
 .svcell.occ,#svMap.live .svcell{pointer-events:none}
 .svcastle{fill:var(--star-bg);stroke:var(--star);stroke-width:2}
 .svcastle2{fill:none;stroke:var(--star);stroke-opacity:.35;stroke-dasharray:4 5}
+.svtt{fill:var(--sub);font-size:10px;text-anchor:middle;pointer-events:none;opacity:.75}
+#svMap.live .svtt{opacity:.45}
+.svbasis{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.svbasis .chip{margin:0;white-space:nowrap}
+.svbasis .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.svbasis .note{flex:1 1 220px;min-width:0;font-size:12px;margin:0}
+.svcellrow{margin:0 0 8px}
+.svcelllb{font-size:12.5px;color:var(--sub);white-space:nowrap}
+select.svcellsel{flex:1 1 200px;min-width:0;max-width:100%;width:auto;font-size:13px}
+.svtb select.svcellsel{min-width:190px;font-size:12px;padding:4px 6px}
 .svctx{fill:var(--star);font-size:17px;font-weight:800;text-anchor:middle;pointer-events:none}
 .svtur{fill:var(--card2);stroke:var(--star);stroke-width:1.5}
 .svtx{fill:var(--star);font-size:10px;font-weight:700;text-anchor:middle;pointer-events:none}
@@ -563,6 +573,7 @@ input.svsec{width:84px;flex:0 0 84px;text-align:center;padding:7px 6px}
       <span class="svclock">UTC <b data-cd="clock"></b></span>
       <span class="svzoom"><button type="button" class="chip" id="svZo">−</button><b id="svZv">100%</b><button type="button" class="chip" id="svZi">＋</button><button type="button" class="chip" id="svZf"></button></span>
     </div>
+    <div class="svbasis" id="svBasis"></div>
     <label id="svLbMap"></label>
     <div class="svwrap" id="svWrap"><div id="svMap"></div></div>
     <div id="svLegend" class="mslegend"></div>

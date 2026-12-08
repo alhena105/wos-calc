@@ -32,6 +32,38 @@ function svsEst(x,y,buff){
 }
 /* 캐슬에서 몇 줄째인가 (1 = 붙어 있는 줄) */
 function svsRing(x,y){return Math.max(svsC0()-x,x-svsC1(),svsC0()-y,y-svsC1());}
+/* 칸별 행군 표가 덮는 칸인가 — {ring, k} 또는 null. k = 그 칸이 놓인 변의 가까운 모서리 칸에서 몇 칸째(0 = 모서리 칸).
+   그 줄의 변 끝 좌표가 lo · hi 이고, x 가 끝에 있으면 그 변은 y 를 따라 놓인다(모서리 칸은 둘 다 끝이라 k = 0). */
+function svsTblAt(x,y){
+ if(!svsFree(x,y))return null;
+ var r=svsRing(x,y);
+ if(r<1||r>SVS_TBL.off.length)return null;
+ var lo=svsC0()-r, hi=svsC1()+r, t=(x===lo||x===hi)?y:x;
+ return {ring:r,k:Math.min(t-lo,hi-t)};
+}
+/* 표의 행군 시간(초) — 표가 안 덮는 칸이면 null */
+function svsTbl(x,y,pets){
+ var a=svsTblAt(x,y);
+ return a?SVS_TBL[pets?"on":"off"][a.ring-1][a.k]:null;
+}
+/* 표 밖 칸의 추정에 쓰는 속도 버프(%) — 입력한 버프 + 펫 버프 */
+function svsEstBuff(st){return (st.buff||0)+(st.pets?SVS_PET_BUFF:0);}
+/* 실측이 없을 때 이 칸에서 쓰는 값 — 표가 덮으면 표, 아니면 추정 */
+function svsAuto(st,x,y){
+ var t=svsTbl(x,y,st.pets);
+ return t!=null?t:svsEst(x,y,svsEstBuff(st));
+}
+/* 그 값의 출처 — "tbl" 표 · "est" 추정 */
+function svsAutoSrc(x,y){return svsTblAt(x,y)?"tbl":"est";}
+/* 표가 덮는 r 줄의 칸 — 북쪽 모서리 칸에서 시계 방향(북동 → 동 → 남동 → 남 → 남서 → 서 → 북서) */
+function svsRingCells(r){
+ var lo=svsC0()-r, hi=svsC1()+r, out=[], i;
+ for(i=lo;i<hi;i++)out.push([i,lo]);
+ for(i=lo;i<hi;i++)out.push([hi,i]);
+ for(i=hi;i>lo;i--)out.push([i,hi]);
+ for(i=hi;i>lo;i--)out.push([lo,i]);
+ return out;
+}
 
 /* 칸의 자리 이름 — 성벽(북동·남동·남서·북서)이면 줄·번호, 모서리(북·동·남·서)면 줄과 두 방향 거리.
    번호는 시계 방향으로 센다. (0,0) 이 북쪽 꼭짓점이다. */
@@ -65,9 +97,11 @@ function svsTurret(dir){
    leadIn   준비 시간(초)                  「지금」 콜에서 지금부터 아무도 집결을 열지 않는 시간
    clock    시계 보정(초)                  이 기기의 시계 + clock = 게임 서버 시각. 표시와 시각 지정 입력에만 쓴다
    sync.kind "first" | "now" | "at" | "counter"   첫 리더가 지금 연 동시 도착 · 지금 콜 · 시각 지정 콜 · 카운터 콜
-   sync.vs   카운터 콜이 받는 상대 랠리 id */
+   sync.vs   카운터 콜이 받는 상대 랠리 id
+   buff     속도 버프(%)                  표 밖 칸의 추정에만 쓴다. 기본값은 표의 가정(펫 없음 25%)
+   pets     펫 버프 켬/끔                 칸별 행군 표를 펫 있음 표로 바꾸고, 표 밖 추정에 펫 버프를 더한다 */
 function svsNewState(){
- return {v:1,name:"",buff:0,gap:SVS_GAP,stagger:0,cities:[],rallies:[],sync:null,pick:[],hold:null,log:[],seq:0,
+ return {v:1,name:"",buff:SVS_BUFF_DEF,pets:false,gap:SVS_GAP,stagger:0,cities:[],rallies:[],sync:null,pick:[],hold:null,log:[],seq:0,
          order:"march",leadIn:SVS_LEADIN,clock:0};
 }
 function svsId(st,p){st.seq=(st.seq||0)+1;return p+st.seq;}
@@ -83,8 +117,8 @@ function svsRally(st,id){
  for(var i=0;i<st.rallies.length;i++)if(st.rallies[i].id===id)return st.rallies[i];
  return null;
 }
-/* 이 도시의 행군 시간 — 실측값이 있으면 그것, 없으면 자리에서 낸 추정 */
-function svsMarch(st,c){return c.march!=null?c.march:svsEst(c.x,c.y,st.buff);}
+/* 이 도시의 행군 시간 — 실측값이 있으면 그것, 없으면 자리에서 낸 값(칸별 표 → 추정) */
+function svsMarch(st,c){return c.march!=null?c.march:svsAuto(st,c.x,c.y);}
 function svsLeads(st,side){return st.cities.filter(function(c){return c.side===side&&c.lead;});}
 /* 랠리를 열 수 있는 우리 리더 — 수성 중으로 표시한 리더는 뺀다(카운터 줄 · 카운터 가능 표 · 동시 도착이 이것을 읽는다) */
 function svsCallable(st){return svsLeads(st,"us").filter(function(c){return c.id!==st.hold;});}
@@ -285,7 +319,7 @@ function svsCounter(st,en,now){
    행은 우리 리더, 열은 상대 리더. 둘 다 행군이 짧은 순. */
 function svsMatrix(st){
  var side=function(ls){
-  return ls.map(function(c){return {id:c.id,name:c.name,tag:c.tag,march:svsMarch(st,c),est:c.march==null};})
+  return ls.map(function(c){return {id:c.id,name:c.name,tag:c.tag,march:svsMarch(st,c),est:c.march==null,src:c.march!=null?"set":svsAutoSrc(c.x,c.y)};})
    .sort(function(p,q){return p.march-q.march;});
  };
  var us=side(svsCallable(st)), en=side(svsLeads(st,"en"));   // 수성 중인 리더는 행에서 뺀다
@@ -523,7 +557,8 @@ function svsClean(d){
  var tenth=function(v){return Math.round(v*10)/10;};
  var maxSeq=function(id){var n=+String(id).slice(1);if(n>st.seq)st.seq=n;};
  st.name=svsText(d.name,SVS_TITLE_MAX);
- st.buff=Math.round(num(d.buff,0,SVS_BUFF_MAX,0));
+ st.buff=Math.round(num(d.buff,0,SVS_BUFF_MAX,SVS_BUFF_DEF));
+ st.pets=d.pets===true;
  st.gap=tenth(num(d.gap,0,SVS_GAP_MAX,SVS_GAP));
  st.stagger=tenth(num(d.stagger,0,SVS_STAGGER_MAX,0));
  st.order=d.order==="manual"?"manual":"march";
@@ -592,6 +627,6 @@ function svsClean(d){
 }
 /* 내보내기용 — 배치와 설정만. 진행 중인 랠리와 기록은 싣지 않는다(남의 화면에서는 뜻이 없다) */
 function svsPlanOf(st){
- return {v:1,name:st.name,buff:st.buff,gap:st.gap,stagger:st.stagger,
+ return {v:1,name:st.name,buff:st.buff,pets:st.pets,gap:st.gap,stagger:st.stagger,
          cities:st.cities.map(function(c){return {id:c.id,side:c.side,name:c.name,tag:c.tag,x:c.x,y:c.y,lead:c.lead,march:c.march};})};
 }
