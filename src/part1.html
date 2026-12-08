@@ -322,6 +322,50 @@ input.svsec{width:84px;flex:0 0 84px;text-align:center;padding:7px 6px}
 /* 카운터 · 동시 도착 줄 — 표가 아니라 줄 목록이다. 좁은 화면에서 표는 옆으로 굴러가서
    정작 「집결 시작까지」와 [집결함] 이 화면 밖으로 나간다(360px 에서 실제로 그랬다). */
 .svplan{list-style:none;margin:6px 0 0;padding:0}
+/* 랠리 콜 — 착탄 순서 ↑↓ · 콜 입력 · 리더 카운트다운 칸 */
+.svmv{display:inline-flex;gap:4px}
+.svmv .chip{margin:0;min-width:34px;padding:6px 8px}
+.svmv .chip:disabled{opacity:.3;cursor:default}
+.svord2 .chip{margin:0 0 0 6px;padding:4px 9px;font-size:11.5px}
+.svcallbox{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}
+.svcallbox .jlab{margin-top:0}
+.svcallbox .svfrow{margin-top:8px}
+.svcallbox .svfrow .chip{margin:0}
+.svcallbox input.svsec{background:var(--card)}
+.svcallbox .note{font-variant-numeric:tabular-nums}
+.svcallbox .note b{color:var(--ink)}
+.svblock{margin:8px 0 0;color:var(--skip)}
+.svblock b{color:var(--ink)}
+.svblock .chip{margin:6px 0 0}
+.svccall{margin-top:8px}
+.svccall .chip{margin:0}
+.svcall{margin:8px 0 10px;padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-bg)}
+.svchd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13.5px}
+.svchd>span{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+.svchd .svclk{color:var(--ink)}
+.svchd .chip{margin:0 0 0 auto}
+.svccs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:8px;margin-top:10px}
+.svcc{display:flex;flex-direction:column;gap:3px;min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:11px;background:var(--card)}
+.svcct{display:flex;align-items:center;gap:6px;min-width:0;font-size:13.5px}
+.svcct b{min-width:0;overflow-wrap:anywhere}
+.svcci{flex:0 0 auto;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--card2);border:1px solid var(--line);font-size:11px;color:var(--sub)}
+.svcpl{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
+.svccd{font-size:30px;font-weight:800;line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums}
+.svccx{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;word-break:keep-all}
+.svccx b{color:var(--sub)}
+.svcc .chip,.svcc .tag{margin:4px 0 0;align-self:flex-start}
+.svcc[data-cp=wait] .svccd{color:var(--sub)}
+.svcc[data-cp=soon]{border-color:var(--cond)}.svcc[data-cp=soon] .svccd{color:var(--cond)}
+.svcc[data-cp=ready]{border-color:var(--pick);background:var(--pick-bg)}.svcc[data-cp=ready] .svccd{color:var(--pick)}
+.svcc[data-cp=open]{border-color:var(--skip);background:var(--skip-bg);animation:svblink .5s steps(2,start) infinite}
+.svcc[data-cp=open] .svccd,.svcc[data-cp=open] .svcpl{color:var(--skip);font-weight:800}
+.svcc[data-cp=fill] .svccd{color:var(--star)}
+.svcc[data-cp=march] .svccd{color:var(--accent)}
+.svcc[data-cp=landed]{opacity:.6}
+@keyframes svblink{to{border-color:var(--line);background:var(--card)}}
+@media (prefers-reduced-motion:reduce){.svcc[data-cp=open]{animation:none}}
+.svcn{margin-top:10px}
+.svchat{display:block;width:100%;margin-top:8px;field-sizing:content;font-family:ui-monospace,Consolas,monospace;font-size:12px;resize:vertical;box-sizing:border-box}
 .svrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:9px 10px;border-top:1px solid var(--line)}
 .svrow:last-child{border-bottom:1px solid var(--line)}
 .svwho{flex:1 1 150px;min-width:0;font-size:13.5px}
@@ -484,6 +528,7 @@ input.svsec{width:84px;flex:0 0 84px;text-align:center;padding:7px 6px}
       <div><label id="svLbGap"></label><input id="svGap" type="number" min="0" step="0.5"></div>
       <div><label id="svLbStag"></label><input id="svStag" type="number" min="0" step="0.5"></div>
       <div><label id="svLbBuff"></label><input id="svBuff" type="number" min="0" step="1"></div>
+      <div><label id="svLbClock"></label><input id="svClock" type="number" step="0.5"></div>
     </div>
     <div class="gio"><button type="button" class="chip" id="svExport"></button><button type="button" class="chip" id="svImport"></button><button type="button" class="chip" id="svApply"></button><button type="button" class="chip" id="svReset"></button><span class="note" id="svIoMsg"></span></div>
     <textarea id="svJson" spellcheck="false" hidden></textarea>

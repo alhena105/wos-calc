@@ -60,9 +60,15 @@ function svsTurret(dir){
             delta = 그 리더의 랠리가 기록으로 내려갈 때 남기는 차이(초). 랠리가 살아 있는 동안은 null 이고 랠리에서 잰다
    pick     [도시 id]                    동시 도착 계산에 고른 우리 리더
    hold     도시 id | null               수성 중이라고 표시한 우리 리더 — 랠리를 열지 않는 것으로 보고 후보에서 뺀다(손으로 켜고 끈다)
-   stagger  연집 간격(초)                 동시 도착의 도착 간격이자, 같은 상대 랠리를 받는 둘째 카운터부터 밀리는 간격 */
+   stagger  연집 간격(초)                 동시 도착의 도착 간격이자, 같은 상대 랠리를 받는 둘째 카운터부터 밀리는 간격
+   order    "march" | "manual"           착탄 순서 — march 면 행군이 긴 리더가 먼저(기본), manual 이면 pick 의 순서 그대로
+   leadIn   준비 시간(초)                  「지금」 콜에서 지금부터 아무도 집결을 열지 않는 시간
+   clock    시계 보정(초)                  이 기기의 시계 + clock = 게임 서버 시각. 표시와 시각 지정 입력에만 쓴다
+   sync.kind "first" | "now" | "at" | "counter"   첫 리더가 지금 연 동시 도착 · 지금 콜 · 시각 지정 콜 · 카운터 콜
+   sync.vs   카운터 콜이 받는 상대 랠리 id */
 function svsNewState(){
- return {v:1,name:"",buff:0,gap:SVS_GAP,stagger:0,cities:[],rallies:[],sync:null,pick:[],hold:null,log:[],seq:0};
+ return {v:1,name:"",buff:0,gap:SVS_GAP,stagger:0,cities:[],rallies:[],sync:null,pick:[],hold:null,log:[],seq:0,
+         order:"march",leadIn:SVS_LEADIN,clock:0};
 }
 function svsId(st,p){st.seq=(st.seq||0)+1;return p+st.seq;}
 function svsCity(st,id){
@@ -165,6 +171,7 @@ function svsTrigger(st,o,now){
 function svsNudge(st,id,dt0,dm){
  var r=svsRally(st,id);
  if(!r)return null;
+ var was=svsLand(r);
  if(dt0)r.t0+=dt0*SVS_MS;
  if(dm){
   r.march=svsClamp(r.march+dm,1,SVS_MARCH_MAX);
@@ -172,6 +179,8 @@ function svsNudge(st,id,dt0,dm){
   if(c)c.march=r.march;
  }
  st.rallies.forEach(function(q){if(q.vs===r.id)q.vsLand=svsLand(r);});
+ // 이 랠리를 받는 카운터 콜도 같이 민다 — 콜의 첫 도착은 「상대 도착 + 간격」 이다
+ if(st.sync&&st.sync.vs===r.id&&svsLand(r)!==was)svsCallNudge(st,(svsLand(r)-was)/SVS_MS);
  return r;
 }
 function svsCancel(st,id){
@@ -296,21 +305,130 @@ function svsSyncPlan(st,ids,stagger){
   var c=svsCity(st,id);
   if(c&&c.side==="us"&&c.id!==st.hold)cs.push({id:c.id,name:c.name,tag:c.tag,march:svsMarch(st,c)});
  });
- cs.sort(function(p,q){return q.march-p.march;});
- var m0=cs.length?cs[0].march:0, s=stagger||0;
- return cs.map(function(c,j){c.off=(m0-c.march)+j*s;c.landOff=j*s;return c;});
+ // 착탄 순서 — 기본은 행군이 긴 리더가 먼저. 사용자가 순서를 바꿨으면(order="manual") 고른 순서 그대로다
+ if(st.order!=="manual")cs.sort(function(p,q){return q.march-p.march;});
+ var s=stagger||0, k=svsLag(cs.map(function(c){return c.march;}),s);
+ // off = 가장 먼저 여는 리더로부터 몇 초 뒤에 집결을 여는가. 행군 순이면 (첫 행군 − 내 행군) + j × 간격 과 같다
+ return cs.map(function(c,j){c.off=k-(c.march-j*s);c.landOff=j*s;return c;});
+}
+/* max_j(행군_j − j × 간격) — 첫 도착이 첫 집결보다 (집결 + 이 값)초 뒤다 */
+function svsLag(marches,s){
+ return marches.reduce(function(k,m,j){return Math.max(k,m-j*s);},marches.length?marches[0]:0);
 }
 /* 동시 도착을 시작한다 — 첫 리더의 집결을 지금 연 것으로 치고, 첫 도착 목표 시각을 못 박는다.
    그 뒤로는 행군을 보정해도 목표 시각은 그대로이고 각자의 집결 시각이 다시 계산된다. */
 function svsSyncStart(st,now){
  var plan=svsSyncPlan(st,st.pick,st.stagger);
- if(plan.length<2||plan.some(function(p){return svsBusy(st,p.id,now);}))return null;
- var land=now+(SVS_GATHER+plan[0].march)*SVS_MS;
- st.sync={land:land,stagger:st.stagger||0,
+ if(st.sync||plan.length<2||plan.some(function(p){return svsBusy(st,p.id,now);}))return null;
+ var first=svsSyncFirst(plan);
+ var land=now+(SVS_GATHER+first.march+first.off-first.landOff)*SVS_MS;   // = 지금 + 집결 + max_j(행군_j − j × 간격)
+ st.sync={land:land,stagger:st.stagger||0,kind:"first",vs:null,
           items:plan.map(function(p){return {id:p.id,goal:land+p.landOff*SVS_MS,delta:null};})};
- svsTrigger(st,{city:plan[0].id,goal:land},now);
+ svsTrigger(st,{city:first.id,goal:land+first.landOff*SVS_MS},now);
  return st.sync;
 }
+/* 계획에서 가장 먼저 집결을 여는 리더(off 가 0 인 첫 리더) — 행군 순이면 맨 앞 리더다 */
+function svsSyncFirst(plan){
+ for(var j=0;j<plan.length;j++)if(plan[j].off===0)return plan[j];
+ return plan[0];
+}
+/* ── 랠리 콜 ───────────────────────────────────────────────────────────
+   시각 산수만 하는 순수 함수다. marches = 착탄 순서대로의 행군(초), gap = 착탄 간격(초), gather = 집결(초 · 기본 5분).
+   앱은 집결을 5분으로 고정하지만(사용자 결정), 함수는 집결을 인자로 받아 다른 집결 시간으로도 검산할 수 있게 둔다. */
+function svsFirstLand(now,marches,leadIn,gap,gather){
+ var R=gather==null?SVS_GATHER:gather, t=now;
+ marches.forEach(function(m,i){t=Math.max(t,now+(leadIn+R+m-i*gap)*SVS_MS);});
+ return Math.ceil(t/SVS_MS)*SVS_MS;
+}
+/* 첫 도착이 정해지면 리더마다 — 도착 = 첫 도착 + i × 간격 · 출발 = 도착 − 행군 · 집결 시작 = 출발 − 집결 */
+function svsCallSlots(land0,marches,gap,gather){
+ var R=gather==null?SVS_GATHER:gather;
+ return marches.map(function(m,i){
+  var land=land0+i*gap*SVS_MS, dep=land-m*SVS_MS;
+  return {land:land,depart:dep,open:dep-R*SVS_MS};
+ });
+}
+/* 누군가 SVS_MIN_OPEN 초 안에 열어야 하는가 — 그런 콜은 막는다 */
+function svsTooSoon(slots,now){
+ return slots.some(function(s){return s.open<now+SVS_MIN_OPEN*SVS_MS;});
+}
+/* 막혔을 때 제안하는 가장 이른 첫 도착 — 준비 시간을 최소 개설 여유로 둔 「지금」 콜과 같다 */
+function svsEarliest(now,marches,gap,gather){return svsFirstLand(now,marches,SVS_MIN_OPEN,gap,gather);}
+
+/* 고른 리더(st.pick)로 콜을 건다 — 첫 도착 land0 은 정해서 넘긴다(지금 · 시각 지정 · 카운터).
+   o = {kind, vs}. 콜이 진행 중이거나 · 고른 리더가 없거나 · 누가 SVS_MIN_OPEN 초 안에 열어야 하면 null.
+   첫 리더를 지금 여는 동시 도착(svsSyncStart)과 달리 아무 랠리도 시작하지 않는다 — 리더가 열면 「열었음」을 누른다. */
+function svsCallStart(st,land0,now,o){
+ o=o||{};
+ var plan=svsSyncPlan(st,st.pick,st.stagger);
+ if(st.sync||!plan.length||typeof land0!=="number"||!isFinite(land0))return null;
+ var slots=svsCallSlots(land0,plan.map(function(p){return p.march;}),st.stagger||0);
+ if(svsTooSoon(slots,now))return null;
+ var en=o.vs?svsRally(st,o.vs):null;
+ st.sync={land:land0,stagger:st.stagger||0,kind:o.kind==="now"||o.kind==="counter"?o.kind:"at",vs:en?en.id:null,
+          items:plan.map(function(p,j){return {id:p.id,goal:slots[j].land,delta:null};})};
+ return st.sync;
+}
+/* 고른 리더로 지금 콜을 걸면 첫 도착이 언제인가 */
+function svsCallNowLand(st,now){
+ var plan=svsSyncPlan(st,st.pick,st.stagger);
+ return plan.length?svsFirstLand(now,plan.map(function(p){return p.march;}),st.leadIn,st.stagger||0):null;
+}
+/* 카운터 콜의 첫 도착 — 상대 도착 + 다음 카운터 자리(간격 + 연집 간격 × 이미 건 카운터 수) */
+function svsCounterLand(st,en){return svsLand(en)+svsAimOff(st,en)*SVS_MS;}
+/* 콜 전체를 dt 초 민다 — 목표 도착이 전부 같이 움직인다. 이미 연 리더의 랠리는 그대로라 차이만 바뀐다 */
+function svsCallNudge(st,dt){
+ if(!st.sync||!dt)return false;
+ var d=dt*SVS_MS;
+ st.sync.items.forEach(function(it){
+  st.rallies.forEach(function(r){if(r.city===it.id&&r.goal===it.goal)r.goal+=d;});
+  it.goal+=d;
+  if(it.delta!=null)it.delta-=dt;
+ });
+ st.sync.land+=d;
+ return true;
+}
+/* 착탄 순서 바꾸기 — id 를 d 칸(−1 위 · +1 아래) 옮긴다. 처음 바꾸면 지금 보이는 순서(행군 순)를 그대로 받아 manual 로 바뀐다 */
+function svsPickMove(st,id,d){
+ if(st.sync)return false;
+ var ids=svsSyncPlan(st,st.pick,st.stagger).map(function(p){return p.id;}), i=ids.indexOf(id), j=i+d;
+ if(i<0||j<0||j>=ids.length)return false;
+ ids[i]=ids[j];ids[j]=id;
+ st.pick=ids.concat(st.pick.filter(function(p){return ids.indexOf(p)<0;}));
+ st.order="manual";
+ return true;
+}
+/* 리더 카운트다운의 단계 — w = svsSyncRows 의 한 줄, r = 그 리더가 실제로 연 랠리(없으면 null).
+   wait 대기(SVS_CALL_WAIT 초 넘게) · soon 곧 · ready 준비(SVS_SOON 초 안) · open 지금 열기(SVS_OPEN_GRACE 초 유예)
+   fill 집결 중 · march 행군 중 · landed 도착. t = 그 단계에서 보여 줄 남은 초(다음 순간까지). */
+function svsCallPhase(w,r,now){
+ var dep=r?svsDepart(r):w.start+SVS_GATHER*SVS_MS, land=r?svsLand(r):w.goal;
+ if(w.state==="done"&&!r)return {ph:"landed",t:0};   // 연 랠리가 이미 기록으로 내려갔다
+ if(now>=land)return {ph:"landed",t:0};
+ if(now>=dep)return {ph:"march",t:(land-now)/SVS_MS};
+ if(w.state==="done")return {ph:"fill",t:(dep-now)/SVS_MS};
+ var d=(w.start-now)/SVS_MS;
+ if(d>SVS_CALL_WAIT)return {ph:"wait",t:d};
+ if(d>SVS_SOON)return {ph:"soon",t:d};
+ if(d>0)return {ph:"ready",t:d};
+ if(d>=-SVS_OPEN_GRACE)return {ph:"open",t:0};
+ return {ph:"fill",t:(dep-now)/SVS_MS};
+}
+/* 시각 입력 → 하루 중 초. 「15:30」 「15:30:45」 「1530」 「153045」 「9:05」 를 받는다. 못 읽으면 null */
+function svsParseClock(text){
+ var s=String(text==null?"":text).trim();
+ var m=/^(\d{1,2})[:.](\d{1,2})(?:[:.](\d{1,2}))?$/.exec(s)||/^(\d{1,2})(\d{2})(\d{2})?$/.exec(s);
+ if(!m)return null;
+ var g=m.slice(1), h=+g[0], mi=+g[1], se=g[2]?+g[2]:0, t=(h*60+mi)*60+se;
+ return mi<60&&se<60&&t<SVS_DAY?t:null;
+}
+/* 하루 중 초(게임 시각 UTC) → 이 기기 시계의 ms. 이미 SVS_AT_PAST 초 넘게 지났으면 다음 날이다. clock = 시계 보정(초) */
+function svsAtLand(now,sod,clock){
+ var day=SVS_DAY*SVS_MS, g=now+(clock||0)*SVS_MS, t=Math.floor(g/day)*day+sod*SVS_MS;
+ if(t<g-SVS_AT_PAST*SVS_MS)t+=day;
+ return t-(clock||0)*SVS_MS;
+}
+
 /* 마지막 도착 목표 시각 */
 function svsSyncEnd(st){
  return st.sync.items.reduce(function(t,it){return Math.max(t,it.goal);},st.sync.land);
@@ -408,6 +526,9 @@ function svsClean(d){
  st.buff=Math.round(num(d.buff,0,SVS_BUFF_MAX,0));
  st.gap=tenth(num(d.gap,0,SVS_GAP_MAX,SVS_GAP));
  st.stagger=tenth(num(d.stagger,0,SVS_STAGGER_MAX,0));
+ st.order=d.order==="manual"?"manual":"march";
+ st.leadIn=Math.round(num(d.leadIn,SVS_MIN_OPEN,SVS_LEADIN_MAX,SVS_LEADIN));
+ st.clock=tenth(num(d.clock,-SVS_CLOCK_MAX,SVS_CLOCK_MAX,0));
 
  var ids=Object.create(null),cells=Object.create(null),fresh=[];   // 원형 없는 표 — "constructor" 같은 이름이 있는 것으로 읽히지 않게
  (Array.isArray(d.cities)?d.cities:[]).forEach(function(c){
@@ -451,7 +572,9 @@ function svsClean(d){
    seen[it.id]=true;
    items.push({id:it.id,goal:it.goal,delta:typeof it.delta==="number"&&isFinite(it.delta)?it.delta:null});
   });
-  if(items.length)st.sync={land:d.sync.land,stagger:tenth(num(d.sync.stagger,0,SVS_STAGGER_MAX,0)),items:items};
+  var kind=["now","at","counter"].indexOf(d.sync.kind)>=0?d.sync.kind:"first";
+  if(items.length)st.sync={land:d.sync.land,stagger:tenth(num(d.sync.stagger,0,SVS_STAGGER_MAX,0)),
+   kind:kind,vs:typeof d.sync.vs==="string"&&rids[d.sync.vs]?d.sync.vs:null,items:items};
  }
  (Array.isArray(d.log)?d.log:[]).slice(0,SVS_LOG_MAX).forEach(function(g){
   if(!g||typeof g!=="object"||typeof g.land!=="number"||!isFinite(g.land))return;

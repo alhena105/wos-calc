@@ -989,7 +989,7 @@ section("SvS 탭 — 지도 · 랠리 트래커");
     await p.click('#svLive [data-act="pick"][data-id="c1"]');
     await p.click('#svLive [data-act="pick"][data-id="c2"]');
     const pl = (await rows("#svLive")).filter(r => r[0] === null);
-    ok(pl.length === 2 && /^Bravo 행군 60초 · 같이 도착 집결 시작 먼저$/.test(pl[0][2]) && /^Alpha 행군 44초 · 같이 도착 집결 시작 \+16초$/.test(pl[1][2]), "동시 도착 계획 — 행군이 긴 Bravo 가 먼저 · Alpha 는 +16초", pl.map(r => r[2]).join(" | "));
+    ok(pl.length === 2 && /^1\. Bravo 행군 60초 · 같이 도착 집결 시작 먼저 ↑ ↓$/.test(pl[0][2]) && /^2\. Alpha 행군 44초 · 같이 도착 집결 시작 \+16초 ↑ ↓$/.test(pl[1][2]), "동시 도착 계획 — 행군이 긴 Bravo 가 먼저 · Alpha 는 +16초", pl.map(r => r[2]).join(" | "));
     await p.click('#svLive [data-act="syncgo"]');
     const sy = (await rows("#svLive")).filter(r => r[0] && r[0].startsWith("s:"));
     ok(sy.length === 2 && sy[0][1] === "done" && sy[1][1] === "wait" && /집결 시작까지 0:1[56]/.test(sy[1][2]) && (await st()).rallies.join() === "en:c3:50,us:c2:60",
@@ -1015,7 +1015,7 @@ section("SvS 탭 — 지도 · 랠리 트래커");
     const sRow = '#svLive [data-cs="s::c1"]';
     await p.locator(sRow + " .svdo").scrollIntoViewIfNeeded();
     const h0 = await p.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return {top: r.top, doc: r.top + window.scrollY}; }, sRow);
-    await p.click('#svLive .svdo[data-act="sdone"][data-id="c1"]');
+    await p.click(sRow + ' .svdo[data-act="sdone"][data-id="c1"]');   // 줄의 버튼 — 위 카운트다운 칸에도 같은 「열었음」이 있다
     const h1 = await p.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return {top: r.top, doc: r.top + window.scrollY, cards: document.querySelectorAll("#svCards .svr").length}; }, sRow);
     ok(h1.cards === 3 && h1.doc - h0.doc > 40 && Math.abs(h1.top - h0.top) <= 1.5, "동시 도착 줄의 [집결함] — 위에 카드가 새로 서도 누른 줄은 화면의 같은 자리다",
        "화면 " + h0.top.toFixed(1) + " → " + h1.top.toFixed(1) + " · 문서 " + Math.round(h0.doc) + " → " + Math.round(h1.doc));
