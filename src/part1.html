@@ -289,7 +289,6 @@ textarea{width:100%;background:var(--card2);color:var(--ink);border:1px solid va
 /* ── SvS 탭 ─────────────────────────────────────────────────────────
    새 색을 만들지 않는다. 우리 = --accent · 상대 = --skip · 캐슬 = --star.
    지도는 자기 상자(.svwrap) 안에서만 굴러간다 — 본문은 넘치지 않는다. */
-.svbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:12px}
 .svclock{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .svclock b{color:var(--ink);font-size:14px;margin-left:3px}
 .svzoom{margin-left:auto;display:flex;align-items:center;gap:6px}
@@ -307,10 +306,6 @@ textarea{width:100%;background:var(--card2);color:var(--ink);border:1px solid va
 .svcastle2{fill:none;stroke:var(--star);stroke-opacity:.35;stroke-dasharray:4 5}
 .svtt{fill:var(--sub);font-size:10px;text-anchor:middle;pointer-events:none;opacity:.75}
 #svMap.live .svtt{opacity:.45}
-.svbasis{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
-.svbasis .chip{margin:0;white-space:nowrap}
-.svbasis .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
-.svbasis .chip.mix{background:var(--accent-bg);border-color:var(--accent);border-style:dashed}
 .svbasis .note[data-k="petrule"]{flex:1 1 100%;font-size:11.5px}
 .chip.svcpet{margin:0;white-space:nowrap;font-size:12px;padding:4px 9px}
 .chip.svcpet.on{background:var(--accent-bg);border-color:var(--accent);color:var(--ink)}
@@ -363,129 +358,18 @@ input.svsec{width:84px;flex:0 0 84px;text-align:center;padding:7px 6px}
 .svadd{background:var(--accent-bg);border-color:var(--accent);color:var(--ink);font-weight:700}
 .svadd:disabled{opacity:.4;cursor:default}
 .svtrig{display:flex;flex-wrap:wrap;gap:8px}
-.svgo{display:inline-flex;align-items:center;gap:8px;padding:9px 13px;border-radius:11px;border:1px solid var(--line);
- background:var(--card2);color:var(--ink);font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
-.svgo.en{border-color:#6b2338;background:var(--skip-bg)}
-.svgo.us{border-color:#25467c;background:var(--accent-bg)}
-.svgo i{font-style:normal;font-weight:400;font-size:11.5px;color:var(--sub)}
-.svgo:disabled{opacity:.4;cursor:default}
-.svgo:not(:disabled):hover{border-color:var(--ink)}
-.svpk.on{background:var(--accent-bg);border-color:var(--accent);color:var(--ink)}
-#svCards{margin-top:12px}
-.svr{border:1px solid var(--line);border-left-width:4px;border-radius:12px;padding:12px 14px;margin:10px 0;background:var(--card2)}
-.svr.en{border-left-color:var(--skip)}.svr.us{border-left-color:var(--accent)}
-.svr[data-phase=landed]{opacity:.62}
-.svr>header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:14px}
-.svr>header .tag{margin-left:0}
-.svr>header .chip{margin:0 0 0 auto}
-.svnum{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-top:10px}
-.svnum>div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 11px;min-width:0}
-.svnum span{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
-.svnum b{display:block;font-size:24px;font-weight:800;color:var(--star);line-height:1.3;font-variant-numeric:tabular-nums}
-.svnum b.sm{font-size:16px;color:var(--ink);line-height:1.95}
 .svadj{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--sub)}
 .svadj .chip{margin:0;min-width:34px;text-align:center;font-variant-numeric:tabular-nums}
 .svadj b{color:var(--ink);min-width:44px;text-align:center}
 .svadj .note{flex:1 1 100%}
-.svgap{width:8px}
 #tab-svs table th,#tab-svs table td{white-space:nowrap}
 #tab-svs tbody td{vertical-align:middle}
-/* 카운터 · 동시 도착 줄 — 표가 아니라 줄 목록이다. 좁은 화면에서 표는 옆으로 굴러가서
-   정작 「집결 시작까지」와 [집결함] 이 화면 밖으로 나간다(360px 에서 실제로 그랬다). */
-.svplan{list-style:none;margin:6px 0 0;padding:0}
-/* 랠리 콜 — 착탄 순서 ↑↓ · 콜 입력 · 리더 카운트다운 칸 */
 .svmv{display:inline-flex;gap:4px}
 .svmv .chip{margin:0;min-width:34px;padding:6px 8px}
 .svmv .chip:disabled{opacity:.3;cursor:default}
-.svord2 .chip{margin:0 0 0 6px;padding:4px 9px;font-size:11.5px}
-.svcallbox{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}
-.svcallbox .jlab{margin-top:0}
-.svcallbox .svfrow{margin-top:8px}
-.svcallbox .svfrow .chip{margin:0}
-.svcallbox input.svsec{background:var(--card)}
-.svcallbox .note{font-variant-numeric:tabular-nums}
-.svcallbox .note b{color:var(--ink)}
-.svblock{margin:8px 0 0;color:var(--skip)}
-.svblock b{color:var(--ink)}
-.svblock .chip{margin:6px 0 0}
-.svccall{margin-top:8px}
-.svccall .chip{margin:0}
-.svcall{margin:8px 0 10px;padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-bg)}
-.svchd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13.5px}
-.svchd>span{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
-.svchd .svclk{color:var(--ink)}
-.svchd .chip{margin:0 0 0 auto}
-.svccs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:8px;margin-top:10px}
-.svcc{display:flex;flex-direction:column;gap:3px;min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:11px;background:var(--card)}
-.svcct{display:flex;align-items:center;gap:6px;min-width:0;font-size:13.5px}
-.svcct b{min-width:0;overflow-wrap:anywhere}
-.svcci{flex:0 0 auto;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--card2);border:1px solid var(--line);font-size:11px;color:var(--sub)}
-.svcpl{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
-.svccd{font-size:30px;font-weight:800;line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums}
-.svccx{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;word-break:keep-all}
-.svccx b{color:var(--sub)}
-.svcc .chip,.svcc .tag{margin:4px 0 0;align-self:flex-start}
-.svcc[data-cp=wait] .svccd{color:var(--sub)}
-.svcc[data-cp=soon]{border-color:var(--cond)}.svcc[data-cp=soon] .svccd{color:var(--cond)}
-.svcc[data-cp=ready]{border-color:var(--pick);background:var(--pick-bg)}.svcc[data-cp=ready] .svccd{color:var(--pick)}
-.svcc[data-cp=open]{border-color:var(--skip);background:var(--skip-bg);animation:svblink .5s steps(2,start) infinite}
-.svcc[data-cp=open] .svccd,.svcc[data-cp=open] .svcpl{color:var(--skip);font-weight:800}
-.svcc[data-cp=fill] .svccd{color:var(--star)}
-.svcc[data-cp=march] .svccd{color:var(--accent)}
-.svcc[data-cp=landed]{opacity:.6}
-@keyframes svblink{to{border-color:var(--line);background:var(--card)}}
-@media (prefers-reduced-motion:reduce){.svcc[data-cp=open]{animation:none}}
-.svcn{margin-top:10px}
 .svchat{display:block;width:100%;margin-top:8px;field-sizing:content;font-family:ui-monospace,Consolas,monospace;font-size:12px;resize:vertical;box-sizing:border-box}
-.svrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:9px 10px;border-top:1px solid var(--line)}
-.svrow:last-child{border-bottom:1px solid var(--line)}
-.svwho{flex:1 1 150px;min-width:0;font-size:13.5px}
-.svwho>b{display:block;overflow-wrap:anywhere}
-.svwho>span{display:block;font-size:11.5px;color:var(--muted);line-height:1.45}
-.svwho>span b{color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
-.svact{flex:0 0 auto;display:flex;align-items:center;gap:12px;margin-left:auto}
-.svwhen{flex:0 0 auto;text-align:right;min-width:58px}
-.svwhen>span{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
-.svw{font-size:19px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
-.svrow[data-st=soon]{background:var(--cond-bg)}.svrow[data-st=soon] .svw{color:var(--cond)}
-.svrow[data-st=go]{background:var(--pick-bg)}.svrow[data-st=go] .svw{color:var(--pick)}
-.svrow[data-st=late] .svw{color:var(--skip)}
-.svrow[data-st=done] .svw{font-size:15px}
-.svact .tag{margin-left:0;flex:0 0 auto}
-.svdo{flex:0 0 auto;margin:0;padding:7px 12px;font-size:12.5px;background:var(--pick-bg);border-color:#1c5c38;color:var(--pick);font-weight:700}
-/* 접는 줄 — 이 랠리에 간격을 맞출 길이 없는 리더를 한 줄에 모은다(랠리 중이면 칩이 잠긴다) */
-.svfold{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);line-height:1.45}
-.svfold:last-child{border-bottom:1px solid var(--line)}
-.svfold>.svfl{flex:1 1 100%}
-.svfold>.svfl b{color:var(--sub)}
-.svlate{margin:0;padding:5px 10px;font-size:12px;line-height:1.3}
-.svlate b{margin-left:3px;color:var(--skip);font-weight:700;font-variant-numeric:tabular-nums}
-.svlate:disabled{opacity:.5;cursor:default}
-.svlate:disabled:hover{border-color:var(--line);color:var(--sub)}
-.svlate:disabled b{color:var(--muted);font-weight:400}
-.svlate.ok,.svlate.ok:hover{cursor:default;border-color:#1c5c38;background:var(--pick-bg);color:var(--pick)}
-.svlate.ok b{color:var(--pick)}
-/* 수성 중인 우리 리더 — 한 명만 고르는 칩 줄. 지도의 핀에는 초록 테를 두른다 */
-.svhold{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:10px;font-size:12px;color:var(--sub)}
-.svhold .chip{margin:0}
-.svhold .note{flex:1 1 100%}
 .svhd.on,.svhd.on:hover{background:var(--pick-bg);border-color:#1c5c38;color:var(--pick);font-weight:700}
 .svcity.hold .svpin{stroke:var(--pick);stroke-width:3}
-/* 캐슬 도착 순서 — 한 줄에 랠리 하나. 이름은 길면 꺾이고, 숫자 · 표시는 오른쪽에 붙는다 */
-.svord{list-style:none;margin:6px 0 0;padding:0}
-.svo{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding:6px 10px;border-top:1px solid var(--line);border-left:3px solid transparent;font-size:13px}
-.svo:last-child{border-bottom:1px solid var(--line)}
-.svo.en{border-left-color:var(--skip)}.svo.us{border-left-color:var(--accent)}
-.svo[data-phase=landed]{opacity:.6}
-.svot{flex:0 0 auto;min-width:52px;font-size:15px;font-weight:800;color:var(--star);font-variant-numeric:tabular-nums;white-space:nowrap}
-.svon{flex:1 1 110px;min-width:0;overflow-wrap:anywhere}
-.svoi{flex:0 1 auto;margin-left:auto;font-size:11.5px;color:var(--muted);text-align:right}
-.svoi b{color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
-.svtail{margin:8px 0 0;color:var(--skip)}
-.svtail b{overflow-wrap:anywhere}
-/* 랠리 카드의 연쇄 표시 — 이름이 들어가므로 좁은 화면에서는 표시 안에서 줄이 꺾인다 */
-.svlk{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.svlk .tag{margin-left:0;white-space:normal;overflow-wrap:anywhere;padding:2px 8px}
 /* 카운터 가능 표 — 행은 우리 리더, 열은 상대 리더. 이름은 대문자로 바꾸지 않는다 */
 .svmx th,.svmx td{text-align:center}
 .svmx thead th{text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--ink)}
@@ -499,6 +383,196 @@ input.svsec{width:84px;flex:0 0 84px;text-align:center;padding:7px 6px}
 .svmx td[data-k=no]{color:var(--muted)}
 .svad input{flex:1 1 140px;width:auto;min-width:0}
 .svad input.svsec{flex:0 0 96px;width:96px}
+
+.svpk.on{background:var(--accent-bg);border-color:var(--accent);color:var(--ink)}
+.svblock{margin:8px 0 0;color:var(--skip)}
+.svblock b{color:var(--ink)}
+.svblock .chip{margin:6px 0 0}
+.svbasis{display:flex;flex-direction:column;gap:8px}
+.svbasis .note{font-size:12px;margin:0}
+.svhd.on,.svhd.on:hover{background:var(--pick-bg);border-color:#1c5c38;color:var(--pick);font-weight:700}
+.svdo{flex:0 0 auto}
+/* ── SvS 머리 — 탭(배치 · 전투 · ⚙) + 시계 + 소리. 위에 붙는다 */
+#tab-svs .svbar{position:sticky;top:0;z-index:6;background:var(--bg);padding:6px 0;margin:0 0 8px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+#tab-svs .svbar .seg{flex:1 1 auto;min-width:0;display:flex}
+#tab-svs .svbar .seg button{flex:1;padding:8px 6px;white-space:nowrap;font-size:13.5px;font-weight:700}
+#tab-svs .svbar .seg button[data-tab=set]{flex:0 0 44px}
+#tab-svs .seg button .n{display:inline-grid;place-items:center;min-width:17px;height:17px;border-radius:9px;background:var(--skip);color:#fff;font-size:10.5px;margin-left:4px;padding:0 4px}
+#tab-svs .svbar .r{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+#tab-svs .chip.svmute{margin:0}
+@media(max-width:899px){#tab-svs .svbar .svclock .u{display:none}}
+.svhdr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.svhdr>b{font-size:12px;color:var(--sub)}
+.svhdr .r{margin-left:auto}
+#svPetAll .chip{margin:0;white-space:nowrap}
+#svPetAll .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#svPetAll .chip.mix{background:var(--accent-bg);border-color:var(--accent);border-style:dashed}
+details.panel>summary{cursor:pointer;color:var(--accent);font-size:13px;font-weight:600}
+/* 버튼 · 표시 — SvS 탭 안에서만 */
+#tab-svs .btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:13px;font-weight:700;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--ink);cursor:pointer;white-space:nowrap;min-height:36px;font-family:inherit;margin:0}
+#tab-svs .btn:disabled{opacity:.4;cursor:default}
+#tab-svs .btn.go{background:var(--pick-bg);border-color:var(--pick);color:#7ff0b0}
+#tab-svs .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+#tab-svs .btn.en{background:var(--skip-bg);border-color:var(--skip);color:#ffb3c4}
+#tab-svs .btn.ghost{background:none}
+#tab-svs .btn.sm{font-size:12px;padding:4px 9px;min-height:28px;border-radius:8px;font-weight:600}
+#tab-svs .btn .note{font-weight:400}
+#tab-svs .cd{font-variant-numeric:tabular-nums;font-weight:800}
+#tab-svs .dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+#tab-svs .dot.us{background:var(--accent)}#tab-svs .dot.en{background:var(--skip)}
+#tab-svs .pet{font-size:12px;opacity:.9}
+#tab-svs .pill{display:inline-flex;align-items:center;gap:4px;margin:0;padding:1px 8px;white-space:normal;overflow-wrap:anywhere}
+#tab-svs .pill.ok{border-color:#1f6b45;color:#7ff0b0;background:var(--pick-bg)}
+#tab-svs .pill.bad{border-color:#7a2a40;color:#ffb3c4;background:var(--skip-bg)}
+#tab-svs .pill.us{border-color:#25467c;color:#a9c8ff;background:var(--accent-bg)}
+#tab-svs .cid{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:6px;background:var(--accent);color:#fff;font-size:11.5px;font-weight:800;padding:0 4px;flex:0 0 auto}
+#tab-svs .gio .btn{margin:0}
+/* 상대 트리거 한 줄 — 옆으로만 굴러간다 */
+.svtg{display:flex;gap:6px;overflow-x:auto;padding:4px 0 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.svtg .lbl{flex:0 0 auto;align-self:center;font-size:11px;color:var(--muted)}
+.svtg .t{flex:0 0 auto;padding:6px 10px;border-radius:9px;border:1px solid #7a2a40;background:var(--skip-bg);font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer;font-family:inherit;min-height:34px}
+.svtg .t span{font-weight:400;color:#ffb3c4;font-size:11px;margin-left:4px}
+.svtg .t.busy,.svtg .t:disabled{opacity:.42;border-style:dashed;cursor:default}
+.svtg .t.add{border-color:var(--line);background:var(--card2)}.svtg .t.add span{color:var(--muted)}
+.svtg .note{align-self:center;white-space:nowrap}
+#svAdBox{margin:0 0 8px}
+/* 캐슬 도착 타임라인 — 상대(왼쪽 · 빨강) · 우리(오른쪽 · 파랑)가 한 축에 번갈아 선다 */
+#svLive .svflash{margin:6px 0;padding:6px 9px;border:1px solid #6b571b;border-radius:9px;background:var(--star-bg);color:var(--ink)}
+#svLive .tlh{display:flex;align-items:center;gap:8px;margin:6px 0 4px;font-size:11px;color:var(--muted)}
+#svLive .tlh b{color:var(--sub);font-size:12px}
+#svLive .tlh .r{margin-left:auto;text-align:right}
+#svLive .tl{position:relative;padding-left:16px}
+#svLive .tl:before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:#4a3f17}
+#svLive .nowl{position:relative;font-size:11.5px;color:#7ff0b0;margin:2px 0 6px}
+#svLive .nowl:before{content:"";position:absolute;left:-15px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--pick)}
+#svLive .grp{position:relative;border:1px solid var(--line);border-radius:11px;background:var(--card);padding:6px 8px}
+#svLive .grp:before{content:"";position:absolute;left:-15px;top:12px;width:10px;height:10px;border-radius:50%;border:2px solid var(--bg)}
+#svLive .grp.en{border-left:3px solid var(--skip);margin-right:7%}#svLive .grp.en:before{background:var(--skip)}
+#svLive .grp.us{border-left:3px solid var(--accent);margin-left:7%}#svLive .grp.us:before{background:var(--accent)}
+#svLive .grp.live{background:var(--accent-bg);border-color:var(--accent)}
+#svLive .gh{display:flex;align-items:center;gap:6px;font-size:13px;line-height:1.3;min-height:28px;min-width:0}
+#svLive .gh>b{white-space:nowrap}
+#svLive .gh>.note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-variant-numeric:tabular-nums}
+#svLive .gh .n{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--card2);border:1px solid var(--line);font-size:10.5px;color:var(--sub);flex:0 0 auto}
+#svLive .gh .r{margin-left:auto;display:flex;gap:4px;align-items:center;flex:0 0 auto}
+#svLive .gh .r .chip{margin:0;padding:3px 9px;min-height:28px}
+#svLive .svm{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:6px;padding:3px 0;border-top:1px solid #222c43;font-size:13px;min-height:30px}
+#svLive .gh+.svm,#svLive .lk+.svm{border-top:none}
+#svLive .svm>.t{color:var(--star);font-weight:700;font-variant-numeric:tabular-nums;font-size:12.5px}
+#svLive .svm .nm{min-width:0;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden}
+#svLive .svm .nm b{overflow:hidden;text-overflow:ellipsis}
+#svLive .svm .nm .note{font-size:11px}
+#svLive .svm .st{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+#svLive .svm .st .cd{color:var(--ink);font-size:13px}
+#svLive .svm .st .ok{color:#7ff0b0}
+#svLive .svm[data-phase=landed]{opacity:.6}
+#svLive .svm[data-cp=soon] .st .cd{color:var(--cond)}
+#svLive .svm[data-cp=ready] .st .cd{color:var(--pick);font-size:16px}
+#svLive .svm[data-cp=open] .st .cd{color:var(--skip);font-size:16px}
+#svLive .gf{margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#svLive .svadjs{margin-top:6px;border-top:1px dashed var(--line);padding-top:4px}
+#svLive .svadj{margin-top:6px}
+#svLive .lnk{font-size:11px;color:var(--muted);margin:3px 0 3px 7%;padding-left:8px;border-left:2px dotted var(--line)}
+#svLive .lnk b{color:var(--sub)}
+#svLive .grp .lk{display:none;font-size:11px;color:var(--muted);margin:-1px 0 2px}
+#svLive .grp .lk b{color:var(--sub)}
+#svLive .svslot{border:1px dashed var(--accent);border-radius:11px;padding:7px 9px;margin:8px 0 0 7%;font-size:12px;color:var(--sub)}
+#svLive .svslot .slh{display:block;color:var(--ink);font-size:12.5px;margin-bottom:2px}
+#svLive .svslot .gio{margin-top:8px}
+#svLive .svslot .svtrig .chip{margin:0}
+#svLive .svpo{margin:8px 0 0;padding-left:20px;font-size:12.5px}
+#svLive .svpo li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:3px 0}
+#svLive .svpo .svmv{margin-left:auto}
+#svLive .svat{display:inline-flex;gap:6px;align-items:center}
+#svLive .svat input.svsec{width:96px;flex:0 0 96px;background:var(--card)}
+#svLive #svLog{margin-top:12px}
+#svLive #svLog summary{cursor:pointer;color:var(--accent);font-size:12.5px}
+/* 우리 리더 — 접기 안의 한 줄 목록 */
+.svfreed{margin-top:8px}
+.svfreed>summary{cursor:pointer;color:var(--accent);font-size:12.5px}
+#tab-svs .lst{list-style:none;margin:6px 0 0;padding:0;font-size:12.5px}
+#tab-svs .lst li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:4px 0;border-top:1px solid var(--line)}
+#tab-svs .lst li:first-child{border-top:none}
+#tab-svs .lst li .r{margin-left:auto;font-size:11.5px;color:var(--muted)}
+#tab-svs .lst li .r .chip{margin:0 0 0 4px}
+/* 다음 할 일 — 하나뿐인 고정 요소. 좁은 화면 = 아래 바 · 넓은 화면 = 오른쪽 카드 */
+.svnx{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#0b1222f2;border-top:1px solid var(--pick);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);padding:7px 12px calc(8px + env(safe-area-inset-bottom))}
+.svnx[hidden]{display:none}
+.svnx .in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.svnx .w{min-width:0;flex:1;line-height:1.25}
+.svnx .k{font-size:11.5px;color:var(--sub);display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svnx .who{font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svnx .who .note{font-size:11.5px;font-weight:400}
+.svnx .who.sm{font-size:13px;font-weight:600;white-space:normal}
+.svnx .q{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svnx .q .cd{color:var(--sub)}
+.svnx .big{font-size:34px;line-height:1;color:var(--ink);flex:0 0 auto}
+#svNx .btn.go{min-height:44px;padding:8px 14px;font-size:15px}
+.svnx .calls{display:none}
+.svnx [data-cp=soon]{color:var(--cond)}.svnx [data-cp=ready]{color:var(--pick)}
+.svnx [data-cp=open]{color:var(--skip);animation:svblink .5s steps(2,start) infinite}
+@keyframes svblink{to{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.svnx [data-cp=open],.svfs [data-cp=open]{animation:none}}
+#tab-svs.svfight{padding-bottom:96px}
+.svlft .svmapp{display:none}
+/* 넓은 화면 — 3열: 지도 · 리더 | 타임라인 | 다음 할 일 */
+@media(min-width:900px){
+ #tab-svs.svfight{padding-bottom:0}
+ .svcols{display:grid;grid-template-columns:260px minmax(0,1fr) 300px;grid-template-areas:"lft mid rgt";gap:14px;align-items:start}
+ .svlft{grid-area:lft}.svmid{grid-area:mid;min-width:0}.svrgt{grid-area:rgt;position:sticky;top:60px}
+ .svlft .svmapp{display:block;margin-top:0}
+ .svlft .svmapp .svwrap{max-height:none}
+ #svLive .tl{padding-left:0}
+ #svLive .tl:before{left:50%;transform:translateX(-1px)}
+ #svLive .nowl{width:max-content;margin:0 auto 6px;padding:2px 10px;background:var(--bg);border:1px solid #1f4a33;border-radius:12px;z-index:1}
+ #svLive .nowl:before,#svLive .grp:before{display:none}
+ #svLive .grp.en{margin-right:calc(50% + 14px);margin-left:0}
+ #svLive .grp.us{margin-left:calc(50% + 14px);margin-right:0}
+ #svLive .lnk{margin:3px auto;width:max-content;max-width:100%;padding:0 8px;background:var(--bg);position:relative;z-index:1;border:1px dotted var(--line);border-radius:10px}
+ #svLive .svslot{margin-left:calc(50% + 14px)}
+ #svLive .tl .lnk{display:none}
+ #svLive .grp .lk{display:block}
+ #svLive .svm{min-height:26px;padding:2px 0}
+ #svLive .tl .grp.en+.lnk+.grp.us,#svLive .tl .grp.us+.lnk+.grp.en{margin-top:-34px}
+ .svnx{position:static;border:1px solid var(--pick);border-radius:14px;background:#142a1f;padding:12px;-webkit-backdrop-filter:none;backdrop-filter:none}
+ .svnx .in{flex-wrap:wrap}
+ .svnx .w{flex:1 1 100%}
+ .svnx .big{font-size:52px;flex:1}
+ .svnx .calls{display:flex;flex-direction:column;gap:6px;flex:1 1 100%;border-top:1px solid #1f4a33;padding-top:8px;margin-top:2px}
+}
+.svnx .calls .c{display:flex;align-items:center;gap:6px;font-size:12.5px;flex-wrap:wrap}
+.svnx .calls .c .r{margin-left:auto;display:flex;gap:4px}
+.svnx .calls .c .chip{margin:0}
+/* 전체화면 카운트다운 */
+.svfs{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;padding:12px 14px calc(14px + env(safe-area-inset-bottom));overflow:auto}
+.svfs[hidden]{display:none}
+.svfs .top{display:flex;align-items:center;gap:8px}
+.svfs .top .sp{flex:1}
+.svfs .top .chip{margin:0}
+.svfs .ctabs{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+.svfs .ctabs button{flex:1 1 120px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--sub);font-weight:700;font-family:inherit;font-size:13px;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+.svfs .ctabs button.on{border-color:var(--accent);background:var(--accent-bg);color:var(--ink)}
+.svfs .hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;min-height:0}
+.svfs .hero .who{font-size:26px;font-weight:800;overflow-wrap:anywhere}
+.svfs .hero .cd{font-size:min(104px,26vw);line-height:1;color:var(--ink)}
+.svfs .hero .cd[data-cp=soon]{color:var(--cond)}.svfs .hero .cd[data-cp=ready]{color:var(--pick)}
+.svfs .hero .cd[data-cp=open]{color:var(--skip);animation:svblink .5s steps(2,start) infinite}
+#svFs .hero .btn{font-size:24px;padding:18px 40px;border-radius:16px;margin-top:10px;min-width:72%;min-height:68px}
+.svfs .q2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:520px;width:100%;margin:0 auto}
+.svfs .q2 div{padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-align:center;min-width:0}
+.svfs .q2 .cd{font-size:24px;display:block}
+.svfs .ft{display:flex;gap:6px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+.svfs .ft .chip{margin:0}
+/* 배치 — 리더 명단(칸 · 🐾 · 행군 · 🛡 를 한 표에) */
+.svside2{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;font-size:11px;font-weight:800}
+.svside2.us{background:var(--accent-bg);color:#a9c8ff;border:1px solid #25467c}.svside2.en{background:var(--skip-bg);color:#ffb3c4;border:1px solid #7a2a40}
+.svldr td{padding:5px 4px}
+.svldr tr.hold td{background:#1d2234}
+.svldr .svmvc{font-variant-numeric:tabular-nums}
+.svldr .chip{margin:0}
+.svnmb{background:none;border:none;padding:0;color:var(--ink);font-family:inherit;font-size:13px;cursor:pointer;text-align:left}
+.svnmb:hover b{text-decoration:underline}
+.svsetgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px}
 </style>
 </head>
 <body><div class="wrap">
@@ -571,49 +645,55 @@ input.svsec{width:84px;flex:0 0 84px;text-align:center;padding:7px 6px}
 </div>
 
 <div id="tab-svs" hidden>
-  <div class="panel">
-    <p class="cap" id="svIntro" style="margin:0 0 12px"></p>
-    <div class="svbar">
-      <span class="seg" id="svMode"><button type="button" data-v="edit" class="on"></button><button type="button" data-v="live"></button></span>
-      <span class="svclock">UTC <b data-cd="clock"></b></span>
-      <span class="svzoom"><button type="button" class="chip" id="svZo">−</button><b id="svZv">100%</b><button type="button" class="chip" id="svZi">＋</button><button type="button" class="chip" id="svZf"></button></span>
+  <div class="svbar">
+    <span class="seg" id="svTabs"><button type="button" data-tab="setup" class="on"><span id="svTabSu"></span></button><button type="button" data-tab="fight"><span id="svTabFt"></span><span class="n" id="svTabN" hidden></span></button><button type="button" data-tab="set" id="svTabSt">⚙</button></span>
+    <span class="r"><span class="svclock"><span class="u">UTC </span><b data-cd="clock"></b></span><span id="svMuteBox"></span></span>
+  </div>
+
+  <div id="svPSetup">
+    <p class="cap" id="svIntro" style="margin:0 0 8px"></p>
+    <div class="panel">
+      <div class="svhdr"><b id="svLbMap"></b><span class="svzoom"><button type="button" class="chip" id="svZo">−</button><b id="svZv">100%</b><button type="button" class="chip" id="svZi">＋</button><button type="button" class="chip" id="svZf"></button></span></div>
+      <div id="svMapS"><div class="svwrap" id="svWrap"><div id="svMap"></div></div></div>
+      <div id="svLegend" class="mslegend"></div>
+      <div id="svSel"></div>
     </div>
-    <div class="svbasis" id="svBasis"></div>
-    <label id="svLbMap"></label>
-    <div class="svwrap" id="svWrap"><div id="svMap"></div></div>
-    <div id="svLegend" class="mslegend"></div>
-    <div id="svSel"></div>
-  </div>
-
-  <div class="panel">
-    <label id="svLbLive"></label>
-    <div id="svLive"></div>
-    <div class="gio svad"><input id="svAdName" type="text"><input id="svAdM" type="number" class="svsec" min="1"><button type="button" class="chip" id="svAdGo"></button><span class="note" id="svAdMsg"></span></div>
-  </div>
-
-  <div class="panel">
-    <label id="svLbMx"></label>
-    <div id="svMx"></div>
-  </div>
-
-  <div class="panel">
-    <label id="svLbRoster"></label>
-    <div id="svRoster"></div>
-  </div>
-
-  <div class="panel">
-    <div class="grid">
-      <div><label id="svLbName"></label><input id="svName" type="text"></div>
-      <div><label id="svLbGap"></label><input id="svGap" type="number" min="0" step="0.5"></div>
-      <div><label id="svLbStag"></label><input id="svStag" type="number" min="0" step="0.5"></div>
-      <div><label id="svLbBuff"></label><input id="svBuff" type="number" min="0" step="1"></div>
-      <div><label id="svLbClock"></label><input id="svClock" type="number" step="0.5"></div>
+    <div class="panel">
+      <div class="svhdr"><b id="svLbRoster"></b><span class="r" id="svPetAll"></span></div>
+      <div id="svRoster"></div>
     </div>
-    <div class="gio"><button type="button" class="chip" id="svExport"></button><button type="button" class="chip" id="svImport"></button><button type="button" class="chip" id="svApply"></button><button type="button" class="chip" id="svReset"></button><span class="note" id="svIoMsg"></span></div>
-    <textarea id="svJson" spellcheck="false" hidden></textarea>
+    <details class="panel" id="svMxBox"><summary id="svLbMx"></summary><div id="svMx"></div></details>
   </div>
 
-  <div id="svOut"></div>
+  <div id="svPFight" hidden>
+    <div class="svtg" id="svTrig"></div>
+    <div class="gio svad" id="svAdBox" hidden><input id="svAdName" type="text"><input id="svAdM" type="number" class="svsec" min="1"><button type="button" class="chip" id="svAdGo"></button><span class="note" id="svAdMsg"></span></div>
+    <div class="svcols">
+      <div class="svmid"><div id="svLive"></div></div>
+      <div class="svlft"><div class="panel svmapp"><div class="svhdr"><b id="svLbMapF"></b></div><div id="svMapF"></div></div><div id="svFree"></div></div>
+      <div class="svrgt"><div id="svNx" class="svnx"></div></div>
+    </div>
+  </div>
+
+  <div id="svPSet" hidden>
+    <div class="panel">
+      <div class="svsetgrid">
+        <div><label id="svLbName" for="svName"></label><input id="svName" type="text"></div>
+        <div><label id="svLbGap" for="svGap"></label><input id="svGap" type="number" min="0" step="0.5"></div>
+        <div><label id="svLbStag" for="svStag"></label><input id="svStag" type="number" min="0" step="0.5"></div>
+        <div><label id="svLbBuff" for="svBuff"></label><input id="svBuff" type="number" min="0" step="1"></div>
+        <div><label id="svLbClock" for="svClock"></label><input id="svClock" type="number" step="0.5"></div>
+        <div><label id="svLbLeadIn" for="svLeadIn"></label><input id="svLeadIn" type="number" step="1"></div>
+      </div>
+      <div class="gio"><button type="button" class="chip" id="svExport"></button><button type="button" class="chip" id="svImport"></button><button type="button" class="chip" id="svApply"></button><button type="button" class="chip" id="svReset"></button><span class="note" id="svIoMsg"></span></div>
+      <textarea id="svJson" spellcheck="false" hidden></textarea>
+    </div>
+    <div class="panel"><div class="svhdr"><b id="svCavSum"></b></div><div id="svOut"></div></div>
+    <details class="panel" id="svTermsBox"><summary id="svTermsSum"></summary><div id="svTerms"></div></details>
+    <details class="panel" id="svBasisBox"><summary id="svBasisSum"></summary><div class="svbasis" id="svBasis"></div></details>
+  </div>
+
+  <div id="svFs" class="svfs" hidden role="dialog" aria-modal="true"></div>
 </div>
 <footer>
 <span id="srcData"></span><br>
