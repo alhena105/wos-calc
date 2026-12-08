@@ -65,11 +65,68 @@ function svsPosNm(x,y){
  return L(SVS_DIRS[w.dir]+" 모서리 "+w.row+"줄 ("+w.a+","+w.b+")",SVS_DIRS[w.dir]+" corner · row "+w.row+" ("+w.a+","+w.b+")");
 }
 function svsSec(n){return L(n+"초",n+"s");}
-function svsBuffNm(){return SVS.buff?L("속도 버프 "+SVS.buff+"%","speed buff "+SVS.buff+"%"):L("버프 없음","no buff");}
-function svsMarchNm(c){
- return c.march!=null?L("캐슬까지 "+c.march+"초 (실측)","to castle "+c.march+"s (entered)")
-  :L("캐슬까지 "+svsEst(c.x,c.y,SVS.buff)+"초 (추정 · "+svsBuffNm()+")","to castle "+svsEst(c.x,c.y,SVS.buff)+"s (estimate · "+svsBuffNm()+")");
+/* 표 밖 칸의 추정에 쓰는 버프 — 펫을 켜면 펫 버프가 더해진다 */
+function svsBuffNm(){
+ var b=svsEstBuff(SVS);
+ return b?L("속도 버프 "+b+"%"+(SVS.pets?" · 펫 포함":""),"speed buff "+b+"%"+(SVS.pets?" incl. pets":"")):L("버프 없음","no buff");
 }
+/* 칸별 표의 가정 — 그림 제목 그대로 */
+function svsPetNm(){
+ var b=SVS_TBL_BUFF[SVS.pets?"on":"off"];
+ return SVS.pets?L("펫 있음 · 속도 "+b+"%","pets on · speed "+b+"%"):L("펫 없음 · 속도 "+b+"%","no pets · speed "+b+"%");
+}
+/* 실측이 없을 때 이 칸에서 쓰는 값과 그 출처 — 「표 36초 (펫 없음 · 속도 25%)」 · 「추정 53초 (속도 버프 25%)」 */
+function svsAutoNm(x,y){
+ var v=svsAuto(SVS,x,y);
+ return svsAutoSrc(x,y)==="tbl"?L("표 "+v+"초 ("+svsPetNm()+")","table "+v+"s ("+svsPetNm()+")")
+  :L("추정 "+v+"초 ("+svsBuffNm()+")","estimate "+v+"s ("+svsBuffNm()+")");
+}
+/* 값 옆에 붙이는 짧은 출처 — 실측이면 빈 글자 */
+function svsSrcNm(src){return src==="tbl"?L("표","table"):src==="est"?L("추정","est."):"";}
+function svsMarchNm(c){
+ if(c.march!=null)return L("캐슬까지 "+c.march+"초 (실측)","to castle "+c.march+"s (entered)");
+ var v=svsAuto(SVS,c.x,c.y);
+ return svsAutoSrc(c.x,c.y)==="tbl"?L("캐슬까지 "+v+"초 (표 · "+svsPetNm()+")","to castle "+v+"s (table · "+svsPetNm()+")")
+  :L("캐슬까지 "+v+"초 (추정 · "+svsBuffNm()+")","to castle "+v+"s (estimate · "+svsBuffNm()+")");
+}
+/* 칸 고르기 — 표가 덮는 칸(캐슬에 붙은 두 줄)을 줄마다 시계 방향으로. 다른 도시가 선 칸은 못 고른다.
+   지금 자리가 표 밖이면 맨 앞에 그 자리를 둔다(고르면 표 칸으로 옮긴다). */
+function svsCellSel(c,attr,label){
+ var cur=c.x+","+c.y, h='<select class="svcellsel" '+attr+' aria-label="'+svsEsc(label)+'">';
+ if(!svsTblAt(c.x,c.y))h+='<option value="'+cur+'" selected>'+svsEsc(L("지금: ","Now: ")+svsPosNm(c.x,c.y)+" · "+svsAutoNm(c.x,c.y))+"</option>";
+ for(var r=1;r<=SVS_TBL.off.length;r++){
+  h+='<optgroup label="'+svsEsc(L(r+"줄 — 칸별 표 ("+svsPetNm()+")","Row "+r+" — table ("+svsPetNm()+")"))+'">';
+  svsRingCells(r).forEach(function(p){
+   var v=p[0]+","+p[1], o=svsCityAt(SVS,p[0],p[1]), mine=v===cur;
+   h+='<option value="'+v+'"'+(mine?" selected":o?" disabled":"")+">"+svsEsc(svsPosNm(p[0],p[1])+" · "+svsSec(svsTbl(p[0],p[1],SVS.pets))+(o&&!mine?" · "+L("사용 중","taken"):""))+"</option>";
+  });
+  h+="</optgroup>";
+ }
+ return h+"</select>";
+}
+/* 칸을 골랐다 — 도시를 옮긴다. 실측이 있으면 그 값이 표를 덮는다고 알린다(지우지 않는다) */
+function svsCellPick(id,v){
+ var c=svsCity(SVS,id), m=/^(\d+),(\d+)$/.exec(String(v||""));
+ if(!c||!m)return false;
+ var x=+m[1], y=+m[2];
+ if(x===c.x&&y===c.y)return false;
+ if(!svsMoveCity(SVS,id,x,y)){svsSay(L("그 칸에는 다른 도시가 있습니다.","Another city is on that cell."));return false;}
+ svsSay(c.march!=null
+  ?L("옮겼습니다 — 실측 "+c.march+"초가 이 칸의 "+svsAutoNm(x,y)+"을(를) 덮고 있습니다. 표 값을 쓰려면 실측을 비우세요.",
+     "Moved — the entered "+c.march+"s overrides this cell’s "+svsAutoNm(x,y)+". Clear the entered value to use the table.")
+  :L("옮겼습니다 — 행군 "+svsAutoNm(x,y)+".","Moved — march "+svsAutoNm(x,y)+"."));
+ return true;
+}
+/* 행군 기준 — 펫 버프 토글과 표 · 추정의 가정. 입력칸이 없어 언제든 다시 그린다 */
+function svsBasisHtml(){
+ var n=0;
+ for(var r=1;r<=SVS_TBL.off.length;r++)n+=svsRingCells(r).length;
+ return '<button type="button" class="chip svpet'+(SVS.pets?" on":"")+'" data-act="pets" aria-pressed="'+(SVS.pets?"true":"false")+'">🐾 '+
+  (SVS.pets?L("펫 버프 켬","Pet buff on"):L("펫 버프 끔","Pet buff off"))+"</button>"+
+  '<span class="note" data-k="basis">'+L("행군 기준 — 캐슬에 붙은 "+SVS_TBL.off.length+"줄("+n+"칸)은 <b>칸별 표</b>: 모든 행군 보너스 최대"+(SVS.pets?" + 펫 최대":"")+" (속도 "+SVS_TBL_BUFF[SVS.pets?"on":"off"]+"%). 그 밖은 <b>추정</b>("+svsBuffNm()+"). 실측을 넣으면 둘 다 덮습니다.",
+   "March basis — the "+SVS_TBL.off.length+" rows next to the castle ("+n+" cells) use the <b>cell table</b>: every march bonus maxed"+(SVS.pets?" plus maxed pets":"")+" (speed "+SVS_TBL_BUFF[SVS.pets?"on":"off"]+"%). Other cells use the <b>estimate</b> ("+svsBuffNm()+"). An entered value overrides both.")+"</span>";
+}
+function svsDrawBasis(){var e=svEl("svBasis"); if(e)svsKeepFocus(e,function(){e.innerHTML=svsBasisHtml();});}
 function svsCityTip(c){
  return svsNm(c)+(c.tag?" ["+c.tag+"]":"")+" · "+svsSideNm(c.side)+(c.lead?" · "+L("랠리 리더","rally lead"):"")+
   (SVS.hold===c.id?" · "+L("수성 중","garrison"):"")+" · "+svsPosNm(c.x,c.y)+" · "+svsMarchNm(c);
@@ -111,7 +168,7 @@ function svsStatic(){
  set("svLbGap",L("카운터 간격 — 상대 도착 몇 초 뒤에 도착시킬지","Counter gap — seconds after the enemy lands"));
  set("svLbStag",L("연집 간격 — 우리 랠리의 도착 목표를 띄우는 간격. 동시 도착과, 같은 상대 랠리를 받는 둘째 카운터부터 적용 (초 · 0 = 같은 순간)",
    "Chain interval — spacing between the landing targets of our rallies. Applies to sync landings and to the second counter onward on one enemy rally (s · 0 = same instant)"));
- set("svLbBuff",L("행군 속도 버프 % (추정에만 쓰임)","March speed buff % (estimates only)"));
+ set("svLbBuff",L("행군 속도 버프 % — 칸별 표 밖 칸의 추정에만 쓰임(펫을 켜면 +"+SVS_PET_BUFF+"%)","March speed buff % — only for estimates outside the cell table (+"+SVS_PET_BUFF+"% with pets on)"));
  set("svLbClock",L("시계 보정 — 게임 서버 시각 − 이 기기 시각 (±초)","Clock offset — game server time minus this device’s time (±s)"));
  set("svExport",L("JSON 내보내기","Export JSON"));
  set("svImport",L("JSON 붙여넣기","Paste JSON"));
@@ -164,6 +221,12 @@ function svsMapHtml(now){
   h+=occ[x+","+y]?'<polygon class="svcell occ'+out+'" points="'+svsBox(x,y,1)+'"/>'
    :'<polygon class="svcell'+out+(sel?" sel":"")+'" data-c="'+x+","+y+'" points="'+svsBox(x,y,1)+'"/>';
  }
+ // 칸별 표가 덮는 빈 칸에는 그 칸의 표 값을 적는다(누르는 것은 칸이 받는다 — 글자는 포인터를 안 받는다)
+ for(var r=1;r<=SVS_TBL.off.length;r++)svsRingCells(r).forEach(function(p){
+  if(occ[p[0]+","+p[1]])return;
+  var m=svsMid(p[0],p[1]);
+  h+='<text class="svtt" data-tt="'+p[0]+","+p[1]+'" x="'+m[0].toFixed(1)+'" y="'+(m[1]+3.5).toFixed(1)+'">'+svsTbl(p[0],p[1],SVS.pets)+"</text>";
+ });
  // 캐슬
  var cc=svsPt(n/2,n/2), a=svsC0();
  h+='<polygon class="svcastle" points="'+svsBox(a,a,SVS_CASTLE)+'"/>'+
@@ -254,12 +317,14 @@ function svsSelHtml(){
  }
  var c=SVS_SEL&&SVS_SEL.id?svsCity(SVS,SVS_SEL.id):null;
  if(c){
+  var useTbl=c.march!=null&&svsTblAt(c.x,c.y)?'<button type="button" class="chip" data-act="usetbl">'+L("표 값 쓰기 ("+svsSec(svsAuto(SVS,c.x,c.y))+")","Use table ("+svsSec(svsAuto(SVS,c.x,c.y))+")")+"</button>":"";
   return '<div class="svform"><p class="jlab">'+L("고른 도시","Selected city")+' <span>'+svsEsc(svsPosNm(c.x,c.y))+" · "+
-   L("추정 "+svsEst(c.x,c.y,SVS.buff)+"초","estimate "+svsEst(c.x,c.y,SVS.buff)+"s")+"</span></p>"+
+   svsAutoNm(c.x,c.y)+(c.march!=null?" · "+L("실측 "+c.march+"초가 덮음","entered "+c.march+"s overrides"):"")+"</span></p>"+
+   '<div class="svfrow svcellrow"><span class="svcelllb">📍 '+L("칸 고르기","Pick cell")+"</span>"+svsCellSel(c,'data-f="cell"',L("캐슬 둘레 칸 고르기 — 행군 시간을 칸별 표에서 채운다","Pick a cell around the castle — fills the march time from the cell table"))+useTbl+"</div>"+
    '<div class="svfrow">'+svsSideSeg(c.side,"data-cside")+
    '<input type="text" data-f="name" maxlength="'+SVS_NAME_MAX+'" value="'+svsEsc(c.name)+'" placeholder="'+svsEsc(L("이름","Name"))+'" aria-label="'+svsEsc(L("이름","Name"))+'">'+
    '<input type="text" data-f="tag" class="svtag" maxlength="'+SVS_TAG_MAX+'" value="'+svsEsc(c.tag)+'" placeholder="'+svsEsc(L("태그","Tag"))+'" aria-label="'+svsEsc(L("연맹·팀 태그","Alliance or team tag"))+'">'+
-   '<input type="number" data-f="march" class="svsec" min="1" max="'+SVS_MARCH_MAX+'" value="'+(c.march!=null?c.march:"")+'" placeholder="'+svsEst(c.x,c.y,SVS.buff)+'" aria-label="'+svsEsc(L("캐슬까지 행군 시간(초) 실측","Entered march time to the castle (s)"))+'">'+
+   '<input type="number" data-f="march" class="svsec" min="1" max="'+SVS_MARCH_MAX+'" value="'+(c.march!=null?c.march:"")+'" placeholder="'+svsAuto(SVS,c.x,c.y)+'" aria-label="'+svsEsc(L("캐슬까지 행군 시간(초) 실측","Entered march time to the castle (s)"))+'">'+
    '<label class="svchk"><input type="checkbox" data-f="lead"'+(c.lead?" checked":"")+"> "+L("랠리 리더","Rally lead")+"</label></div>"+
    '<div class="gio"><button type="button" class="chip" data-act="move">'+L("↔ 옮기기","↔ Move")+
    '</button><button type="button" class="chip" data-act="del">'+L("✕ 지우기","✕ Remove")+
@@ -268,16 +333,16 @@ function svsSelHtml(){
  if(SVS_SEL&&SVS_SEL.x!==undefined){
   var x=SVS_SEL.x,y=SVS_SEL.y,f=SVS_FORM;
   return '<div class="svform"><p class="jlab">'+L("빈 칸","Empty cell")+' <span>'+svsEsc(svsPosNm(x,y))+" · "+
-   L("캐슬까지 추정 "+svsEst(x,y,SVS.buff)+"초 ("+svsBuffNm()+")","estimated "+svsEst(x,y,SVS.buff)+"s to the castle ("+svsBuffNm()+")")+"</span></p>"+
+   L("캐슬까지 ","to the castle: ")+svsAutoNm(x,y)+"</span></p>"+
    '<div class="svfrow">'+svsSideSeg(f.side,"data-fside")+
    '<input type="text" data-n="name" maxlength="'+SVS_NAME_MAX+'" value="'+svsEsc(f.name)+'" placeholder="'+svsEsc(L("이름","Name"))+'" aria-label="'+svsEsc(L("이름","Name"))+'">'+
    '<input type="text" data-n="tag" class="svtag" maxlength="'+SVS_TAG_MAX+'" value="'+svsEsc(f.tag)+'" placeholder="'+svsEsc(L("태그","Tag"))+'" aria-label="'+svsEsc(L("연맹·팀 태그","Alliance or team tag"))+'">'+
-   '<input type="number" data-n="march" class="svsec" min="1" max="'+SVS_MARCH_MAX+'" value="'+svsEsc(f.march)+'" placeholder="'+svsEst(x,y,SVS.buff)+'" aria-label="'+svsEsc(L("캐슬까지 행군 시간(초) 실측","Entered march time to the castle (s)"))+'">'+
+   '<input type="number" data-n="march" class="svsec" min="1" max="'+SVS_MARCH_MAX+'" value="'+svsEsc(f.march)+'" placeholder="'+svsAuto(SVS,x,y)+'" aria-label="'+svsEsc(L("캐슬까지 행군 시간(초) 실측","Entered march time to the castle (s)"))+'">'+
    '<label class="svchk"><input type="checkbox" data-n="lead"'+(f.lead?" checked":"")+"> "+L("랠리 리더","Rally lead")+"</label>"+
    '<button type="button" class="chip svadd" data-act="add">'+L("＋ 여기에 놓기","＋ Place here")+"</button></div></div>"+msg;
  }
- return '<p class="note">'+L("<b>빈 칸</b>을 누르면 도시를 놓고, <b>도시</b>를 누르면 고치거나 옮깁니다. 칸마다 캐슬까지의 행군 추정이 나옵니다.",
-   "Tap an <b>empty cell</b> to place a city, or a <b>city</b> to edit or move it. Each cell shows its estimated march to the castle.")+"</p>"+msg;
+ return '<p class="note">'+L("<b>빈 칸</b>을 누르면 도시를 놓고, <b>도시</b>를 누르면 고치거나 옮깁니다. 칸마다 캐슬까지의 행군(표 또는 추정)이 나옵니다.",
+   "Tap an <b>empty cell</b> to place a city, or a <b>city</b> to edit or move it. Each cell shows its march to the castle (table or estimate).")+"</p>"+msg;
 }
 function svsDrawSel(){var e=svEl("svSel"); if(e)e.innerHTML=svsSelHtml();}
 
@@ -287,14 +352,15 @@ function svsRosterHtml(){
  var ord=SVS.cities.slice().sort(function(p,q){
   return (p.side===q.side?0:p.side==="us"?-1:1)||((q.lead?1:0)-(p.lead?1:0))||(svsMarch(SVS,p)-svsMarch(SVS,q));});
  return '<div class="xscroll"><table class="svtb"><thead><tr><th>'+L("이름","Name")+"</th><th>"+L("실측(초)","Entered (s)")+"</th><th>"+L("쓰는 값","In use")+
-  "</th><th>"+L("추정","Estimate")+"</th><th>"+L("자리","Cell")+"</th><th></th></tr></thead><tbody>"+
+  "</th><th>"+L("표 · 추정","Table · est.")+"</th><th>"+L("자리 (칸 고르기)","Cell (pick)")+"</th><th></th></tr></thead><tbody>"+
   ord.map(function(c){
    return '<tr><td><span class="tag '+(c.side==="en"?"t-bad":"t-ok")+'">'+svsSideNm(c.side)+"</span> "+
     "<b>"+(c.lead?"★ ":"")+svsEsc(svsNm(c))+"</b>"+(c.tag?' <span class="note">['+svsEsc(c.tag)+"]</span>":"")+"</td>"+
     '<td><input type="number" class="svsec" data-m="'+c.id+'" min="1" max="'+SVS_MARCH_MAX+'" value="'+(c.march!=null?c.march:"")+
-     '" placeholder="'+svsEst(c.x,c.y,SVS.buff)+'" aria-label="'+svsEsc(L(svsNm(c)+" 행군 시간(초) 실측",svsNm(c)+" entered march time (s)"))+'"></td>'+
+     '" placeholder="'+svsAuto(SVS,c.x,c.y)+'" aria-label="'+svsEsc(L(svsNm(c)+" 행군 시간(초) 실측",svsNm(c)+" entered march time (s)"))+'"></td>'+
     '<td><b data-use="'+c.id+'">'+svsSec(svsMarch(SVS,c))+"</b></td>"+
-    "<td>"+svsSec(svsEst(c.x,c.y,SVS.buff))+"</td><td>"+svsEsc(svsPosNm(c.x,c.y))+"</td>"+
+    '<td data-auto="'+c.id+'">'+svsSec(svsAuto(SVS,c.x,c.y))+" "+svsSrcNm(svsAutoSrc(c.x,c.y))+"</td><td>"+
+     svsCellSel(c,'data-cell="'+c.id+'"',L(svsNm(c)+" 칸 고르기",svsNm(c)+" cell"))+"</td>"+
     '<td><button type="button" class="chip" data-act="rsel" data-id="'+c.id+'">'+L("지도에서 고르기","Select on map")+"</button></td></tr>";
   }).join("")+"</tbody></table></div>";
 }
@@ -310,7 +376,7 @@ function svsMxHtml(){
    "🛡 Apart from <b>"+svsEsc(svsNm(hc))+"</b> (garrison) there is no rally lead of ours, so there is no table.")+"</p>";
  if(!mx.us.length||!mx.en.length)return '<p class="note">'+L("우리와 상대의 랠리 리더가 지도에 하나씩은 있어야 표가 나옵니다.","The table needs at least one rally lead on each side of the map.")+"</p>";
  var head=function(c){
-  return svsEsc(svsNm(c))+"<span>"+svsSec(c.march)+(c.est?" "+L("추정","est."):"")+"</span>";
+  return svsEsc(svsNm(c))+"<span>"+svsSec(c.march)+(c.est?" "+svsSrcNm(c.src):"")+"</span>";
  };
  var can=function(c){return c.state==="wait"||c.state==="soon";};
  var cell=function(c){
@@ -473,7 +539,7 @@ function svsTrigRow(side,now){
   // 수성 중인 리더의 버튼은 잠겨 있고 data-bz 가 없다 — 틱이 "랠리가 끝났으니 열어라" 로 읽지 않게(표시는 손으로만 푼다)
   if(SVS.hold===c.id)return '<button type="button" class="svgo '+side+'" data-act="trig" data-id="'+c.id+'" disabled>🛡 '+svsEsc(svsNm(c))+"<i>"+L("수성 중","garrison")+"</i></button>";
   return '<button type="button" class="svgo '+side+'" data-act="trig" data-id="'+c.id+'" data-bz="'+c.id+'"'+(busy?" disabled":"")+">"+
-   (side==="en"?"🔴 ":"🔵 ")+svsEsc(svsNm(c))+"<i>"+svsSec(svsMarch(SVS,c))+(c.march!=null?"":" "+L("추정","est."))+"</i></button>";}).join("")+"</div>";
+   (side==="en"?"🔴 ":"🔵 ")+svsEsc(svsNm(c))+"<i>"+svsSec(svsMarch(SVS,c))+(c.march!=null?"":" "+svsSrcNm(svsAutoSrc(c.x,c.y)))+"</i></button>";}).join("")+"</div>";
 }
 /* 수성 중인 우리 리더 — 한 명만 고른다(다시 누르면 푼다). 그 리더는 랠리를 열지 않는 것으로 보고 후보에서 뺀다.
    성이 넘어가도 저절로 바뀌지 않는다 — 누가 성에 들어가 있는지는 콜하는 사람만 안다. */
@@ -681,7 +747,7 @@ function svsCaveatHtml(){
 /* 전부 다시 그린다 — 탭을 열 때 · 언어를 바꿀 때 · 붙여넣기/초기화 뒤 */
 function svsDraw(){
  SVS_DIRTY=false;
- svsDrawMap(); svsDrawSel(); svsDrawLive(); svsDrawMx(); svsDrawRoster();
+ svsDrawBasis(); svsDrawMap(); svsDrawSel(); svsDrawLive(); svsDrawMx(); svsDrawRoster();
  var o=svEl("svOut"); if(o)o.innerHTML=svsCaveatHtml();
 }
 /* 시간이 흘러서 바뀐 것(도착한 랠리가 기록으로 내려감 · 리더가 다시 비었음)은 지도와 트래커에만 비친다.
@@ -698,6 +764,7 @@ function svsCommit(keep){
  if(!keep.sel)svsDrawSel();
  if(!keep.live)svsDrawLive();
  svsDrawMx();                       // 입력칸이 없는 조각이라 언제나 다시 그린다(행군 · 간격 · 리더가 바뀌면 표가 바뀐다)
+ svsDrawBasis();                    // 행군 기준 줄도 입력칸이 없다(버프 · 펫이 바뀌면 문구가 바뀐다)
  if(!keep.roster)svsDrawRoster();
 }
 /* 누른 줄(없으면 그 카드)을 다시 그린 뒤에도 화면의 같은 자리에 둔다.
@@ -879,6 +946,7 @@ function svsSelInput(t){
  else if(f==="tag")c.tag=svsText(t.value,SVS_TAG_MAX);
  else if(f==="march")c.march=svsMarchIn(t.value);
  else if(f==="lead"){c.lead=!!t.checked;if(!c.lead)svsDrop(SVS,c.id);}
+ else if(f==="cell"){if(svsCellPick(c.id,t.value))svsCommit();else svsDrawSel();return;}
  svsCommit({sel:true});
 }
 function svsSelClick(b){
@@ -896,6 +964,7 @@ function svsSelClick(b){
  if(act==="desel"){SVS_SEL=null;svsDrawMap();svsDrawSel();return;}
  if(!c)return;
  if(act==="move"){SVS_MOVE=c.id;svsDrawMap();svsDrawSel();return;}
+ if(act==="usetbl"){c.march=null;svsCommit();return;}
  if(act==="del"){svsDelCity(SVS,c.id);SVS_SEL=null;svsCommit();}
 }
 function svsLiveClick(b){
@@ -1066,6 +1135,12 @@ function svsApplyTap(text){
   if(g){e.preventDefault();svsMapTap(g.getAttribute("data-id"),null);}
  });
  on("svSel","input",function(e){svsSelInput(e.target);});
+ // 칸 고르기 select 는 change 만 쏘는 환경도 있다 — input 으로 이미 옮겼으면(값 = 지금 자리) 건너뛴다
+ on("svSel","change",function(e){
+  var t=e.target; if(!t||!t.getAttribute||t.getAttribute("data-f")!=="cell")return;
+  var c=SVS_SEL&&SVS_SEL.id?svsCity(SVS,SVS_SEL.id):null;
+  if(c&&t.value!==c.x+","+c.y)svsSelInput(t);
+ });
  on("svSel","click",function(e){var b=hit(e,"button"); if(b)svsSelClick(b);});
  on("svSel","keydown",function(e){
   if(e.key==="Enter"&&e.target&&e.target.getAttribute&&e.target.getAttribute("data-n")){e.preventDefault();svsAddHere();}
@@ -1084,9 +1159,24 @@ function svsApplyTap(text){
   var c=id?svsCity(SVS,id):null;
   if(!c)return;
   c.march=svsMarchIn(t.value);
-  var u=svEl("svRoster").querySelector('[data-use="'+id+'"]');
+  var u=svEl("svRoster").querySelector('[data-use="'+id+'"]');   // 쓰는 값만 고친다(표 · 추정 칸과 칸 고르기는 실측과 무관하다)
   if(u)u.textContent=svsSec(svsMarch(SVS,c));
   svsCommit({roster:true});
+ });
+ on("svRoster","change",function(e){
+  var t=e.target, id=t&&t.getAttribute?t.getAttribute("data-cell"):null;
+  if(!id)return;
+  if(svsCellPick(id,t.value)){SVS_SEL={id:id};SVS_MOVE=null;svsCommit();}
+  else svsDrawRoster();
+  var m=svEl("svRoster"), b=m&&m.querySelector?m.querySelector('[data-cell="'+id+'"]'):null;
+  if(b&&b.focus)b.focus();
+ });
+ on("svBasis","click",function(e){
+  var b=hit(e,'button[data-act="pets"]');
+  if(!b)return;
+  SVS.pets=!SVS.pets;
+  SVS_CHAT="";
+  svsCommit();
  });
  on("svRoster","click",function(e){
   var b=hit(e,'button[data-act="rsel"]');

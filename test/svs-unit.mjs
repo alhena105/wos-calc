@@ -57,7 +57,8 @@ const EXPORTS = "SVS_GATHER,SVS_MS,SVS_CASTLE,SVS_ROWS,SVS_ROWS_MAIN,SVS_T0,SVS_
   "svsCounter,svsMatrix,svsSyncPlan,svsSyncStart,svsSyncEnd,svsSyncRows,svsMs,svsCd,svsSigned,svsUtc,svsClean,svsPlanOf," +
   "svsCallable,svsSetHold,svsAimed,svsAimOff,svsChain," +
   "SVS_LEADIN,SVS_LEADIN_MAX,SVS_MIN_OPEN,SVS_CLOCK_MAX,svsFirstLand,svsCallSlots,svsTooSoon,svsEarliest,svsCallStart,svsCallNowLand," +
-  "svsCounterLand,svsCallNudge,svsPickMove,svsCallPhase,svsParseClock,svsAtLand";
+  "svsCounterLand,svsCallNudge,svsPickMove,svsCallPhase,svsParseClock,svsAtLand," +
+  "SVS_TBL,SVS_TBL_BUFF,SVS_PET_BUFF,SVS_BUFF_DEF,svsTblAt,svsTbl,svsEstBuff,svsAuto,svsAutoSrc,svsRingCells";
 function load(lang) {
   const code = src("i18n.js") + src("svs-data.js") + src("svs-engine.js") +
     "\n;globalThis.__api={" + EXPORTS + "};\n";
@@ -200,13 +201,21 @@ section("도시");
   const a = S.svsAddCity(st, {x: 8, y: 5, side: "us", name: "  Alpha  ", tag: "ICE", lead: true});
   ok(a && a.id === "c1" && a.name === "Alpha" && a.side === "us" && a.lead === true && a.march === null,
      "도시를 놓는다 — 이름은 다듬고 실측은 비어 있다", JSON.stringify(a));
-  ok(S.svsMarch(st, a) === 44, "실측이 없으면 자리의 추정을 쓴다", String(S.svsMarch(st, a)));
+  ok(S.svsMarch(st, a) === 36, "실측이 없으면 자리의 값 — 캐슬에 붙은 줄은 칸별 표(1줄 가운데 36초)", String(S.svsMarch(st, a)));
   a.march = 47;
-  ok(S.svsMarch(st, a) === 47, "실측을 넣으면 추정을 덮는다");
-  st.buff = 25;
+  ok(S.svsMarch(st, a) === 47, "실측을 넣으면 표를 덮는다");
+  st.buff = 0;
   ok(S.svsMarch(st, a) === 47, "실측이 있으면 버프 설정이 값을 안 바꾼다");
   a.march = null;
-  ok(S.svsMarch(st, a) === 36, "실측이 없으면 버프가 추정에 든다", String(S.svsMarch(st, a)));
+  ok(S.svsMarch(st, a) === 36, "표 칸은 속도 버프 설정을 안 따른다(표가 가정한 버프가 따로 있다)", String(S.svsMarch(st, a)));
+  {
+    const far = S.svsAddCity(st, {x: 8, y: 2, side: "us", name: "Far"});           // 4줄 — 표 밖
+    ok(S.svsMarch(st, far) === S.svsEst(8, 2, 0), "표 밖 칸은 추정 — 버프 0%", String(S.svsMarch(st, far)));
+    st.buff = 25;
+    ok(S.svsMarch(st, far) === S.svsEst(8, 2, 25) && S.svsMarch(st, far) < S.svsEst(8, 2, 0), "표 밖 칸은 속도 버프가 추정에 든다", String(S.svsMarch(st, far)));
+    S.svsDelCity(st, far.id);
+    st.seq = 1;
+  }
   st.buff = 0;
   ok(S.svsAddCity(st, {x: 8, y: 5, side: "en"}) === null, "같은 칸에 둘은 못 놓는다");
   ok(S.svsAddCity(st, {x: 8, y: 8, side: "en"}) === null, "캐슬 안에는 못 놓는다");
@@ -563,11 +572,14 @@ section("카운터 가능 표 (svsMatrix)");
     ok(eq(m.us.map(c => c.march), [44, 48, 54, 55, 70]) && eq(m.en.map(c => c.march), [40, 50, 58, 66]), "둘 다 행군이 짧은 순", JSON.stringify([m.us.map(c => c.march), m.en.map(c => c.march)]));
   }
   // 실측이 없는 리더는 추정을 쓰고 그렇게 표시한다 — 버프는 추정에만 든다
-  S.svsAddCity(st, {x: 6, y: 5, side: "us", name: "Uest"});             // c6 — 추정 52초
-  ok(eq(plain(S.svsMatrix(st)).us.map(c => [c.id, c.march, c.est]), [["c1", 44, false], ["c6", 52, true], ["c2", 60, false]]), "실측이 없으면 추정(52초)을 쓰고 est 로 표시한다",
-     JSON.stringify(plain(S.svsMatrix(st)).us));
+  S.svsAddCity(st, {x: 6, y: 5, side: "us", name: "Uest"});             // c6 — 1줄 모서리 옆 칸 · 표 43초
+  ok(eq(plain(S.svsMatrix(st)).us.map(c => [c.id, c.march, c.est, c.src]), [["c6", 43, true, "tbl"], ["c1", 44, false, "set"], ["c2", 60, false, "set"]]),
+     "실측이 없으면 칸별 표(43초)를 쓰고 est · src=tbl 로 표시한다", JSON.stringify(plain(S.svsMatrix(st)).us));
+  st.pets = true;
+  ok(eq(plain(S.svsMatrix(st)).us.map(c => [c.id, c.march]), [["c6", 36], ["c1", 44], ["c2", 60]]), "펫을 켜면 표 칸만 펫 있음 표(36초)로 — 실측은 그대로");
+  st.pets = false;
   st.buff = 25;
-  ok(eq(plain(S.svsMatrix(st)).us.map(c => [c.id, c.march]), [["c6", 43], ["c1", 44], ["c2", 60]]), "버프 25%: 추정만 43초로 줄고 순서도 따라간다");
+  ok(eq(plain(S.svsMatrix(st)).us.map(c => [c.id, c.march]), [["c6", 43], ["c1", 44], ["c2", 60]]), "버프 25%: 표 칸은 그대로 43초");
   st.buff = 0;
   // 간격
   st.gap = 10;
@@ -576,7 +588,7 @@ section("카운터 가능 표 (svsMatrix)");
     ok(eq(u60, {wait: 0, state: "go", best: 10}), "간격 10초: U60 → E50 은 0초 — 건 순간 같이 눌러야 하는 자리(go)", JSON.stringify(u60));
   }
   st.gap = 0;
-  ok(eq(plain(S.svsMatrix(st)).cells[0][0], {wait: 6, state: "soon", best: 0}), "간격 0초: 가장 빠른 도착은 +0초(같은 순간)", JSON.stringify(plain(S.svsMatrix(st)).cells[0][0]));
+  ok(eq(plain(S.svsMatrix(st)).cells[0][0], {wait: 7, state: "soon", best: 0}), "간격 0초: 가장 빠른 도착은 +0초(같은 순간)", JSON.stringify(plain(S.svsMatrix(st)).cells[0][0]));
   // 한쪽이 비면 빈 표
   ok(eq(plain(S.svsMatrix(S.svsNewState())), {us: [], en: [], cells: []}), "리더가 없으면 빈 표");
   {
@@ -1231,6 +1243,115 @@ section("랠리 콜 — 콜 걸기 · 밀기 · 순서 · 단계");
 }
 
 // ── 9. 저장값 정리 ──────────────────────────────────────────────────────
+// ── 칸별 행군 표 (2026-12-08 · 오너 제공 그림 두 장) ─────────────────────
+// 정답지는 그림에서 옮긴 값이다 — 변 하나를 모서리 칸에서 가운데로 읽은 초. 엔진의 SVS_TBL 을 베끼지 않고 여기에 다시 적는다.
+//   안쪽 고리(캐슬에 붙은 1줄 · 한 변 8칸) · 바깥 고리(2줄 · 한 변 10칸) · 네 변 대칭
+// 칸의 자리(k)도 엔진과 다른 방법으로 센다 — 그 줄의 모서리 칸 넷까지의 체비쇼프 거리 중 가장 작은 값.
+const MARCH_IMG = {
+  off: {1: [48, 43, 39, 36], 2: [61, 55, 50, 47, 45]},   // March Speed 25% - No Pets
+  on:  {1: [40, 36, 32, 30], 2: [50, 45, 41, 39, 37]}    // March Speed 55% - Pets active
+};
+section("칸별 행군 표 (오너 그림 대조)");
+{
+  const n = S.svsN(), a0 = S.svsC0(), b0 = S.svsC1();
+  const ringOf = (x, y) => Math.max(a0 - x, x - b0, a0 - y, y - b0);
+  const kOf = (x, y, r) => {
+    const lo = a0 - r, hi = b0 + r;
+    return Math.min(...[[lo, lo], [hi, lo], [hi, hi], [lo, hi]].map(([cx, cy]) => Math.max(Math.abs(x - cx), Math.abs(y - cy))));
+  };
+  // 전 칸 — 두 펫 상태
+  const want = {off: [], on: []}, got = {off: [], on: []}, bad = [];
+  let covered = 0;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const r = ringOf(x, y);
+    for (const pk of ["off", "on"]) {
+      const exp = r >= 1 && r <= 2 ? MARCH_IMG[pk][r][kOf(x, y, r)] : null;
+      const v = S.svsTbl(x, y, pk === "on");
+      if (v !== exp) bad.push(pk + " (" + x + "," + y + ") " + v + "≠" + exp);
+      if (exp != null) { want[pk].push(exp); got[pk].push(v); }
+    }
+    if (r >= 1 && r <= 2) covered++;
+  }
+  ok(bad.length === 0, "18×18 전 칸 × 펫 끔/켬 — 표가 덮는 칸은 그림 값, 나머지는 null", bad.slice(0, 4).join(" · "));
+  ok(covered === 64 && want.off.length === 64 && want.on.length === 64, "표가 덮는 칸은 64칸(안쪽 28 + 바깥 36)", String(covered));
+  // 그림에서 센 개수 — 값마다 몇 칸인가(모서리 넷 · 나머지는 변마다 둘씩 여덟)
+  const hist = arr => arr.reduce((h, v) => (h[v] = (h[v] || 0) + 1, h), {});
+  ok(eq(hist(want.off), {36: 8, 39: 8, 43: 8, 45: 8, 47: 8, 48: 4, 50: 8, 55: 8, 61: 4}), "펫 없음 그림의 값별 칸 수", JSON.stringify(hist(want.off)));
+  ok(eq(hist(want.on), {30: 8, 32: 8, 36: 8, 37: 8, 39: 8, 40: 4, 41: 8, 45: 8, 50: 4}), "펫 있음 그림의 값별 칸 수", JSON.stringify(hist(want.on)));
+  ok(Math.min(...got.off) === 36 && Math.max(...got.off) === 61 && Math.min(...got.on) === 30 && Math.max(...got.on) === 50,
+     "가장 빠른 곳 36초 / 30초 · 가장 느린 곳 61초 / 50초 — 그림 범례와 같다");
+  // 그림의 자리와 맞대기 — 꼭짓점 · 안쪽 모서리 · 가운데 두 칸
+  const at = (x, y) => [S.svsTbl(x, y, false), S.svsTbl(x, y, true)];
+  ok(eq([at(4, 4), at(13, 4), at(13, 13), at(4, 13)], [[61, 50], [61, 50], [61, 50], [61, 50]]), "바깥 고리 꼭짓점 넷(북 · 동 · 남 · 서) = 61 / 50초");
+  ok(eq([at(5, 5), at(12, 5), at(12, 12), at(5, 12)], [[48, 40], [48, 40], [48, 40], [48, 40]]), "안쪽 고리 모서리 넷 = 48 / 40초");
+  ok(eq([at(8, 5), at(9, 5), at(12, 8), at(12, 9), at(8, 12), at(9, 12), at(5, 8), at(5, 9)], Array(8).fill([36, 30])), "안쪽 고리 변마다 가운데 두 칸 = 36 / 30초");
+  ok(eq([at(8, 4), at(9, 4), at(13, 8), at(4, 9)], Array(4).fill([45, 37])), "바깥 고리 가운데 칸 = 45 / 37초");
+  ok(eq([at(5, 4), at(6, 4), at(7, 4)], [[55, 45], [50, 41], [47, 39]]) && eq([at(6, 5), at(7, 5)], [[43, 36], [39, 32]]),
+     "꼭짓점에서 가운데로 — 바깥 61·55·50·47·45 · 안쪽 48·43·39·36");
+  // 칸 자리 이름표
+  ok(eq(plain(S.svsTblAt(8, 5)), {ring: 1, k: 3}) && eq(plain(S.svsTblAt(4, 13)), {ring: 2, k: 0}) && S.svsTblAt(8, 3) === null && S.svsTblAt(8, 8) === null && S.svsTblAt(-1, 0) === null && S.svsTblAt(18, 4) === null,
+     "svsTblAt — 줄 · 모서리에서 몇째 · 3줄 · 캐슬 안 · 격자 밖은 null");
+  // 줄의 칸 목록
+  for (const r of [1, 2]) {
+    const cs = plain(S.svsRingCells(r)), keys = cs.map(c => c.join());
+    ok(cs.length === (S.SVS_CASTLE + 2 * r) * 4 - 4 && new Set(keys).size === cs.length && cs.every(([x, y]) => ringOf(x, y) === r),
+       r + "줄 칸 목록 — " + ((S.SVS_CASTLE + 2 * r) * 4 - 4) + "칸 · 겹침 없음 · 전부 그 줄", String(cs.length));
+    ok(keys[0] === (a0 - r) + "," + (a0 - r) && keys[1] === (a0 - r + 1) + "," + (a0 - r), r + "줄 칸 목록은 북쪽 모서리 칸에서 시계 방향(북동 쪽)으로 시작한다", keys.slice(0, 2).join(" "));
+  }
+  // 데이터 꼴 — 줄 r 의 변은 CASTLE + 2r 칸, 모서리에서 가운데까지 (CASTLE + 2r)/2 칸
+  ok(["off", "on"].every(pk => S.SVS_TBL[pk].length === 2 && S.SVS_TBL[pk].every((row, i) => row.length === (S.SVS_CASTLE + 2 * (i + 1)) / 2)), "SVS_TBL 꼴 — 줄마다 변 절반 길이");
+  ok(S.SVS_TBL_BUFF.off === 25 && S.SVS_TBL_BUFF.on === 55 && S.SVS_PET_BUFF === 30 && S.SVS_BUFF_DEF === 25, "그림 제목의 속도 25% / 55% · 펫 버프 = 차이 30%p · 버프 기본값 25%");
+
+  // 추정식과 대조 — 표가 덮는 64칸 × 펫 끔/켬 = 128 칸에서 몇 초 다른가
+  {
+    const diffs = [];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) for (const pets of [false, true]) {
+      const t = S.svsTbl(x, y, pets);
+      if (t == null) continue;
+      const e = S.svsEst(x, y, pets ? 55 : 25);
+      if (e !== t) diffs.push([x, y, pets, e - t]);
+    }
+    const sig = diffs.map(d => (d[2] ? "on" : "off") + ":" + S.svsTblAt(d[0], d[1]).ring + ":" + S.svsTblAt(d[0], d[1]).k + ":" + d[3]);
+    ok(diffs.length === 24 && diffs.every(d => d[3] === -1), "추정식(같은 버프)은 128칸 중 24칸에서 표보다 1초 짧고 나머지는 같다", diffs.length + "칸 · " + [...new Set(sig)].join(" "));
+    ok(eq([...new Set(sig)].sort(), ["off:1:2:-1", "on:1:1:-1", "on:2:3:-1"]), "다른 자리 — 펫 없음 안쪽 셋째 칸(39) · 펫 있음 안쪽 둘째 칸(36) · 바깥 넷째 칸(39)", [...new Set(sig)].sort().join(" "));
+  }
+
+  // 쓰는 값 — 표 → 추정 → 실측이 덮는다
+  {
+    const st = S.svsNewState();
+    ok(st.buff === 25 && st.pets === false, "새 상태: 속도 버프 25% · 펫 끔");
+    const t = S.svsAddCity(st, {x: 6, y: 4, side: "us", name: "T"});    // 바깥 고리 셋째 칸
+    const f = S.svsAddCity(st, {x: 8, y: 2, side: "us", name: "F"});    // 4줄 — 표 밖
+    ok(S.svsMarch(st, t) === 50 && S.svsAutoSrc(6, 4) === "tbl", "표 칸 — 펫 없음 50초", String(S.svsMarch(st, t)));
+    ok(S.svsMarch(st, f) === S.svsEst(8, 2, 25) && S.svsAutoSrc(8, 2) === "est", "표 밖 칸 — 추정(속도 버프 25%)", String(S.svsMarch(st, f)));
+    st.pets = true;
+    ok(S.svsMarch(st, t) === 41, "펫 켬 — 표 칸은 펫 있음 표 41초", String(S.svsMarch(st, t)));
+    ok(S.svsEstBuff(st) === 55 && S.svsMarch(st, f) === S.svsEst(8, 2, 55), "펫 켬 — 표 밖 추정에는 펫 버프 30%p 가 더해진다(25 + 30)", String(S.svsMarch(st, f)));
+    t.march = 33; f.march = 70;
+    ok(S.svsMarch(st, t) === 33 && S.svsMarch(st, f) === 70, "실측이 있으면 표도 추정도 덮는다(펫 켬)");
+    st.pets = false;
+    ok(S.svsMarch(st, t) === 33 && S.svsMarch(st, f) === 70, "실측은 펫을 꺼도 그대로");
+    t.march = null;
+    ok(S.svsMarch(st, t) === 50, "실측을 비우면 다시 표 값");
+    ok(S.svsMoveCity(st, t.id, 5, 5) && S.svsMarch(st, t) === 48, "칸을 옮기면 그 칸의 표 값(안쪽 모서리 48초)");
+    // 콜 시각이 펫을 따라 움직인다 — 지금 콜의 첫 도착 = 올림(지금 + 준비 + 집결 + 가장 긴 행군)
+    st.pick = [t.id];
+    const T = 1.7e12;
+    const l0 = S.svsCallNowLand(st, T);
+    st.pets = true;
+    const l1 = S.svsCallNowLand(st, T);
+    ok((l0 - T) / 1000 === S.SVS_LEADIN + S.SVS_GATHER + 48 && (l1 - T) / 1000 === S.SVS_LEADIN + S.SVS_GATHER + 40, "지금 콜의 첫 도착 — 펫 끔 48초 · 펫 켬 40초 기준", [(l0 - T) / 1000, (l1 - T) / 1000].join(" → "));
+  }
+  // 저장값
+  {
+    ok(S.svsClean({pets: true}).pets === true && S.svsClean({pets: "true"}).pets === false && S.svsClean({pets: 1}).pets === false && S.svsClean({}).pets === false,
+       "svsClean — pets 는 true 만 켠다");
+    ok(S.svsClean({}).buff === 25 && S.svsClean({buff: 0}).buff === 0, "svsClean — 버프가 없으면 기본 25% · 0 은 0 으로 남는다");
+    const st = S.svsNewState(); st.pets = true;
+    ok(S.svsPlanOf(st).pets === true && S.svsClean(JSON.parse(JSON.stringify(S.svsPlanOf(st)))).pets === true, "내보내기 · 붙여넣기에 펫 설정이 실린다");
+  }
+}
+
 section("저장값 정리 (svsClean)");
 {
   const blank = plain(S.svsNewState());
@@ -1277,7 +1398,7 @@ section("저장값 정리 (svsClean)");
   ok(eq(plain(S.svsClean(p)), p), "정리한 값을 다시 정리해도 같다(왕복)");
   // 내보내기 — 배치와 설정만
   const plan = plain(S.svsPlanOf(st));
-  ok(eq(Object.keys(plan).sort(), ["buff", "cities", "gap", "name", "stagger", "v"]) && plan.cities.length === 3,
+  ok(eq(Object.keys(plan).sort(), ["buff", "cities", "gap", "name", "pets", "stagger", "v"]) && plan.cities.length === 3,
      "내보내기에는 배치와 설정만(랠리 · 기록 제외)", Object.keys(plan).join(","));
   const back = plain(S.svsClean(plan));
   ok(eq(back.cities, p.cities) && back.rallies.length === 0 && back.log.length === 0, "내보낸 것을 붙여넣으면 같은 배치가 된다");
@@ -1378,7 +1499,7 @@ section("i18n");
 {
   const dump = () => JSON.stringify(S.SVS_CAVEATS) + JSON.stringify(S.SVS_DIRS);
   ok(/[가-힣]/.test(dump()), "한국어로 열면 방위 · 한계가 한글");
-  ok(S.SVS_CAVEATS.length === 8 && Object.keys(S.SVS_DIRS).length === 8, "한계 8줄 · 방위 8개", S.SVS_CAVEATS.length + "/" + Object.keys(S.SVS_DIRS).length);
+  ok(S.SVS_CAVEATS.length === 9 && Object.keys(S.SVS_DIRS).length === 8, "한계 9줄(칸별 행군 표 한 줄 포함) · 방위 8개", S.SVS_CAVEATS.length + "/" + Object.keys(S.SVS_DIRS).length);
   // 둘째 카운터부터의 자리가 무엇을 기준으로 하는지 — 늦게 누른 앞 카운터를 따라가지 않는다는 한계가 접히지 않는 한계 목록에 있다(독립 검증 F1)
   ok(S.SVS_CAVEATS.filter(c => /둘째 카운터부터의 자리는 <b>상대 도착 기준<\/b>입니다\(간격 \+ 연집 간격 × 이미 건 카운터 수\) — 앞 카운터를 늦게 눌렀어도 그 도착을 따라가지 않습니다\./.test(c)).length === 1,
      "한계 목록이 「자리는 상대 도착 기준 · 늦게 누른 앞 카운터를 따라가지 않는다」 를 적는다");
@@ -1423,7 +1544,8 @@ function seed(a) {
     svsAddCity(SVS,{x:8,y:5,side:"us",name:"Novasong",tag:"ICE",march:44});
     svsAddCity(SVS,{x:6,y:4,side:"us",name:"Polarborn",tag:"ICE",march:60});
     svsAddCity(SVS,{x:12,y:8,side:"en",name:"Rimemark",tag:"WLF",march:50});
-    svsAddCity(SVS,{x:12,y:9,side:"en",name:"Hailborn"});
+    svsAddCity(SVS,{x:14,y:9,side:"en",name:"Hailborn"});   // 3줄 — 칸별 표 밖이라 추정. 속도 버프 55% 에서 44초
+    SVS.buff=55;
     svsAddCity(SVS,{x:3,y:3,side:"us",name:"Joiner",lead:false});
   })()`);
 }
@@ -1454,7 +1576,7 @@ const screen = a => PIECES.map(id => a.el(id).innerHTML).join("\n");
     const out = strip(a.el("svOut").innerHTML);
     const cav = plain(a.js("SVS_CAVEATS"));
     const missing = cav.filter(w => !out.includes(strip(w).slice(0, 24)));
-    ok(missing.length === 0 && !/<details/.test(a.el("svOut").innerHTML), "한계 7줄이 접히지 않고 전부 화면에 있다", missing.length + "건 누락");
+    ok(missing.length === 0 && !/<details/.test(a.el("svOut").innerHTML), "한계가 접히지 않고 전부 화면에 있다", missing.length + "건 누락");
     ok(/도착 = 집결 시작 \+ 집결 5분 \+ 행군 시간/.test(out) && /상대 행군 − 우리 행군 \+ 간격/.test(out), "계산식이 화면에 적혀 있다", out.slice(0, 80));
   }
 
@@ -1462,7 +1584,7 @@ const screen = a => PIECES.map(id => a.el(id).innerHTML).join("\n");
   a.js("svsMapTap(null,[8,5])");
   {
     const sel = strip(a.el("svSel").innerHTML);
-    ok(/북동 성벽 1줄 3번/.test(sel) && /추정 44초/.test(sel) && /버프 없음/.test(sel), "빈 칸: 자리 이름과 캐슬까지 추정", sel.slice(0, 90));
+    ok(/북동 성벽 1줄 3번/.test(sel) && /캐슬까지 표 36초 \(펫 없음 · 속도 25%\)/.test(sel), "빈 칸: 자리 이름과 캐슬까지 행군 — 캐슬에 붙은 줄은 칸별 표", sel.slice(0, 90));
     ok(/class="svcell sel" data-c="8,5"/.test(a.el("svMap").innerHTML), "고른 칸이 지도에 표시된다");
   }
   // 폼으로 놓는다
@@ -1483,7 +1605,7 @@ const screen = a => PIECES.map(id => a.el(id).innerHTML).join("\n");
      "편과 리더 표시가 클래스로 갈린다");
   ok(/Novasong \[ICE\] · 우리 · 랠리 리더 · 북동 성벽 1줄 3번 · 캐슬까지 44초 \(실측\)/.test(map1), "도시 툴팁: 이름 · 편 · 역할 · 자리 · 행군(실측)",
      (map1.match(/<title>Novasong[^<]*/) || [""])[0]);
-  ok(/Hailborn · 상대 · 랠리 리더 · 남동 성벽 1줄 4번 · 캐슬까지 44초 \(추정 · 버프 없음\)/.test(map1), "실측이 없으면 툴팁이 「추정」이라고 적는다",
+  ok(/Hailborn · 상대 · 랠리 리더 · 남동 성벽 3줄 4번 · 캐슬까지 44초 \(추정 · 속도 버프 55%\)/.test(map1), "실측이 없으면 툴팁이 「추정」이라고 적는다",
      (map1.match(/<title>Hailborn[^<]*/) || [""])[0]);
   // 명단
   {
@@ -1496,9 +1618,9 @@ const screen = a => PIECES.map(id => a.el(id).innerHTML).join("\n");
   }
   // 버프를 바꾸면 추정만 바뀐다
   a.js("SVS.buff=25;svsDraw()");
-  ok(/Hailborn[^<]*캐슬까지 36초 \(추정 · 속도 버프 25%\)/.test(a.el("svMap").innerHTML) && /Novasong[^<]*캐슬까지 44초 \(실측\)/.test(a.el("svMap").innerHTML),
+  ok(/Hailborn[^<]*캐슬까지 53초 \(추정 · 속도 버프 25%\)/.test(a.el("svMap").innerHTML) && /Novasong[^<]*캐슬까지 44초 \(실측\)/.test(a.el("svMap").innerHTML),
      "속도 버프는 추정에만 든다(실측은 그대로)");
-  a.js("SVS.buff=0;svsDraw()");
+  a.js("SVS.buff=55;svsDraw()");
 
   // 도시를 고르면 고치는 폼
   a.js('svsMapTap("c2",null)');
@@ -2279,6 +2401,77 @@ section("랠리 콜 화면");
   }
 }
 
+section("칸별 행군 표 화면");
+{
+  const {a} = openAt("ko");
+  a.tab("svs");
+  const map = () => a.el("svMap").innerHTML;
+  const tt = () => Object.fromEntries([...map().matchAll(/<text class="svtt" data-tt="(\d+,\d+)"[^>]*>(\d+)<\/text>/g)].map(m => [m[1], +m[2]]));
+  ok(Object.keys(tt()).length === 64 && tt()["4,4"] === 61 && tt()["8,5"] === 36 && tt()["5,5"] === 48, "빈 지도: 표가 덮는 64칸에 표 값이 적힌다(펫 없음)", Object.keys(tt()).length);
+  {
+    const b = a.el("svBasis").innerHTML;
+    ok(/data-act="pets" aria-pressed="false">🐾 펫 버프 끔/.test(b), "펫 버프 토글 — 처음은 끔", b.slice(0, 120));
+    ok(/캐슬에 붙은 2줄\(64칸\)은 <b>칸별 표<\/b>: 모든 행군 보너스 최대 \(속도 25%\)/.test(b) && /그 밖은 <b>추정<\/b>\(속도 버프 25%\)/.test(b), "가정을 적는다 — 행군 보너스 최대 · 속도 25% · 표 밖은 추정", strip(b));
+  }
+  a.js(`(function(){
+    svsAddCity(SVS,{x:5,y:5,side:"us",name:"Lead1"});
+    svsAddCity(SVS,{x:13,y:8,side:"us",name:"Lead2"});
+    svsAddCity(SVS,{x:8,y:2,side:"us",name:"Lead3"});
+    svsAddCity(SVS,{x:12,y:9,side:"en",name:"Foe",march:50});
+    svsDraw();
+  })()`);
+  ok(Object.keys(tt()).length === 61 && !("5,5" in tt()) && !("12,9" in tt()), "도시가 선 칸(셋)에는 표 값을 안 적는다", Object.keys(tt()).length);
+  ok(/Lead1[^<]*캐슬까지 48초 \(표 · 펫 없음 · 속도 25%\)/.test(map()) && /Lead3[^<]*캐슬까지 \d+초 \(추정 · 속도 버프 25%\)/.test(map()), "툴팁이 표/추정을 가른다");
+  {
+    const ros = a.el("svRoster").innerHTML;
+    ok(/<th>표 · 추정<\/th><th>자리 \(칸 고르기\)<\/th>/.test(ros) && /data-auto="c1">48초 표</.test(ros) && /data-auto="c3">\d+초 추정</.test(ros), "명단: 표 · 추정 칸이 출처를 적는다");
+    const sel = (ros.match(/<select class="svcellsel" data-cell="c1"[\s\S]*?<\/select>/) || [""])[0];
+    ok((sel.match(/<option /g) || []).length === 64 && (sel.match(/<optgroup /g) || []).length === 2, "명단의 칸 고르기 — 표 칸 64개를 두 줄로 묶는다", (sel.match(/<option /g) || []).length);
+    ok(/<option value="5,5" selected>북 모서리 1줄 \(1,1\) · 48초<\/option>/.test(sel) && /<option value="13,8" disabled>[^<]*· 45초 · 사용 중<\/option>/.test(sel), "지금 칸은 골라져 있고 · 다른 도시의 칸은 못 고른다");
+    const sel3 = (ros.match(/<select class="svcellsel" data-cell="c3"[\s\S]*?<\/select>/) || [""])[0];
+    ok((sel3.match(/<option /g) || []).length === 65 && /<option value="8,2" selected>지금: 북동 성벽 4줄 3번 · 추정 \d+초/.test(sel3), "표 밖 도시는 맨 앞에 지금 자리(추정)를 둔다");
+  }
+  // 선택 패널에서 칸을 고르면 옮기고 행군이 표에서 채워진다
+  const pick = (id, v) => a.js('SVS_SEL={id:"' + id + '"};svsSelInput({getAttribute:function(k){return k==="data-f"?"cell":null;},value:"' + v + '"})');
+  a.js('SVS_SEL={id:"c3"};svsDrawSel()');
+  ok(/📍 칸 고르기/.test(a.el("svSel").innerHTML) && /<select class="svcellsel" data-f="cell"/.test(a.el("svSel").innerHTML), "선택 패널에 칸 고르기가 있다");
+  pick("c3", "6,4");
+  ok(a.js('svsCity(SVS,"c3").x+","+svsCity(SVS,"c3").y') === "6,4" && a.js('svsMarch(SVS,svsCity(SVS,"c3"))') === 50, "칸을 고르면 도시가 옮겨지고 행군은 표 50초", a.js('svsMarch(SVS,svsCity(SVS,"c3"))'));
+  ok(/옮겼습니다 — 행군 표 50초 \(펫 없음 · 속도 25%\)/.test(a.el("svSel").innerHTML), "옮긴 뒤 안내가 표 값을 적는다");
+  pick("c3", "13,8");
+  ok(a.js('svsCity(SVS,"c3").x') === 6 && /그 칸에는 다른 도시가 있습니다/.test(a.el("svSel").innerHTML), "다른 도시가 선 칸은 못 고른다");
+  // 실측은 표를 덮는다 — 칸을 옮겨도 지우지 않고 알린다 · 「표 값 쓰기」 로 비운다
+  a.js('svsCity(SVS,"c3").march=58;svsDraw()');
+  pick("c3", "7,4");
+  ok(a.js('svsMarch(SVS,svsCity(SVS,"c3"))') === 58 && /실측 58초가 이 칸의 표 47초 \(펫 없음 · 속도 25%\)을\(를\) 덮고 있습니다/.test(a.el("svSel").innerHTML), "실측이 있으면 표를 덮고 그렇게 알린다");
+  ok(/data-act="usetbl">표 값 쓰기 \(47초\)/.test(a.el("svSel").innerHTML), "「표 값 쓰기」 버튼");
+  a.js('svsSelClick({getAttribute:function(k){return k==="data-act"?"usetbl":null;}})');
+  ok(a.js('svsCity(SVS,"c3").march') === null && a.js('svsMarch(SVS,svsCity(SVS,"c3"))') === 47 && !/data-act="usetbl"/.test(a.el("svSel").innerHTML), "「표 값 쓰기」 — 실측을 비우고 표 47초");
+  // 펫 토글 — 지도 · 명단 · 리더 버튼 · 콜 시각이 따라온다
+  a.js('svsSetMode("live");svsDraw()');
+  const live = () => a.el("svLive").innerHTML;
+  ok(/Lead1<i>48초 표<\/i>/.test(live()) && /Lead2<i>45초 표<\/i>/.test(live()) && /Lead3<i>47초 표<\/i>/.test(live()), "리더 버튼이 표 값을 「표」 라고 적는다");
+  const toggle = () => a.js("SVS.pets=!SVS.pets;SVS_CHAT='';svsCommit()");
+  toggle();
+  ok(a.js("SVS.pets") === true && /aria-pressed="true">🐾 펫 버프 켬/.test(a.el("svBasis").innerHTML) && /펫 최대 \(속도 55%\)/.test(a.el("svBasis").innerHTML) && /속도 버프 55% · 펫 포함/.test(a.el("svBasis").innerHTML),
+     "펫 켬 — 토글 · 가정 문구(펫 최대 · 55% · 표 밖 추정 55%)");
+  ok(tt()["4,4"] === 50 && tt()["8,5"] === 30 && tt()["7,5"] === 32, "펫 켬 — 지도의 표 값이 펫 있음 그림으로", JSON.stringify([tt()["4,4"], tt()["8,5"]]));
+  ok(/Lead1<i>40초 표<\/i>/.test(live()) && /Lead2<i>37초 표<\/i>/.test(live()) && /Lead3<i>39초 표<\/i>/.test(live()), "펫 켬 — 리더 버튼 40 · 37 · 39초");
+  ok(/data-auto="c1">40초 표</.test(a.el("svRoster").innerHTML) && /data-use="c1">40초</.test(a.el("svRoster").innerHTML), "펫 켬 — 명단의 쓰는 값도 따라온다");
+  toggle();
+  ok(a.js("SVS.pets") === false && tt()["4,4"] === 61 && /Lead1<i>48초 표<\/i>/.test(live()), "다시 끄면 펫 없음 표로 돌아온다");
+  // 실측 덮어쓰기 — 명단 입력칸에 넣은 값은 펫과 무관하게 그대로
+  a.js('svsCity(SVS,"c2").march=44;svsCommit()');
+  ok(/Lead2<i>44초<\/i>/.test(live()), "실측 44초는 「표」 표시 없이 그대로");
+  toggle();
+  ok(/Lead2<i>44초<\/i>/.test(live()) && /Lead1<i>40초 표<\/i>/.test(live()), "펫을 켜도 실측은 그대로 · 표 칸만 바뀐다");
+  toggle();
+  // 영어
+  a.js('setLang("en")');
+  ok(/🐾 Pet buff off/.test(a.el("svBasis").innerHTML) && /every march bonus maxed \(speed 25%\)/.test(a.el("svBasis").innerHTML), "영어 — 토글과 가정", strip(a.el("svBasis").innerHTML).slice(0, 100));
+  ok(/Lead1<i>48s table<\/i>/.test(a.el("svLive").innerHTML) && !/[가-힣]/.test(a.el("svBasis").innerHTML + a.el("svRoster").innerHTML), "영어 — 「table」 표시 · 한글 없음");
+}
+
 section("저장 · 붙여넣기");
 {
   const KEY = S.SVS_LS;
@@ -2300,7 +2493,7 @@ section("저장 · 붙여넣기");
      "다시 열면 배치와 진행 중인 랠리가 되살아난다");
   ok(/🔵 Keep/.test(strip(o.a.el("svLive").innerHTML)), "되살린 랠리가 카드로 보인다");
   ok(o.a.js("SVS_MODE") === "live" && o.a.el("svMap").classList.contains("live"), "진행 중인 랠리가 있으면 전투 모드로 열린다");
-  ok(o.a.el("svGap").value === "2" && o.a.el("svBuff").value === "0" && o.a.el("svStag").value === "0", "설정 입력칸에 값이 채워진다");
+  ok(o.a.el("svGap").value === "2" && o.a.el("svBuff").value === "25" && o.a.el("svStag").value === "0", "설정 입력칸에 값이 채워진다(속도 버프 기본값 = 표의 가정 25%)");
   // 한참 뒤에 열면 — 도착한 랠리는 기록으로
   o = openAt("ko", {localStorage: fakeStore({[KEY]: saved})});
   o.at(NOW + sec(9999));

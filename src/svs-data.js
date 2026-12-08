@@ -37,6 +37,23 @@ const SVS_ROWS_MAIN = 4;     // 안쪽 줄 — 그 바깥은 흐리게 그린다
 const SVS_T0 = 5;
 const SVS_K = 10.94;
 
+/* --- 캐슬 둘레 칸별 행군 표 (2026-12-08 · 오너 제공) ---------------------------
+   오너가 준 그림 두 장(캐슬 597,597 둘레 · 「March Speed 25% - No Pets」 / 「March Speed 55% - Pets active」)을 옮긴 값이다.
+   두 그림 모두 모든 행군 보너스가 최대, 펫 그림은 펫도 최대라는 가정이다.
+   그림은 캐슬을 둘러싼 마름모 두 겹이고 한 칸 = 도시 하나(2×2) · 네 변이 대칭이다.
+   이 지도의 격자와 같은 꼴이다 — 안쪽 고리 = 캐슬에 붙은 1줄(한 변 8칸), 바깥 고리 = 2줄(한 변 10칸).
+     SVS_TBL[펫][줄−1][k]   k = 그 칸이 놓인 변의 가까운 끝(모서리 칸)에서 몇 칸째인가(0 = 모서리 칸)
+   표가 덮는 칸은 이 값을 쓰고, 그 밖의 칸(3줄부터)은 아래 추정식을 쓴다. 실측을 넣으면 둘 다 덮는다.
+   ⚠️ 그림의 눈금(590~608)으로는 캐슬 중심이 599 에 오고, 그림의 캐슬 이름표는 597,597 이다 — 2 어긋난다.
+      그래서 게임 좌표로 옮기지 않고 줄 · 칸 자리로만 대응시켰다(테스트 svs-unit 「칸별 행군 표」). */
+const SVS_TBL = {
+  off: [[48, 43, 39, 36], [61, 55, 50, 47, 45]],   // 펫 없음 · 행군 속도 25%
+  on:  [[40, 36, 32, 30], [50, 45, 41, 39, 37]]    // 펫 있음 · 행군 속도 55%
+};
+const SVS_TBL_BUFF = {off: 25, on: 55};              // 두 그림의 제목에 적힌 행군 속도(%)
+const SVS_PET_BUFF = SVS_TBL_BUFF.on - SVS_TBL_BUFF.off;   // 펫 버프 = 두 그림의 차이(30%p). 표 밖 칸의 추정에 더한다
+const SVS_BUFF_DEF = SVS_TBL_BUFF.off;               // 속도 버프 기본값 — 표가 가정한 「행군 보너스 최대 · 펫 없음」에 맞춘다
+
 /* --- 카운터 -----------------------------------------------------------------
    카운터 = 상대 랠리가 캐슬에 도착한 직후에 우리 랠리가 도착하도록 맞추는 것.
    간격 기본값은 우리가 고른 값이다(근거 자료 없음 · 설정에서 바꾼다). */
@@ -92,6 +109,8 @@ const SVS_CAVEATS = i18nFill([], function(){return [
     "Gather time is <b>fixed at 5 minutes</b>. Rallies started with any other gather time are not handled."),
   L("지도의 <b>행군 추정</b>은 게임 공식이 아닙니다 — 「"+SVS_T0+"초 + "+SVS_K+" × 캐슬 중심까지 거리(칸) ÷ (1 + 속도 버프)」 는 WoS Guru 맵이 표시하는 값 10개 점에 맞춘 근사입니다(버프 없음 10점 일치 · 버프 구간은 ±1초). 실제 행군 시간은 <b>버프와 계정 상태에 따라 다르므로</b> 게임에서 본 값을 도시마다 넣으세요. 넣은 값이 추정을 덮습니다.",
     "The map’s <b>march estimate</b> is not a game formula — “"+SVS_T0+"s + "+SVS_K+" × distance to the castle centre (cells) ÷ (1 + speed buff)” is a fit to ten values shown on the WoS Guru map (all ten no-buff points match; buffed values are within ±1s). Real march time <b>varies with buffs and the account</b>, so enter the value the game shows for each city. An entered value replaces the estimate."),
+  L("캐슬에 붙은 <b>"+SVS_TBL.off.length+"줄은 칸별 표</b>를 씁니다 — 오너가 준 그림 두 장(캐슬 597,597 둘레)을 옮긴 값이고, <b>모든 행군 보너스 최대</b>(펫 끔 = 속도 "+SVS_TBL_BUFF.off+"%) · <b>펫도 최대</b>(펫 켬 = 속도 "+SVS_TBL_BUFF.on+"%)라는 가정입니다. 계정의 버프가 이보다 낮으면 게임에서 본 값을 넣으세요. 같은 버프의 추정식과는 그 칸들(펫 끔·켬 128칸) 중 24칸에서 1초 다르고(추정이 짧다), 표가 덮는 칸에서는 표를 씁니다. 펫 버프(+"+SVS_PET_BUFF+"%)는 두 그림의 속도 차이로, 표 밖 칸의 추정에도 더합니다.",
+    "The <b>"+SVS_TBL.off.length+" rows next to the castle use a cell table</b> — copied from the owner’s two pictures (around the castle at 597,597), assuming <b>every march bonus is maxed</b> (pets off = speed "+SVS_TBL_BUFF.off+"%) and <b>pets are maxed too</b> (pets on = speed "+SVS_TBL_BUFF.on+"%). If an account’s buffs are lower, enter what the game shows. Against the estimate at the same buff, 24 of those cells (128 with pets off and on) differ by 1s (the estimate is shorter); where the table covers a cell, the table wins. The pet buff (+"+SVS_PET_BUFF+"%) is the speed difference between the two pictures and is also added to estimates outside the table."),
   L("캐슬 한 변을 도시 "+SVS_CASTLE+"칸으로 그린 것도 같은 맵을 따른 것입니다. 게임 좌표가 아니라 <b>상대 위치를 보는 그림</b>입니다.",
     "Drawing the castle as "+SVS_CASTLE+" cities per side follows the same map. It is a <b>picture of relative positions</b>, not game coordinates."),
   L("시각은 <b>이 기기의 시계</b>이고 랠리는 <b>누른 순간</b>부터 셉니다. 늦게 눌렀으면 카드의 「시작 보정」으로, 출발한 뒤 게임에 보이는 행군 시간이 다르면 「행군 보정」으로 맞추세요.",

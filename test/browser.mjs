@@ -851,7 +851,7 @@ section("SvS 탭 — 지도 · 랠리 트래커");
       await p.click('#svSel [data-act="add"]');
     };
     await p.click('#svMap [data-c="8,5"]');
-    ok(/44/.test(await p.innerText("#svSel")) && (await p.isVisible('#svSel [data-act="add"]')), "빈 칸을 누르면 그 칸의 행군 추정(44초)과 놓기 입력이 뜬다", (await p.innerText("#svSel")).slice(0, 80));
+    ok(/표 36초/.test(await p.innerText("#svSel")) && (await p.isVisible('#svSel [data-act="add"]')), "빈 칸을 누르면 그 칸의 행군(캐슬에 붙은 줄은 칸별 표 36초)과 놓기 입력이 뜬다", (await p.innerText("#svSel")).slice(0, 80));
     await place("8,5", "us", "Alpha", 44);
     await place("6,4", "us", "Bravo", 60);
     await place("12,8", "en", "Echo", 50);
@@ -1435,6 +1435,122 @@ section("SvS 탭 — 지도 · 랠리 트래커");
     await sctx.close().catch(() => {});
   }
   ok(errors.length === 0, "SvS 시나리오에서 에러 없음", errors.slice(0, 3).join(" | "));
+}
+
+// ── 3.10 SvS 칸별 행군 표 · 펫 버프 (2026-12-08) ─────────────────────────
+// 오너 그림 두 장(펫 없음 25% · 펫 있음 55%)의 표 — 엔진 값은 svs-unit 이 324칸 × 2 로 본다.
+// 여기서는 스텁이 못 보는 것: 진짜 select · 토글 클릭 · 포커스 · 새로 고침 · 390/320px 넘침 · 영어 한글 0.
+section("SvS 칸별 행군 표 · 펫 버프");
+{
+  const tctx = await browser.newContext();
+  tctx.on("weberror", e => errors.push(String(e.error())));
+  tctx.setDefaultTimeout(6000);
+  try {
+    const p = await open("?tab=svs", tctx);
+    const use = id => p.textContent('#svRoster [data-use="' + id + '"]');
+    const auto = id => p.textContent('#svRoster [data-auto="' + id + '"]');
+    const tt = xy => p.textContent('#svMap [data-tt="' + xy + '"]');
+    const place = async (cell, name) => {
+      await p.click('#svMap [data-c="' + cell + '"]');
+      await p.click('#svSel [data-fside="us"]');
+      await p.fill('#svSel [data-n="name"]', name);
+      await p.fill('#svSel [data-n="march"]', "");
+      await p.click('#svSel [data-act="add"]');
+    };
+    ok(await p.evaluate(() => document.querySelectorAll("#svMap .svtt").length === 64), "빈 지도 — 캐슬에 붙은 두 줄 64칸에 표 값이 적힌다");
+    ok((await tt("5,5")) === "48" && (await tt("4,4")) === "61" && (await tt("8,5")) === "36", "지도 글자: 1줄 모서리 48 · 2줄 꼭짓점 61 · 1줄 가운데 36");
+    ok((await p.getAttribute('#svBasis [data-act="pets"]', "aria-pressed")) === "false", "펫 버프는 기본 꺼짐");
+
+    // ① 세 리더를 놓는다 — 둘은 표 칸, 하나는 표 밖(추정)
+    await place("5,5", "Alpha");
+    await place("4,8", "Bravo");
+    await place("8,2", "Charlie");
+    const ids = await p.evaluate(() => SVS.cities.map(c => c.name + "=" + c.id).join(" "));
+    const id = n => new RegExp(n + "=(c\\d+)").exec(ids)[1];
+    const A = id("Alpha"), B = id("Bravo"), C = id("Charlie");
+    ok((await use(A)) === "48초" && (await use(B)) === "45초", "표 칸에 놓으면 행군이 표 값으로 채워진다 (48 · 45)", (await use(A)) + " " + (await use(B)));
+    ok(/추정/.test(await auto(C)) && /표/.test(await auto(A)), "표 밖 칸은 「추정」, 표 칸은 「표」라고 적는다", (await auto(C)) + " / " + (await auto(A)));
+    ok(await p.evaluate(() => document.querySelectorAll("#svMap .svtt").length === 62), "도시가 선 표 칸(둘)에는 지도 글자를 안 적는다");
+
+    // ② 선택 패널의 칸 고르기 — Charlie 를 1줄 가운데(8,5)로
+    await p.click('#svMap .svcity[data-id="' + C + '"]');
+    await p.selectOption('#svSel select[data-f="cell"]', "8,5");
+    ok((await p.evaluate(i => { const c = SVS.cities.find(x => x.id === i); return c.x + "," + c.y; }, C)) === "8,5" && (await use(C)) === "36초",
+       "선택 패널에서 칸을 고르면 도시가 옮겨지고 행군이 표 값(36초)이 된다", await use(C));
+    ok(await p.evaluate(() => [...document.querySelectorAll('#svSel select[data-f="cell"] option')].some(o => o.value === "5,5" && o.disabled)),
+       "다른 도시가 선 칸은 고를 수 없다(disabled)");
+    await p.evaluate(() => { const s = document.querySelector('#svSel select[data-f="cell"]'); s.value = "9,5"; s.dispatchEvent(new Event("change", {bubbles: true})); });
+    ok((await p.evaluate(i => { const c = SVS.cities.find(x => x.id === i); return c.x + "," + c.y; }, C)) === "9,5" && (await use(C)) === "36초",
+       "change 만 쏘는 환경에서도 선택 패널의 칸 고르기가 먹는다 (9,5 · 36초)", await use(C));
+
+    // ③ 명단의 칸 고르기 — Bravo 를 2줄 6번(6,4) 으로
+    await p.selectOption('#svRoster select[data-cell="' + B + '"]', "6,4");
+    ok((await use(B)) === "50초", "명단에서 칸을 고르면 그 줄의 쓰는 값이 바뀐다 (50초)", await use(B));
+    ok(await p.evaluate(i => document.activeElement && document.activeElement.getAttribute("data-cell") === i, B), "명단 select 를 고른 뒤에도 포커스가 그 select 에 남는다");
+
+    // ④ 실측 — 표를 덮는다
+    await p.fill('#svRoster [data-m="' + B + '"]', "52");
+    await p.waitForTimeout(80);
+    ok((await use(B)) === "52초", "실측을 넣으면 표 값을 덮는다 (52초)", await use(B));
+
+    // ⑤ 펫 토글 — 표 칸과 지도 글자가 펫 있음 표로, 실측은 그대로
+    await p.click('#svBasis [data-act="pets"]');
+    ok((await p.getAttribute('#svBasis [data-act="pets"]', "aria-pressed")) === "true" && /55%/.test(await p.textContent("#svBasis")),
+       "펫 버튼을 누르면 aria-pressed=true 이고 기준 문구가 55% 로 바뀐다");
+    ok(await p.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-act") === "pets"), "펫 버튼을 누른 뒤 포커스가 그 버튼에 남는다");
+    ok((await use(A)) === "40초" && (await use(C)) === "30초" && (await use(B)) === "52초", "펫 있음: 표 칸 48→40 · 36→30, 실측 52 는 그대로",
+       [await use(A), await use(C), await use(B)].join(" "));
+    ok((await auto(B)) === "41초 표" && (await tt("4,4")) === "50", "명단의 「표 · 추정」 칸과 지도 글자도 펫 있음 표로 (2줄 2번 41 · 꼭짓점 50)", (await auto(B)) + " / " + (await tt("4,4")));
+
+    // ⑥ 「표 값 쓰기」 — 실측을 지운다
+    await p.click('#svMap .svcity[data-id="' + B + '"]');
+    await p.click('#svSel [data-act="usetbl"]');
+    ok((await use(B)) === "41초" && (await p.inputValue('#svRoster [data-m="' + B + '"]')) === "", "「표 값 쓰기」 를 누르면 실측이 비고 표 값(41초)을 쓴다", await use(B));
+
+    // ⑦ 새로 고침 — 펫과 자리가 남는다
+    await p.reload(); await p.waitForSelector("#svMap svg", {state: "attached"});
+    ok((await p.getAttribute('#svBasis [data-act="pets"]', "aria-pressed")) === "true" && (await use(A)) === "40초", "새로 고쳐도 펫 켬과 표 값이 남는다");
+
+    // ⑧ 전투 모드 — 리더 버튼과 「지금」 콜의 도착 시각이 펫을 따른다
+    await p.click('#svMode [data-v="live"]');
+    const goTxt = () => p.textContent('#svLive .svgo[data-id="' + A + '"]');
+    ok(/40초 표/.test(await goTxt()), "전투 모드 리더 버튼이 「40초 표」 로 적힌다", await goTxt());
+    await p.click('#svMode [data-v="edit"]');
+    await p.click('#svBasis [data-act="pets"]');
+    await p.click('#svMode [data-v="live"]');
+    ok(/48초 표/.test(await goTxt()), "펫을 끄면 리더 버튼이 「48초 표」 로", await goTxt());
+
+    // ⑨ 넘침 — 390 · 320px
+    for (const w of [390, 320]) {
+      await p.setViewportSize({width: w, height: 900});
+      await p.click('#svMode [data-v="edit"]');
+      await p.click('#svMap .svcity[data-id="' + A + '"]');
+      const f = await p.evaluate(() => {
+        const cw = document.documentElement.clientWidth, bad = [];
+        document.querySelectorAll("#tab-svs *").forEach(e => {
+          if (e.closest(".svwrap") || e.closest(".xscroll")) return;
+          const r = e.getBoundingClientRect();
+          if (r.width && r.right > cw + 1) bad.push(e.tagName + "." + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className).slice(0, 20) + ":" + Math.round(r.right));
+        });
+        const sel = document.querySelector('#svSel select[data-f="cell"]').getBoundingClientRect(), pan = document.getElementById("svSel").getBoundingClientRect();
+        return {body: document.documentElement.scrollWidth, cw, bad: bad.slice(0, 4), selIn: sel.left >= pan.left - 1 && sel.right <= pan.right + 1 && sel.width > 120};
+      });
+      ok(f.body <= f.cw && !f.bad.length && f.selIn, w + "px: 본문 넘침 0 · 칸 고르기가 선택 패널 안에 들어간다", JSON.stringify(f));
+    }
+    await p.setViewportSize({width: 1280, height: 900});
+
+    // ⑩ 영어 — 한글 0
+    const e = await open("?tab=svs&lang=en", tctx);
+    await e.click('#svMap .svcity[data-id="' + A + '"]');
+    const ko = await e.evaluate(() => /[가-힣]/.test(document.getElementById("svBasis").innerText + document.getElementById("svSel").innerText + document.getElementById("svRoster").innerText));
+    ok(!ko && /cell table/.test(await e.textContent("#svBasis")), "영어 화면: 펫 기준 · 칸 고르기 · 명단에 한글 없음");
+    await e.close();
+  } catch (e) {
+    ok(false, "SvS 칸별 표 시나리오가 끝까지 돈다", String(e).split("\n")[0].slice(0, 220));
+  } finally {
+    await tctx.close().catch(() => {});
+  }
+  ok(errors.length === 0, "SvS 칸별 표 시나리오에서 에러 없음", errors.slice(0, 3).join(" | "));
 }
 
 // ── 일반공격(솔로) (2026-11-17) ─────────────────────────────────────────
