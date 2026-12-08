@@ -69,18 +69,28 @@ export function boot(lang = "ko", globals = {}, opts = {}) {
   ["wInf", "wLan", "wMar"].forEach(id => { el(id).value = "10"; });
   ["r1", "r2", "r3"].forEach((id, i) => { el(id).value = ["48", "4", "48"][i]; });
   vm.createContext(sandbox);
-  const code = PARTS.map(p => readFileSync(join(ROOT, "src", p), "utf8")).join("")
+  let code = PARTS.map(p => readFileSync(join(ROOT, "src", p), "utf8")).join("")
     .replace(/<\/script>[\s\S]*$/, "");
+  // opts.patch — 번들 소스를 고쳐서 띄운다. const 상수(SOLO_LH · WIKI_AT …)는 부팅 뒤 js() 로 못 바꾸므로,
+  // "화면 문구가 상수를 따라가는가" 를 볼 때 소스에서 값을 바꿔 띄운다. 고칠 자리가 없으면 던진다(검사가 헛돌지 않게).
+  if (opts.patch) for (const [a, b] of opts.patch) {
+    if (code.split(a).length !== 2) throw new Error("dom.mjs patch: 앵커가 정확히 한 번 있어야 합니다 — " + a);
+    code = code.replace(a, () => b);
+  }
   vm.runInContext(code, sandbox, {filename: "bundle.js"});
 
   const api = {
     /** 모드 전환 — init IIFE 의 클릭 핸들러가 하는 일과 같다 */
     mode(m) {
-      const on = m === "rally" ? "mAtk" : "mDef", off = m === "rally" ? "mDef" : "mAtk";
-      el(on).classList.add("on");
-      el(off).classList.remove("on");
+      const btn = {rally: "mAtk", defender: "mDef", solo: "mSolo"};
+      if (!btn[m]) throw new Error("모르는 모드 " + m);
+      Object.keys(btn).forEach(k => el(btn[k]).classList.toggle("on", k === m));
       return api;
     },
+    /** 일반공격(솔로)의 계정 기본 스탯 % */
+    soloBase(n) { el("soloBase").value = String(n); return api; },
+    /** 일반공격(솔로)의 병영 불의 수정 레벨 (0 = 없음 · 1..8) */
+    soloFc(n) { el("soloFc").value = String(n); return api; },
     /** 내 병비 */
     mine(v) { ["r1", "r2", "r3"].forEach((id, i) => { el(id).value = String(v[i]); }); return api; },
     /** 상대(랠리 모드) 또는 들어오는 랠리(수비 모드) */

@@ -343,9 +343,11 @@ const MECH=i18nFill({},function(){return{
  t7:[[L("보병 T7 Bands of Steel","Infantry T7 Bands of Steel"),L("창병에 대한 방어력 +10%","+10% defense vs lancers")],
      [L("사수 T7 Volley","Marksman T7 Volley"),L("공격 시 10% 확률로 2회 타격","10% chance to strike twice")],
      [L("창병 T7 Ambusher","Lancer T7 Ambusher"),L("20% 확률로 보병 뒤 사수 직격","20% chance to hit the marksmen behind the infantry")]],
- stat:[[L("보병","Infantry"),L("전열","Front"),"10","13","15","10"],
-       [L("창병","Lancer"),L("중열","Middle"),"13","11","11","14"],
-       [L("사수","Marksman"),L("후열","Back"),"14","10","10","15"]]
+ // 병종 스탯 표의 숫자는 일반공격과 같은 위키 표(TROOP_T10 · 불의 수정 없음 · [공격, 방어, 체력, 파괴력])에서 읽는다 — 2026-11-20 사용자 결정.
+ // 그 전에는 사수 행이 14/10/10/15 로 박혀 있어 위키 캡처(13/9/9/14)와 달랐다.
+ stat:[["infantry",L("보병","Infantry"),L("전열","Front")],
+       ["lancer",L("창병","Lancer"),L("중열","Middle")],
+       ["marksman",L("사수","Marksman"),L("후열","Back")]].map(x=>[x[1],x[2]].concat(TROOP_T10[x[0]][0].map(String)))
 };});
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 // 시트 판정 — 이 계산기의 유일한 판정 근거다. DOM 을 안 만지는 순수 함수라
@@ -382,13 +384,185 @@ function sheetVerdict(en,mine){
 }
 
 
+// ── 일반공격(솔로 행군) — 스킬 × 스탯 순위 (2026-11-17 · .omc/plans/solo-march-design.md 3판) ──
+// 조이너도 시트도 없다. 세 영웅의 원정 스킬 9개(버킷 엔진 그대로) × 위키 원정 스탯(영웅 공격·방어 % · 전무 파괴력·HP %)으로 조합을 줄 세운다.
+// 점수 함수는 여전히 scoreAtoms 하나다 — 솔로 전용은 그 앞에서 원자를 만드는 soloAtoms 뿐이다. **랠리·수성 점수는 건드리지 않는다.**
+const SOLO_BASES=[200,400,600,900,1200],SOLO_BASE_DEF=600;   // 계정 기본 스탯(영웅을 뺀 공격력 보너스 %). ⚠ 기준점은 Ton 계정 한 건(공개 검증 표)
+const SOLO_LH=.75;                    // 파괴력·체력 기본 = 공격·방어 기본 × 0.75 (같은 계정에서 읽은 비)
+// 솔로 점수에만 버킷 없는 계수로 넣는 버킷 (설계 N1 — 2026-11-17 사용자 결정: 솔로 점수에만 넣는다). 랠리 화면은 이 둘을 배율에서 뺐다(2026-11-10) —
+// 조이너 비교에서는 리더 스킬이 약분돼 대가가 없었지만, 솔로는 리더 셋끼리 비교하는 계산이라 빼면 그 스킬을 가진 영웅이 통째로 불리해진다.
+// []로 비우면 랠리와 같은 잣대(배율 제외)로 돌아간다 — unit.mjs 가 이 값을 읽어 기대값을 고른다.
+// ⚠ 서로 다른 영웅의 스킬이라도 데이터가 글자까지 같으면(필리 Dosage Boost = 헥터 Blitz 등) 같은 자리로 묶여 더해진다(1+2v) — 같은 버킷 합연산과 같은 꼴이다.
+const SOLO_SKILL=["SKILL","VSTROOP"];
+const SOLO_TOP=5;
+const SOLO_CLS=["infantry","lancer","marksman"];
+const soloMaxGen=()=>Math.max.apply(null,HEROES.map(h=>h.gen||0));
+// 위키 원정 스탯 — [영웅 공격력·방어력 %, 전무 파괴력·HP %]. 전무가 없는 영웅(에픽)은 둘째가 null.
+function wikiStat(h){const g=WIKI_GEN[h.gen]||[null,null],x=WIKI_GEN_EX[h.id]||[null,null];
+ return [x[0]!=null?x[0]:g[0],h.w?(x[1]!=null?x[1]:g[1]):null];}
+// 발동 주체(k:"by") 병종이 정확히 0% 면 그 스킬은 켜지지 않는다 — 없는 병사는 공격하지 않는다.
+// eff(린 S3)는 data 대로 계산하고 「확인」만 띄운다. free(올카누스)는 표시용.
+function soloTrigDead(h,e,r){const n=SOLO_NOTE[h.id+"|"+e.n];return !!(n&&n.k==="by"&&tgtRatio(n.t,r)===0);}
+function soloAtoms(h,e,r){
+ if(soloTrigDead(h,e,r))return [];
+ const out=atoms(e,r);
+ [e].concat(e.also?[e.also]:[]).forEach((q,i)=>{
+  if(SOLO_SKILL.indexOf(q.slot)>=0&&q.v!=null&&!q.off)out.push({t:"free",key:sig(e)+"#s"+i,v:q.v*(q.tgt?dmgShare(q.tgt,r):1)});});
+ return out;}
+// 한 병종의 스탯 배율 — 기본 스탯 b 위에 영웅 a · 전무 g 를 **더한** 뒤의 비(공격×파괴력 = 방어×체력 꼴).
+function soloF(h,base){const b=base/100,bl=b*SOLO_LH,w=h?wikiStat(h):[0,0];
+ return (1+b+(w[0]||0)/100)*(1+bl+(w[1]||0)/100)/((1+b)*(1+bl));}
+// 병영 불의 수정 레벨 — 0 = 없음 · 1..8. 병사 능력치 표(TROOP_T10 · 위키)가 8 까지라 그 위는 고를 수 없다. 세 병영이 같은 레벨이라고 가정한다.
+const SOLO_FCS=TROOP_T10.infantry.map((x,i)=>i),SOLO_FC_DEF=0;
+// 스탯 항의 병종 가중 (2026-11-18 · 사용자 요청 — T10 병사 능력치로 계산) — soloStat 과 soloRank 가 **이 함수 하나**를 쓴다.
+//   화력 지분 sd = 병력 × 병사 1명의 공격 × 파괴력 · 버팀 지분 sh = 병력 × 방어 × 체력 — 각각 합이 1 이 되게 나눈다.
+//   한 병사의 피해는 공격 × 파괴력에, 버티는 힘은 방어 × 체력에 비례한다고 본다(처치 공식에서 공격·파괴력은 곱으로, 적의 방어·체력은 나눗셈으로 들어간다).
+//   예전 가중(딜 지분 = 보병 0.1 의 DW · 버팀 = 병력 비중)을 대신한다. **스킬 항(soloAtoms 의 dmgShare)은 그대로다** — 2026-11-13 결정의 자리다.
+//   fc 가 표에 없는 값이면 던진다 — 어느 경로가 fc 를 빠뜨리면 조용히 0 으로 계산하지 않고 바로 드러나게.
+function soloW(r,fc){
+ if(SOLO_FCS.indexOf(fc)<0)throw new Error("soloW: fc "+fc);
+ const u=SOLO_CLS.map(c=>TROOP_T10[c][fc]),n=SOLO_CLS.map(c=>tgtRatio(c,r));
+ const d=u.map((x,i)=>n[i]*x[0]*x[3]),h=u.map((x,i)=>n[i]*x[1]*x[2]),sd=d[0]+d[1]+d[2],sh=h[0]+h[1]+h[2];
+ return {sd:d.map(x=>sd>0?x/sd:0),sh:h.map(x=>sh>0?x/sh:0)};}
+// 스탯 항 = 화력(화력 지분 가중) × 버팀(버팀 지분 가중). hs = [보, 창, 궁] · 빈 칸은 null · hc(병력 비중)는 표시용
+function soloStat(hs,r,base,fc){const w=soloW(r,fc);let off=0,def=0;
+ const parts=SOLO_CLS.map((c,i)=>{const f=soloF(hs[i],base);off+=w.sd[i]*f;def+=w.sh[i]*f;
+  return {cls:c,h:hs[i]||null,f:f,sd:w.sd[i],sh:w.sh[i],hc:tgtRatio(c,r)/100};});
+ return {off:off,def:def,t:off*def,parts:parts};}
+function soloScore(hs,r,base,fc){
+ const at=[];hs.forEach(h=>{if(h)h.exp.forEach(e=>{at.push.apply(at,soloAtoms(h,e,r));});});
+ const sk=scoreAtoms(at),st=soloStat(hs,r,base,fc);
+ return {s:sk.s*st.t,sk:sk.s,st:st.t,b:sk.b,stat:st};}
+// 스킬 항은 기본 스탯과 무관하다 → 비싼 쪽(조합마다 scoreAtoms)을 한 번만 하고 기본 스탯별 정렬은 싸게 한다
+function soloTable(gcap,r){
+ const pool=HEROES.filter(h=>h.gen<=gcap),at={},by=c=>pool.filter(h=>h.cls===c),tb=[];
+ pool.forEach(h=>{at[h.id]=[].concat.apply([],h.exp.map(e=>soloAtoms(h,e,r)));});
+ by("infantry").forEach(a=>by("lancer").forEach(b=>by("marksman").forEach(c=>{
+  tb.push({hs:[a,b,c],ids:[a.id,b.id,c.id],sk:scoreAtoms(at[a.id].concat(at[b.id],at[c.id])).s,g:a.gen+b.gen+c.gen});})));
+ return tb;}
+function soloRank(tb,r,base,fc){
+ const w=soloW(r,fc),ds=w.sd,hc=w.sh,f={},q=x=>+x.toPrecision(9);
+ const ff=h=>f[h.id]||(f[h.id]=soloF(h,base));
+ return tb.map(x=>{const a=ff(x.hs[0]),b=ff(x.hs[1]),c=ff(x.hs[2]),st=(ds[0]*a+ds[1]*b+ds[2]*c)*(hc[0]*a+hc[1]*b+hc[2]*c);
+   return {ids:x.ids,sk:x.sk,st:st,s:x.sk*st,g:x.g};})
+  .sort((x,y)=>q(y.s)-q(x.s)||x.g-y.g);}    // 동률이면 세대 합이 낮은 쪽(보유율) → 데이터 순서(안정 정렬)
+// 칸별 순위 — 그 칸에 그 영웅을 넣은 조합 중 최고 점수 순
+function soloSlotRank(all,i){const seen={},out=[];all.forEach(x=>{const k=x.ids[i];if(!seen[k]){seen[k]=1;out.push({id:k,s:x.s,ids:x.ids});}});return out;}
+// 점수에 못 넣은 스킬(스킬 단위) — 솔로에서도 수치 모델이 없는 버킷(EXTRA·TARGET·SKILLUP·SHIELD) · v:null · off
+function soloUnscored(h){return h.exp.filter(e=>e.slot!=="ECO"&&[e].concat(e.also?[e.also]:[]).some(q=>
+  q.off||q.v==null||(EXCL.indexOf(q.slot)>=0&&SOLO_SKILL.indexOf(q.slot)<0)));}
+// 모드는 버튼 셋 중 켜진 것이다. #mSolo 가 꺼져 있으면 예전 식(#mAtk 켜짐 → rally, 아니면 defender)과 같다.
+function modeNow(){const on=id=>{const el=document.getElementById(id);return !!(el&&el.classList.contains("on"));};
+ return on("mSolo")?"solo":on("mAtk")?"rally":"defender";}
+// 스킬 하나가 이 병비에서 발동하는가 — 대상 병종(tgt)만 본다. 슬롯·v·off(배율 모델)와 무관하다.
+// hid 를 주면 SOLO_NOTE(위키 스킬 원문의 병종 의존)도 본다 → 넷째 상태 "ask"(원문 확인 — 판정이 아니다).
+function soloSkill(e,r,hid){
+ if(e.slot==="ECO")return {st:"eco",tg:[],note:null};
+ const parts=[e].concat(e.also?[e.also]:[]).map(q=>q.tgt?{tgt:q.tgt,st:tgtStat(q.tgt,r)[0],v:tgtRatio(q.tgt,r)}:{tgt:null,st:"ok",v:100});
+ let st=parts.every(p=>p.st==="dead")?"dead":parts.some(p=>p.st!=="ok")?"weak":"ok",note=null;
+ const n=hid&&SOLO_NOTE[hid+"|"+e.n];
+ if(n&&(n.k==="free"?st==="dead":st==="ok"&&tgtStat(n.t,r)[0]==="dead")){st="ask";note=n;}
+ return {st:st,tg:parts.filter(p=>p.tgt&&p.st!=="ok"),note:note};
+}
+function soloLife(h,r){
+ const sk=h.exp.map(e=>Object.assign({e:e},soloSkill(e,r,h.id))),n=k=>sk.filter(x=>x.st===k).length;
+ return {h:h,sk:sk,ok:n("ok"),weak:n("weak"),dead:n("dead"),ask:n("ask"),n:sk.length-n("eco")};
+}
+// ── 솔로 규칙 칩 — **점수를 건드리지 않는다**(joinerRules 와 같은 규칙). 우리 말로 쓰고, Ton 에서 온 것은 영상 링크를 단다.
+// ctx = {r, gcap, base, top:[…5], mine:{hs, ids, life}|null, flips:[{base, ids}], newest:{g, ids}|null, renee:{k, n, pct}|null}
+function soloRules(ctx){
+ const {r,gcap,top,mine,flips,newest}=ctx,out=[];
+ const names=ids=>ids.map(id=>HN(byId[id])).join(" · ");
+ const ton=1,cls=c=>tgtName[c],one={infantry:"infantry",lancer:"lancer",marksman:"marksman"};
+ SOLO_CLS.forEach(c=>{if(tgtRatio(c,r)===0)out.push({code:"EMPTY_SLOT",ton,text:L(cls(c)+"이 0% 입니다 — "+cls(c)+" 영웅의 스탯은 쓰이지 않고 전 병종 스킬로만 값이 매겨집니다.",
+   "No "+cls(c)+" in this march — the "+one[c]+" hero's stats are unused; only all-troop skills count.")});});
+ const life=mine?mine.life:[];
+ life.forEach(lf=>lf.sk.forEach(x=>{
+  // "사망" = 대상 병종 5% 미만 — 0% 가 아니면 그 병사는 있고 지분만큼 점수에도 든다. 그래서 0% 일 때만 「없습니다」.
+  // 한 스킬의 두 몫이 같은 병종을 보면(본체 + also) 같은 조각이 두 번 나오므로 한 번만 적는다.
+  if(x.st==="dead"){const fr=[];x.tg.forEach(p=>{const s=tgtName[p.tgt]+" "+p.v.toFixed(0)+"%";if(fr.indexOf(s)<0)fr.push(s);});
+   const none=x.tg.every(p=>p.v===0);
+   out.push({code:"DEAD_SKILL",text:(none?L(HN(lf.h)+" 「"+x.e.n+"」 — 대상 병종이 없습니다 (",HN(lf.h)+" “"+x.e.n+"” — its target troops are missing ("):
+    L(HN(lf.h)+" 「"+x.e.n+"」 — 대상 병종이 거의 없습니다 (",HN(lf.h)+" “"+x.e.n+"” — its target troops are nearly absent ("))+fr.join(" · ")+")."});}
+  // 위키 원문은 quote 로 따로 넘긴다 — 화면(render.js)이 이스케이프해서 붙인다
+  if(x.st==="ask"){const n=x.note,h=HN(lf.h),s=x.e.n,t=cls(n.t),p=tgtRatio(n.t,r);
+   let head;
+   if(n.k==="by")head=p===0?L(h+" 「"+s+"」 — "+t+"의 공격으로 켜지는 스킬인데 "+t+"이 없습니다. 점수에서 뺐습니다.",h+" “"+s+"” is triggered by attacks from "+t+" and there are none. Left out of the score.")
+    :L(h+" 「"+s+"」 — "+t+"의 공격으로 켜지는 스킬인데 "+t+"이 "+p.toFixed(0)+"% 뿐입니다. 드물게 켜집니다(점수는 그대로).",h+" “"+s+"” is triggered by attacks from "+t+" and only "+p.toFixed(0)+"% of the march is "+t+". It fires rarely (score unchanged).");
+   else if(n.k==="eff")head=L(h+" 「"+s+"」 — 점수에는 전 부대 스킬로 들어 있습니다. 위키 원문은 "+t+"에 겁니다.",h+" “"+s+"” is scored as an all-troop skill. The wiki text ties it to "+t+".");
+   else head=L(h+" 「"+s+"」 — 위키 원문:",h+" “"+s+"” — wiki text:");
+   out.push({code:"ASK_SKILL",kind:n.k,text:head,quote:LANG==="en"?n.q[1]:n.q[0]});}}));
+ if(newest)out.push({code:"NEWEST",text:L("Gen "+newest.g+" 영웅을 아직 다 못 키웠다면 — Gen "+(newest.g-1)+" 까지로는 1위가 <b>"+names(newest.ids)+"</b> 입니다.",
+   "If your Gen "+newest.g+" heroes are not maxed yet — up to Gen "+(newest.g-1)+" the top lineup is <b>"+names(newest.ids)+"</b>.")});
+ const seen={},hs=[];
+ top.forEach(x=>x.ids.forEach(id=>{if(!seen[id]){seen[id]=1;hs.push(byId[id]);}}));
+ if(mine)mine.hs.forEach(h=>{if(h&&!seen[h.id]){seen[h.id]=1;hs.push(h);}});
+ const un=hs.map(h=>({h,n:soloUnscored(h).length})).filter(x=>x.n>0);
+ if(un.length)out.push({code:"UNSCORED",text:L(un.map(x=>HN(x.h)+": 점수에 못 넣은 스킬 "+x.n+"개").join(" · ")+" — 표시된 점수는 하한입니다.",
+   un.map(x=>HN(x.h)+": "+x.n+" skill"+(x.n>1?"s":"")+" not scored").join(" · ")+" — the score shown is a lower bound.")});
+ // 레니의 자리는 박지 않고 이 표에서 잰다(창병 칸 순위 · 1위 대비) — 테스트(TF7)·CLAUDE.md 가 같은 값을 적는다
+ // Ton 의 말은 60/40 에 대한 것이다 → 병비가 60/40/0 근처일 때만(시트 행 판정과 같은 허용 오차 COMP_TOL · 유클리드 거리). 0/100/0 같은 병비에 그 문장을 붙이지 않는다
+ const rn=ctx.renee;
+ if(rn&&gcap>=6&&dist([r.inf,r.lan,r.mar],[60,40,0])<=COMP_TOL&&top[0]&&top[0].ids[1]!=="renee")
+  out.push({code:"RENEE",ton,text:L("레니는 스킬 셋이 전부 점수 외라 이 계산에서는 창병 칸 "+rn.k+"위/"+rn.n+" (1위 대비 "+(rn.pct*100).toFixed(1)+"%)입니다. Ton 은 60/40 의 핵심 창병으로 꼽습니다 — 이 계산이 못 맞히는 자리입니다.",
+   "All three of Renee's skills are unscored, so here she ranks #"+rn.k+" of "+rn.n+" lancers ("+(rn.pct*100).toFixed(1)+"% of #1). Ton rates her the key lancer for 60/40 — a spot this calculation misses.")});
+ if(SOLO_SKILL.indexOf("VSTROOP")>=0)hs.forEach(h=>h.exp.forEach(e=>{
+  if([e].concat(e.also?[e.also]:[]).some(q=>q.slot==="VSTROOP"&&q.v!=null&&!q.off))
+   out.push({code:"VS_TROOP",text:L(HN(h)+" 「"+e.n+"」 — 상대의 특정 병종을 때릴 때만 붙는 피해입니다. 상대 구성을 몰라 값을 상한으로 넣었습니다.",HN(h)+" “"+e.n+"” only applies against specific enemy troop types — treated as an upper bound.")});}));   // 영문 스킬명 뒤에 조사를 붙이지 않는다(받침을 모른다)
+ flips.forEach(f=>out.push({code:"BASE_FLIP",text:L("기본 스탯 "+f.base+"% 에서는 1위가 <b>"+names(f.ids)+"</b> 입니다.","At "+f.base+"% base stats the top lineup is <b>"+names(f.ids)+"</b>.")}));
+ if(mine&&mine.hs.some(h=>h&&h.w))out.push({code:"WIDGET_OFF",text:L("전무의 집결/수성 +% 는 솔로 행군에서 켜지지 않습니다. 파괴력·HP 스탯은 항상 붙습니다.","Rally/defender widget % does not fire on a solo march. The gear's Lethality/Health stats always apply.")});
+ return out;}
+// 솔로 표 캐시 — 키는 세대·병비. 리더·기본 스탯만 바꾸면 표(조합마다 scoreAtoms)를 다시 안 만든다.
+let SOLO_TB=null;
+function soloCalc(picks,r,gcap){
+ if(r.inf+r.lan+r.mar<=0){setOut('<div class="callout co-tip"><p>'+L("병비를 넣으세요 — 세 칸의 합이 0 입니다.","Enter a troop ratio — the three boxes add up to 0.")+"</p></div>");return;}
+ const bv=+(document.getElementById("soloBase")||{}).value,base=SOLO_BASES.indexOf(bv)>=0?bv:SOLO_BASE_DEF;
+ // 병영 불의 수정 — 표에 없는 값(빈 칸 · 9 · 글자)은 기본값. 빈 문자열의 +"" 는 0 이라 따로 거른다
+ const fs=(document.getElementById("soloFc")||{}).value,fc=fs!=null&&String(fs).trim()!==""&&SOLO_FCS.indexOf(+fs)>=0?+fs:SOLO_FC_DEF;
+ const key=[gcap,r.inf,r.lan,r.mar].join("|");
+ if(!SOLO_TB||SOLO_TB.key!==key)SOLO_TB={key:key,tb:soloTable(gcap,r)};
+ const tb=SOLO_TB.tb,all=soloRank(tb,r,base,fc),top=all.slice(0,SOLO_TOP);
+ const hs=picks.map(p=>p.hero||null),ids=hs.map(h=>h?h.id:"");
+ let mine=null;
+ if(hs.some(Boolean)){
+  const sc=soloScore(hs,r,base,fc),full=hs.every(Boolean);
+  const k=full?all.findIndex(x=>x.ids[0]===ids[0]&&x.ids[1]===ids[1]&&x.ids[2]===ids[2]):-1;
+  // 리더 칸에 서버 세대보다 높은 영웅이 있으면 표에 없다 → 순위 대신 점수만
+  const src={};ORDER.forEach(s=>{src[s]=[];});const xs=[];
+  hs.forEach(h=>{if(h)h.exp.forEach(e=>soloAtoms(h,e,r).forEach(a=>{
+   if(a.t==="det")src[a.sl].push(HN(h)+" "+e.n+" +"+(a.v*100).toFixed(0)+"%");
+   else if(a.t==="ch")src[a.sl].push(HN(h)+" "+e.n+" "+(a.p*100).toFixed(0)+"%×"+(a.m*100).toFixed(0)+"%");
+   else if(a.t==="free")xs.push(HN(h)+" "+e.n+" ×"+(1+a.v).toFixed(3));}));});
+  mine={hs:hs,ids:ids,sc:sc,full:full,rank:k>=0?k+1:null,n:all.length,src:src,xs:xs,life:hs.filter(Boolean).map(h=>soloLife(h,r))};
+ }
+ const bi=SOLO_BASES.indexOf(base);   // BASE_FLIP · NEWEST 는 같은 불의 수정 레벨에서 잰다
+ const flips=[bi-1,bi+1].filter(i=>i>=0&&i<SOLO_BASES.length).map(i=>({base:SOLO_BASES[i],ids:soloRank(tb,r,SOLO_BASES[i],fc)[0].ids}))
+  .filter(f=>top[0]&&f.ids.join()!==top[0].ids.join());
+ // NEWEST — 1위에 최신 세대(서버 세대와 같은 세대) 영웅이 있으면, 같은 표에서 그 세대를 뺀 행만 다시 줄 세운 1위.
+ // 서버 세대를 한 칸 낮춘 답과 같다(표의 행 순서도 같다) — 새 가정이 없다.
+ const g=Math.min(gcap,soloMaxGen());let newest=null;
+ if(g>=2&&top[0]&&top[0].ids.some(id=>byId[id].gen===g)){
+  const sub=tb.filter(x=>x.hs.every(h=>h.gen<g));
+  if(sub.length)newest={g:g,ids:soloRank(sub,r,base,fc)[0].ids};
+ }
+ const lanRank=soloSlotRank(all,1),ri=lanRank.findIndex(x=>x.id==="renee");
+ const renee=ri>=0&&all.length?{k:ri+1,n:lanRank.length,pct:lanRank[ri].s/all[0].s}:null;
+ const slots=[0,1,2].map(i=>(i===1?lanRank:soloSlotRank(all,i)).slice(0,8));
+ render({mode:"solo",r:r,gcap:gcap,base:base,fc:fc,picks:picks,tb:tb,all:all,top:top,mine:mine,slots:slots,flips:flips,newest:newest,
+  rules:soloRules({r:r,gcap:gcap,base:base,top:top,mine:mine,flips:flips,newest:newest,renee:renee})});
+}
+
 function calc(){
- const mode=document.getElementById("mAtk").classList.contains("on")?"rally":"defender";
+ const mode=modeNow();
  const picks=[["hInf","wInf"],["hLan","wLan"],["hMar","wMar"]].map(([h,w])=>({
    hero:byId[document.getElementById(h).value]||null,
    wl:Math.max(0,Math.min(10,+document.getElementById(w).value||0))}));
- const r=norm(+document.getElementById("r1").value||0,+document.getElementById("r2").value||0,+document.getElementById("r3").value||0);
+ // 병비 칸은 음수를 0 으로 읽는다(모든 모드 공통) — 안 자르면 −5/50/55 같은 입력이 지분 합 1 을 깨고 스탯 항이 가능한 최대값을 넘는다
+ const rv=id=>Math.max(0,+document.getElementById(id).value||0);
+ const r=norm(rv("r1"),rv("r2"),rv("r3"));
  const leaders=picks.filter(p=>p.hero);
+ // 일반공격(솔로) — 조이너 순위 · 시트 조회 · 카운터 · 위젯을 하지 않는다. 리더를 비워도 추천은 뜬다.
+ if(mode==="solo"){soloCalc(picks,r,+document.getElementById("gcap").value||99);return;}
  // #out 은 setOut(render.js) 하나로만 갈아끼운다. 여기서 innerHTML 을 직접 쓰면 "마지막으로 그린 HTML" 기억(LAST_OUT)이 안 지워져,
  // 리더를 다 비웠다가 같은 리더를 다시 고르면 안내문이 그대로 남는다(2026-11-11 리뷰에서 잡힘).
  if(leaders.length===0){setOut('<div class="callout co-tip"><p>'+S("needLeader")+'</p></div>');return;}
@@ -479,7 +653,7 @@ function calc(){
    ((b.h.rar==="epic")-(a.h.rar==="epic"))||(a.h.gen-b.h.gen));
 
  // ── 카운터 ──
- const ev=[+document.getElementById("e1").value||0,+document.getElementById("e2").value||0,+document.getElementById("e3").value||0];
+ const ev=[rv("e1"),rv("e2"),rv("e3")];
  let ctr=null;
  if(ev[0]+ev[1]+ev[2]>0){
    const en=norm(...ev),ea=[en.inf,en.lan,en.mar];

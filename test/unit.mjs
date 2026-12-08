@@ -12,6 +12,9 @@ import {SHEET_POINTS, QUIET_POINTS, GARRISON_POINTS, GARRISON_QUIET, EXPECTED_CO
         JOINER_POINTS, JOINER_DUP_POINTS, SHEET_JOINERS, X_BUCKETED, SHEET_ROWS} from "./fixtures.mjs";
 // 시트 원문 사본(자동 생성 — tools/sim/04-sheet-fixture.mjs). SHEET_COMPS 를 화면과만 대조하면 같은 출처끼리의 비교라 데이터가 틀려도 통과한다.
 import {SHEET_RAW, SHEET_HEAD, SHEET_TOKENS, SHEET_RATIOS} from "./fixtures-sheet.mjs";
+// 위키 정답지(자동 생성 — tools/sim/06-wiki-fixture.mjs) · Ton 솔로 규칙(손으로 쓴 구조화된 사실) — 일반공격(솔로) 절이 쓴다
+import {WIKI_HEROES, WIKI_GUIDE, WIKI_COLLECTED} from "./fixtures-wiki.mjs";
+import {TON_SOLO_VIDEO, SOLO_FACTS} from "./fixtures-solo.mjs";
 import {PARTS, bundle} from "../build.mjs";
 import {boot} from "./dom.mjs";
 import {existsSync, readdirSync, statSync} from "node:fs";
@@ -47,7 +50,10 @@ function note(t) { console.log("   " + t); }
 
 // ── 로더 ───────────────────────────────────────────────────────────────
 const EXPORTS = "LANG,L,HN,CN,STR,HEROES,SLOTS,ORDER,byId,wpct,norm,tgtRatio,DW,dmgShare," +
-  "NA_SHARE,twoStat,anVal,atoms,scoreAtoms,chanceEV,bestJoiners,joinerRules,sig,EXCL,ATK_B,DEF_B,W_DEF,GWEN_EFF,MIA_TYPE_MIN,tgtName,tgtStat,COUNTERS,BAND_TOL,ROW_TOL,MECH,dist,sheetVerdict,garrisonVerdict,eVal,eK,eAdd,xShare,nCls,matchComp,matchComps,compRivals,nearComps,SHEET_COMPS";
+  "NA_SHARE,twoStat,anVal,atoms,scoreAtoms,chanceEV,bestJoiners,joinerRules,sig,EXCL,ATK_B,DEF_B,W_DEF,GWEN_EFF,MIA_TYPE_MIN,tgtName,tgtStat,COUNTERS,BAND_TOL,ROW_TOL,MECH,dist,sheetVerdict,garrisonVerdict,eVal,eK,eAdd,xShare,nCls,matchComp,matchComps,compRivals,nearComps,SHEET_COMPS," +
+  "WIKI_AT,WIKI_GEN,WIKI_GEN_EX,WIKI_DAY,SOLO_NOTE,SOLO_WQ,SOLO_SRC,SOLO_BASES,SOLO_BASE_DEF,SOLO_LH,SOLO_SKILL,SOLO_TOP,SOLO_CLS,soloMaxGen,wikiStat," +
+  "soloTrigDead,soloAtoms,soloF,soloStat,soloScore,soloTable,soloRank,soloSlotRank,soloUnscored,soloSkill,soloLife,soloRules," +
+  "TROOP_T10,TROOP_AT,TROOP_FC_SKILL,SOLO_FCS,SOLO_FC_DEF,soloW";
 function load(lang) {
   const code = src("i18n.js") + src("data.js") + src("engine.js") +
     "\n;globalThis.__api={" + EXPORTS + "};\n";
@@ -88,12 +94,21 @@ const STATS = new Set(["Attack", "Defense", "Lethality", "Health"]);
 const ids = E.HEROES.map(h => h.id);
 ok(new Set(ids).size === ids.length, "id 중복 없음",
    ids.filter((x, i) => ids.indexOf(x) !== i).join(","));
-ok(E.HEROES.length === 61, "영웅 61명", "실제 " + E.HEROES.length);
+ok(E.HEROES.length === 64, "영웅 64명 (에픽 9 + Gen 1~18 각 3명)", "실제 " + E.HEROES.length);
+{
+  // #gcap 의 세대 옵션은 데이터의 최대 세대에서 센다 — 글자로 박아 두면 새 세대를 넣을 때 그 자리를 놓친다(Gen 18 이 그랬다)
+  const maxGen = Math.max(...E.HEROES.map(h => h.gen || 0));
+  const opts = [...boot("ko").el("gcap").innerHTML.matchAll(/<option value="(\d+)"/g)].map(m => +m[1]).filter(v => v !== 99);
+  ok(opts.length === maxGen && Math.max(...opts) === maxGen && opts.every((v, i) => v === i + 1),
+     "#gcap 세대 옵션이 1~데이터 최대 세대(" + maxGen + ")와 같다", opts.join(","));
+  const g18 = E.HEROES.filter(h => h.gen === 18).map(h => h.id + ":" + h.cls).sort().join(",");
+  ok(g18 === "aisha:marksman,jordan:infantry,nikola:lancer", "Gen 18 = 요툰(보) · 니콜라(창) · 아이시아(궁)", g18);
+}
 
 const errs = [];
 for (const h of E.HEROES) {
   if (!CLS.has(h.cls)) errs.push(h.id + ": cls=" + h.cls);
-  if (!(h.gen >= 0 && h.gen <= 17)) errs.push(h.id + ": gen=" + h.gen);
+  if (!(h.gen >= 0 && h.gen <= 18)) errs.push(h.id + ": gen=" + h.gen);
   if (!h.kr || !h.en) errs.push(h.id + ": kr/en 누락");
   if (h.rar === "epic") {
     if (h.exp.length !== 2) errs.push(h.id + ": 에픽인데 원정스킬 " + h.exp.length + "개");
@@ -2045,6 +2060,30 @@ section("보병 전용 몫 — 플린트 · 아모세 (2026-11-13)");
        "계산 가정 문구가 보병 전용 딜 스킬 제외와 그 영웅(플린트·아모세·헥터·헤르보르)을 적는다", who.join(",")); }
 }
 
+// ── 랠리 화면 병종 스탯 표 — 위키 T10 (2026-11-20 · 사용자 결정) ─────────────
+// 「실제 병종 메커니즘」 안내의 병종 스탯 표(MECH.stat)는 일반공격과 같은 위키 표(TROOP_T10 · 불의 수정 없음)에서 숫자를 읽는다.
+// 그 전에는 사수 행이 14/10/10/15 로 박혀 있어 위키 캡처(13/9/9/14)와 달랐다. 기대값은 캡처를 글자로 옮긴 것이다(엔진에 묻지 않는다).
+section("랠리 화면 병종 스탯 표 — 위키 T10");
+{
+  const WANT = [["10", "13", "15", "10"], ["13", "11", "11", "14"], ["13", "9", "9", "14"]];
+  for (const [lang, rowTh] of [["ko", "배치"], ["en", "Row"]]) {
+    // 그 안내는 리더에 병종 전용 스킬이 있을 때만 뜬다 — 뜨는 입력에서 본다(없으면 rows 가 비어 실패한다)
+    const html = boot(lang).leaders("ahmose", "reina", "lynn").mine([60, 40, 0]).gcap(4).render();
+    const tb = html.split('<table class="hgrid">').find(t => t.includes("<th>" + rowTh + "</th>"));
+    const rows = tb ? [...tb.split("</tbody>")[0].matchAll(/<tr><td>[^<]*<\/td><td>[^<]*<\/td>((?:<td>[^<]*<\/td>){4})<\/tr>/g)]
+      .map(m => [...m[1].matchAll(/<td>([^<]*)<\/td>/g)].map(x => x[1])) : [];
+    ok(JSON.stringify(rows) === JSON.stringify(WANT), "병종 스탯 표(" + lang + ") = 위키 T10 · 불의 수정 없음 — 보 10/13/15/10 · 창 13/11/11/14 · 사수 13/9/9/14", JSON.stringify(rows));
+    const cap = lang === "ko" ? ["불의 수정 없음 기준", "사수는 방어·체력 최저이고 공격·치명은 창병과 같습니다"] : ["no Fire Crystal", "same attack and lethality as lancers"];
+    ok(cap.every(s => html.includes(s)) && !/사수는 공격·치명 최고|Marksmen top attack/.test(html), "병종 스탯 표 아래 문구(" + lang + ")가 위키 값에 맞다 — 옛 「사수는 공격·치명 최고」 없음", cap.filter(s => !html.includes(s)).join(" | "));
+  }
+  // 표 아래 문구가 숫자와 맞는가 — 보병 방어·체력 최고 · 공격·치명 최저 · 사수 방어·체력 최저 · 공격·치명은 창병 = 사수
+  const u = c => E.TROOP_T10[c][0], CLS3 = ["infantry", "lancer", "marksman"];
+  const top = (k, c) => CLS3.every(d => d === c || u(c)[k] > u(d)[k]), bot = (k, c) => CLS3.every(d => d === c || u(c)[k] < u(d)[k]);
+  ok(top(1, "infantry") && top(2, "infantry") && bot(0, "infantry") && bot(3, "infantry") && bot(1, "marksman") && bot(2, "marksman") &&
+     u("lancer")[0] === u("marksman")[0] && u("lancer")[3] === u("marksman")[3],
+     "병종 스탯 표 아래 문구(보병 방어·체력 최고 · 공격·치명 최저 · 사수 방어·체력 최저 · 공격·치명은 창병과 같음)가 표의 숫자와 맞는다", CLS3.map(c => u(c).join("/")).join(" · "));
+}
+
 // ── 편성 저장 · 이전 편성 (2026-11-11) ──────────────────────────────────
 // 마지막 편성은 다음에 열었을 때 그대로 되살아나고, 그 전에 조합했던 편성은 칩 목록으로 남는다(src/render.js 「편성 저장 · 이전 편성」).
 // 기본 스텁에는 localStorage 도 타이머도 없다 — 위의 모든 절이 그 상태로 돌았으니 "저장이 막혀도 계산은 돈다" 는 이미 검사된 셈이고,
@@ -2244,20 +2283,1247 @@ section("편성 저장 · 이전 편성");
     ok(chips(a) === 2, "걸러진 목록만 칩으로 나온다", String(chips(a)));
     // 세대는 숫자로 고쳐 쓴다 — "007" 을 그대로 넣으면 select 에 없는 옵션이라 칸이 빈다(독립 검증이 변조 저장값으로 잡았다)
     const gOf = g => a.js("luClean(" + JSON.stringify({m: "rally", l: ["", "", ""], w: ["", "", ""], r: ["", "", ""], e: ["", "", ""], g}) + ").g");
-    ok(gOf("007") === "7" && gOf("17") === "17" && gOf("99") === "99" && gOf("18") === "99" && gOf("0") === "99" && gOf("x") === "99" && gOf(6) === "6",
-       "서버 세대는 select 옵션 값 그대로(1~17 · 99)로만 되살린다", [gOf("007"), gOf("17"), gOf("18"), gOf("0"), gOf(6)].join(","));
+    const mg = Math.max(...E.HEROES.map(h => h.gen || 0)), top = String(mg), over = String(mg + 1);
+    ok(gOf("007") === "7" && gOf(top) === top && gOf("99") === "99" && gOf(over) === "99" && gOf("0") === "99" && gOf("x") === "99" && gOf(6) === "6",
+       "서버 세대는 select 옵션 값 그대로(1~데이터 최대 세대 · 99)로만 되살린다",[gOf("007"), gOf(top), gOf(over), gOf("0"), gOf(6)].join(","));
   }
 
   // ── 소스 규칙 ──
   {
     const src = readFileSync(join(ROOT, "src", "render.js"), "utf8");
     const uses = src.split("\n").filter(l => /localStorage\./.test(l));
-    ok(uses.length === 2 && uses.every(l => /try\{/.test(l)), "render.js 의 localStorage 접근은 읽기·쓰기 한 곳씩이고 둘 다 try 안이다", uses.map(l => l.trim().slice(0, 60)).join(" | "));
+    // 편성(luRead · luWrite)과 보유 영웅 풀(ownRead · ownWrite · 2026-12-03) — 저장소마다 읽기·쓰기 한 곳씩
+    const fnOf = l => (/function (\w+)\(/.exec(l) || /^\s*(try)/.exec(l) || [, "?"])[1];
+    ok(uses.length === 4 && uses.every(l => /try\{/.test(l)) && ["luRead|try", "luWrite", "ownRead", "ownWrite"].every(n => uses.some(l => new RegExp("^(" + n + ")$").test(fnOf(l)))),
+       "render.js 의 localStorage 접근은 저장소마다 읽기·쓰기 한 곳씩(luRead · luWrite · ownRead · ownWrite)이고 전부 try 안이다", uses.map(l => l.trim().slice(0, 60)).join(" | "));
     ok(/LU_TIMER=setTimeout\(\(\)=>\{LU_TIMER=null;if\(luBusy\(\)\)luArm\(\);else LU_SETTLED=true;\},HIST_SETTLE_MS\)/.test(src), "머무는 시간 타이머의 콜백은 표시만 바꾸거나 다시 잴 뿐이다(DOM · 저장소를 건드리는 코드가 들어가면 안 된다)");
     const busy = (src.match(/function luBusy\(\)\{[^\n]*/) || [""])[0];
     ok(busy && !/innerHTML|\.value\s*=|\.open\s*=|luWrite|histDraw/.test(busy), "픽커가 열렸는지는 읽기만 한다", busy.slice(0, 120));
     ok(/ev\.detail>1\)return/.test(src), "칩 불러오기는 더블클릭의 둘째 클릭을 버린다");
     ok(/<div id="hist"><\/div>/.test(readFileSync(join(ROOT, "src", "part1.html"), "utf8")), "이전 편성 자리(#hist)가 입력 패널에 있다");
+  }
+}
+
+// ── 일반공격(솔로 행군) — 스킬 × 스탯 순위 (2026-11-17) ───────────────────
+// 대조할 시트가 없는 계산이다. 그래서 세 갈래로 지킨다: ① 위키 정답지(fixtures-wiki — 자동 생성)와 데이터 대조
+// ② 식을 손으로 다시 쓴 골든 · 브루트포스 ③ Ton 솔로 규칙(fixtures-solo — 구조화한 사실). 독립 구현 대조는 tools/sim/05-solo.mjs.
+// SOLO_SKILL(엔진의 상수 하나)이 [SKILL, VSTROOP] 이면 Ton 사실을, [] 이면 그때 잰 값을 기대한다 — 사용자 결정이 바뀌어도 이 절을 고칠 일이 없게.
+section("공유 — 채팅용 복사 · 편성 링크 (2026-12-03)");
+{
+  // 남의 조합을 상담하는 도구라 결과를 건네는 길이 있어야 한다(벤치마크 Q1 · Q2). 지키는 것:
+  //   ① 채팅용 글이 **화면의 카드와 같은 값**이다 — 시트 줄 = 시트 카드 기본 조합, 계산 줄 = 계산 카드 넷 · 배율
+  //   ② 시트 줄과 계산 줄을 섞지 않는다 — 라벨이 다르고 배율(×)은 계산 줄에만 있다
+  //   ③ 링크 하나로 같은 화면이 열린다(왕복) · 변조된 링크는 luClean 이 걸러 계산이 안 죽는다
+  //   ④ 링크로 열어도 내 마지막 편성은 이전 편성 칩으로 남고, 주소창에서 편성 값은 걷힌다
+  const ids = s => [...s.matchAll(/heroes\/([a-z-]+)\.webp/g)].map(m => m[1]);
+  const chat = a => { a.js("shareCopy('chat')"); return a.el("shareBox").value; };
+  const recOf = html => { const s = html.slice(html.indexOf('id="rec"')); const b = /<p><b>([\s\S]*?)<\/b><\/p>/.exec(s);
+    return {ids: b ? ids(b[1]) : [], v: (/(?:전투 배율|Combat multiplier) ×([\d.]+)/.exec(s) || [0, ""])[1]}; };
+  const sheetMain = html => { const s = html.slice(html.indexOf('id="sheet"')).split('class="jcol"')[0];
+    return s.split('<div class="srow">').slice(1).map(b => { const m = /data-k="main">([\s\S]*?)<\/div>/.exec(b);
+      return m ? m[1].split('<span class="hc').slice(1).filter(c => !/hc free/.test('<span class="hc' + c)).map(c => ids(c)) : []; }); };
+  const HN = (lang, id) => run(lang === "en" ? CTX_EN : CTX_KO, "HN(byId[" + JSON.stringify(id) + "])");
+
+  // ── ① ② 골든 — G8 제로니모·미아·브레들리 48/4/48 (시트 Offense 행) ──
+  {
+    const a = boot("ko").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]);
+    const html = a.render(), t = chat(a).split("\n"), rec = recOf(html);
+    ok(t.length === 4 && /^⚔️ 공성 · /.test(t[0]) && /^📋 시트 조합\(원문\): /.test(t[1]) && /^🧮 계산 추천/.test(t[2]) && /^🔗 /.test(t[3]),
+       "채팅용 글은 머리 · 시트 줄 · 계산 줄 · 링크 순서다", t.join(" | "));
+    ok(t[0] === "⚔️ 공성 · 제로니모 / 미야 / 브레들리 · 병비 48/4/48 · Gen 8 이하", "머리 줄 — 모드 · 리더 · 병비 · 세대 (골든)", t[0]);
+    ok(t[1] === "📋 시트 조합(원문): 노라 · 노라 · 노라 · 헨드릭 — 대안 “or 25%”", "시트 줄은 시트 카드의 기본 조합 원문 그대로 · 자유 문구 대안은 따옴표 (골든)", t[1]);
+    ok(t[2] === "🧮 계산 추천(우리 공식 · 시트 등재만): " + rec.ids.map(id => HN("ko", id)).join(" · ") + " — 전투 배율 ×" + rec.v && rec.ids.length === 4,
+       "계산 줄은 계산 카드(#rec)의 넷과 배율 그대로", t[2] + " / " + rec.ids.join());
+    ok(!/×/.test(t[1]) && /×/.test(t[2]), "배율(×)은 계산 줄에만 있다 — 시트 줄에 우리 공식 값을 섞지 않는다");
+    ok(a.el("shareBox").hidden === false && /막혀/.test(a.el("shareMsg").textContent),
+       "자동 복사가 없는 환경이면 상자에 글을 띄우고 직접 복사하라고 적는다", a.el("shareMsg").textContent);
+    // 결과가 바뀌면 방금 복사한 글은 묵은 것이다 — 상자 · 안내를 지운다. 결과가 같으면(포커스 이동 등) 그대로 둔다
+    a.render();
+    ok(a.el("shareBox").hidden === false && a.el("shareBox").value !== "", "같은 결과로 다시 계산하면 복사한 글을 그대로 둔다");
+    a.mine([50, 0, 50]); a.render();
+    ok(a.el("shareBox").hidden === true && a.el("shareMsg").textContent === "", "결과가 바뀌면 복사한 글 · 안내를 지운다");
+    // 영어
+    const e = boot("en").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]); e.render();
+    const te = chat(e);
+    ok(!/[가-힣]/.test(te) && /^⚔️ Rally · Jeronimo \/ Mia \/ Bradley/.test(te) && /📋 Sheet set \(as written\): Norah · Norah · Norah · Hendrik/.test(te),
+       "영어 화면의 채팅용 글에 한글이 없다", te.split("\n")[1]);
+  }
+
+  // ── 시트 60행 스윕 — 채팅용 글이 화면과 같은가 (한 · 영) ──
+  {
+    const comps = JSON.parse(run(CTX_KO, "JSON.stringify(SHEET_COMPS)"));
+    let bad = [], badEn = [], twoRows = 0;
+    for (const c of comps) {
+      const lead = c.l.map(x => x[0]), r = c.rs[0];
+      for (const lang of ["ko", "en"]) {
+        const a = boot(lang).leaders(...lead).gcap(c.g).mine(r), html = a.render(), t = chat(a).split("\n");
+        const rec = recOf(html), sm = sheetMain(html);
+        const sl = t.filter(x => x.startsWith("📋")), cl = t.filter(x => x.startsWith("🧮"));
+        const near = /data-k="near"/.test(html);
+        const calcOk = cl.length === 1 && cl[0].endsWith("×" + rec.v) && rec.ids.every(id => cl[0].includes(HN(lang, id)));
+        const sheetOk = near ? sl.length === 1 && /(행 없음|no row)/.test(sl[0])
+          : sl.length === sm.length && sl.every((x, i) => !/×/.test(x) && sm[i].every(cell => cell.every(id => x.includes(HN(lang, id)))));
+        if (sm.length > 1 && lang === "ko") twoRows++;
+        if (!(calcOk && sheetOk)) bad.push(lang + " G" + c.g + " " + c.lb);
+        if (lang === "en" && /[가-힣]/.test(t.join("\n"))) badEn.push(c.lb);
+      }
+    }
+    ok(bad.length === 0, "시트 60행 × 한·영 — 시트 줄 수 · 이름이 시트 카드와, 계산 줄이 계산 카드와 같다", bad.slice(0, 4).join(" ; "));
+    ok(twoRows >= 1, "시트가 답을 둘 적은 편성에서는 시트 줄도 둘이다(번호를 붙여) — 그 편성이 스윕에 있다", String(twoRows));
+    ok(badEn.length === 0, "영어 채팅용 글 60행에 한글이 없다", badEn.slice(0, 3).join(" ; "));
+  }
+
+  // ── 시트에 행이 없는 편성 · 수성 · 리더 0명 · 일반공격 ──
+  {
+    const a = boot("ko").leaders("ahmose", "philly", "lynn").gcap(99).mine([60, 40, 0]), html = a.render(), t = chat(a).split("\n");
+    ok(/data-k="near"/.test(html) && /^📋 시트: 이 편성의 행 없음 \(같은 리더가 다른 병비로 있음: /.test(t[1]),
+       "병비만 다른 시트 행이 있으면 시트 줄이 '행 없음' 과 그 병비를 적는다(시트 조합을 지어내지 않는다)", t[1]);
+    const n = boot("ko").leaders("jordan", "nikola", "aisha").gcap(99).mine([40, 20, 40]); n.render();
+    ok(chat(n).split("\n")[1] === "📋 시트: 이 편성의 행 없음", "시트에 없는 편성 — 시트 줄은 '행 없음' 한마디", chat(n).split("\n")[1]);
+    const d = boot("ko").mode("defender").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]); d.render();
+    ok(/^🛡️ 수성 · /.test(chat(d)), "수성 모드의 머리 줄은 🛡️ 수성", chat(d).split("\n")[0]);
+    const z = boot("ko").leaders("", "", ""); z.render(); z.js("shareCopy('chat')");
+    ok(z.el("shareBox").hidden === true && /리더를 한 명 이상/.test(z.el("shareMsg").textContent), "리더가 없으면 복사할 글이 없다고 적는다(빈 글을 복사하지 않는다)");
+    const s = boot("ko").mode("solo").leaders("aiden", "bertha", "bradley").gcap(18).mine([60, 40, 0]), sh = s.render(), st = chat(s).split("\n");
+    const top1 = (/id="soloRank"[\s\S]*?<tbody>([\s\S]*?)<\/tr>/.exec(sh) || [0, ""])[1], rank = (/data-k="rank">([\s\S]*?)<\/span>/.exec(sh) || [0, ""])[1].replace(/<[^>]+>/g, "");
+    ok(/^🏃 일반공격 · 병비 60\/40\/0 · /.test(st[0]) && st[1] === "🥇 1위: " + ids(top1).map(id => HN("ko", id)).join(" · "),
+       "일반공격 채팅용 글 — 1위 줄은 순위표 첫 행과 같다", st.slice(0, 2).join(" | "));
+    ok(/^🙋 내 조합: 에이단 · 베르타 · 브레들리 — /.test(st[2]) && st[2].includes(rank.replace(/\s+/g, "")) && !/시트/.test(st.join("\n")),
+       "일반공격 — 내 조합 줄은 화면의 순위와 같고, '시트' 라는 말이 없다", st[2] + " / " + rank);
+  }
+
+  // ── ③ 링크 왕복 — 링크 하나로 같은 화면 ──
+  {
+    const linkBoot = (url, g = {}) => boot("ko", Object.assign({location: {search: url.slice(url.indexOf("?")), href: url}, URL}, g), {reset: false});
+    const cases = [
+      a => a.mode("rally").leaders("jeronimo", "mia", "bradley").gear(8).gcap(8).mine([48, 4, 48]).enemy([60, 40, 0]),
+      a => a.mode("defender").leaders("logan", "philly", "zinman").gear(6).gcap(3).mine([60, 40, 0]),
+      a => a.mode("solo").leaders("aiden", "", "bradley").gcap(17).mine([50, 20, 30]).soloBase(900).soloFc(5),
+    ];
+    cases.forEach((f, i) => {
+      const a = f(boot("ko")); if (i === 0) a.js("document.getElementById('skHeavy').checked=true");
+      const html = a.render(), url = a.js("shareUrl()"), st = a.js("JSON.stringify(luState())");
+      const b = linkBoot(url);
+      ok(b.js("JSON.stringify(luState())") === st && b.el("out").innerHTML === html,
+         "링크 왕복 " + (i + 1) + " — 링크로 연 입력칸 · 결과가 원래 화면과 글자까지 같다", url);
+    });
+    const u = boot("ko").leaders("jeronimo", "mia", "bradley").gcap(8).js("shareUrl()");
+    ok(u === "https://x/?m=rally&l=jeronimo,mia,bradley&w=10,10,10&r=48,4,48&g=8", "링크 모양 — 기본값이 아닌 것만 붙이고(상대 병비 · 토글 · 일반공격 값) 쉼표는 그대로", u);
+    // 변조된 링크 — 없는 영웅 · 병종이 안 맞는 영웅 · 범위 밖 숫자 · 엉뚱한 모드/세대
+    let threw = null, b = null;
+    try { b = linkBoot("https://x/?m=hack&l=nobody,flint,bradley&w=99,-3,x&r=-5,40,60&g=007&e=1,2&fc=77&b=5"); } catch (e) { threw = e; }
+    const s = b && JSON.parse(b.js("JSON.stringify(luState())"));
+    ok(!threw && s.m === "rally" && s.l.join() === ",,bradley" && s.w.join() === "10,0," && s.r.join() === "0,40,60" && s.g === "7" && s.e.join() === "1,2," && /id="sheet"/.test(b.el("out").innerHTML),
+       "변조된 링크는 luClean 이 걸러 연다 — 계산이 죽지 않는다", threw ? String(threw) : JSON.stringify(s));
+    // l 이 없으면 링크가 아니다 — 저장된 마지막 편성으로 연다
+    const KEY = "wos-calc:comp:v1", mk = init => { const m = new Map(Object.entries(init)); return {getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), raw: () => m.get(KEY)}; };
+    const cur = {m: "rally", l: ["hector", "norah", "lynn"], w: ["10", "10", "10"], r: ["50", "20", "30"], e: ["", "", ""], g: "5", sk: 0};
+    const ls1 = mk({[KEY]: JSON.stringify({v: 1, cur, hist: []})});
+    const c = linkBoot("https://x/?lang=ko&m=rally&g=8", {localStorage: ls1});
+    ok(c.el("hInf").value === "hector" && c.el("gcap").value === "5", "리더(l)가 없는 주소는 링크로 치지 않는다 — 저장된 편성으로 연다");
+    // ④ 링크로 열면 내 편성은 이전 편성 칩으로 남고, 주소창에서 편성 값만 걷힌다
+    const calls = [], ls2 = mk({[KEY]: JSON.stringify({v: 1, cur, hist: []})});
+    const u0 = "https://x/?lang=ko&m=rally&l=jeronimo,mia,bradley&r=48,4,48&g=8#top", loc = {search: u0.slice(u0.indexOf("?"), u0.indexOf("#")), href: u0};
+    // 진짜 브라우저처럼 replaceState 가 주소를 바꾼다 — 뒤에 오는 탭 전환(gearShowTab)도 바뀐 주소에서 읽는다
+    const d = boot("ko", {URL, location: loc, localStorage: ls2, history: {replaceState: (x, y, z) => { calls.push(String(z)); loc.href = String(z); loc.search = new URL(String(z)).search; }}}, {reset: false});
+    const sv = JSON.parse(ls2.raw());
+    ok(d.el("hInf").value === "jeronimo" && sv.cur.l.join() === "jeronimo,mia,bradley" && sv.hist.length === 1 && sv.hist[0].l.join() === "hector,norah,lynn",
+       "링크 편성이 마지막 편성이 되고, 그 전 내 편성은 이전 편성에 들어간다", JSON.stringify(sv.hist.map(x => x.l)));
+    ok(/class="hgo" data-k="rally\|hector,norah,lynn\|50\/20\/30\|5"/.test(d.el("hist").innerHTML), "그 전 편성이 칩으로 보인다 — 눌러서 되돌아갈 수 있다");
+    ok(calls.length >= 1 && calls.every(c => c === "https://x/?lang=ko#top"), "주소창에서는 편성 값만 걷고 lang · 해시는 남긴다", calls.join(" ; "));
+    ok(d.js("LU_SETTLED") === true, "링크로 연 편성은 머문 것으로 친다 — 고치고 떠나면 이전 편성에 남는다");
+    // 저장된 편성이 없는 브라우저(처음 연 사람)에서도 — 위 경우는 저장값이 있어서 "되살린 편성" 규칙만으로도 참이 된다
+    const ls5 = mk({}), e = linkBoot("https://x/?l=jeronimo,mia,bradley&r=48,4,48&g=8", {localStorage: ls5});
+    const settled = e.js("LU_SETTLED");
+    e.js("document.getElementById('hInf').value='logan';luTrack()");
+    const h5 = JSON.parse(ls5.raw()).hist;
+    ok(settled === true && h5.length === 1 && h5[0].l.join() === "jeronimo,mia,bradley",
+       "저장값이 없어도 링크 편성은 머문 것 — 리더를 바꾸면 링크 편성이 이전 편성 칩으로 남는다", settled + " " + JSON.stringify(h5.map(x => x.l)));
+    // 같은 편성 링크를 다시 열면 칩이 늘지 않는다
+    const ls3 = mk({[KEY]: JSON.stringify({v: 1, cur: Object.assign({}, cur, {l: ["jeronimo", "mia", "bradley"], r: ["48", "4", "48"], g: "8"}), hist: []})});
+    linkBoot("https://x/?l=jeronimo,mia,bradley&r=48,4,48&g=8", {localStorage: ls3});
+    ok(JSON.parse(ls3.raw()).hist.length === 0, "지금 편성과 같은 링크를 열면 이전 편성이 늘지 않는다");
+  }
+  // 공유 절은 입력을 읽기만 한다 — 저장소 · 클립보드 접근이 try 안에 있다
+  {
+    const r = src("render.js"), sec = r.slice(r.indexOf("// ── 공유 —"), r.indexOf("// ── 셀렉트 재구성"));
+    ok(/try\{p=typeof navigator/.test(sec) && !/localStorage/.test(sec) && !/innerHTML/.test(sec),
+       "공유 절은 클립보드 접근을 try 로 감싸고, 저장소에 직접 손대지 않으며(luRead/luWrite 경유), #out 을 건드리지 않는다");
+  }
+}
+
+section("보유 영웅 풀 — 「🎒 보유 영웅으로」 카드 (2026-12-03)");
+{
+  // 벤치마크 M1 · 소유자 결정: 내 계정 하나의 명단(보유 수 없음) · 후보는 시트 조이너 명단 안 · 넷에 못 든 영웅은 「대기」 · localStorage · 링크에 안 넣음.
+  // 지키는 것: ① 풀이 비면 카드가 없다 ② 같은 방법(포화를 보며 한 명씩) · 한 영웅 한 장 ③ #rec · #recAll 은 풀을 모른다
+  //           ④ 채팅용 줄이 카드와 같다 · 링크에는 안 든다 ⑤ 저장값 정리 ⑥ 일반공격 · 영어
+  const ids = s => [...s.matchAll(/heroes\/([a-z-]+)\.webp/g)].map(m => m[1]);
+  const card = html => { const i = html.indexOf('id="recOwn"'); return i < 0 ? null : html.slice(i, html.indexOf('data-k="ownscope"', i)); };
+  const picks = c => { const b = /<p><b>([\s\S]*?)<\/b><\/p>/.exec(c); return b ? ids(b[1]) : []; };
+  const multOf = c => +((/(?:전투 배율|Combat multiplier) ×([\d.]+)/.exec(c) || [0, "0"])[1]);
+  const recIds = html => { const s = html.slice(html.indexOf('id="rec"')); const b = /<p><b>([\s\S]*?)<\/b><\/p>/.exec(s); return b ? ids(b[1]) : []; };
+  const block = (html, id) => { const i = html.indexOf('id="' + id + '"'); return i < 0 ? "" : html.slice(i, html.indexOf("</p></div>", i)); };   // 카드의 마지막 문단까지(표 안의 </div><p 와 헷갈리지 않게)
+  const SHEETJ = run(CTX_KO, "HEROES.filter(h=>h.s).map(h=>h.id)");
+  const G8 = () => boot("ko").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]);
+  const MINE = ["jessie", "jasser", "seoyoon", "hendrik", "philly", "reina", "lynn", "norah", "patrick"];
+
+  // ① 풀이 비면 카드 · 채팅 줄이 없다
+  {
+    const a = G8(), html = a.render(); a.js("shareCopy('chat')");
+    ok(card(html) === null && !/🎒/.test(a.el("shareBox").value), "보유 영웅을 안 담으면 「보유 영웅으로」 카드도 채팅 줄도 없다");
+  }
+  // ② 골든 — G8 제로니모 · 미아 · 브레들리 48/4/48 · 담은 9명
+  {
+    const a = G8(); a.js("OWN=" + JSON.stringify(MINE));
+    const html = a.render(), c = card(html);
+    ok(c && picks(c).join() === "patrick,hendrik,norah,philly" && multOf(c) === 2.345,
+       "골든 — 담은 9명에서 패트릭 · 헨드릭 · 노라 · 필리 ×2.345 (계산 추천의 둘째 노라 대신 필리 — 한 영웅 한 장)", c && picks(c).join() + " ×" + multOf(c));
+    ok(/계산 추천\(시트 등재 전체\) 대비 -0\.4%/.test(c), "계산 추천(×2.353) 대비 차이를 적는다", (/대비 [^<]*/.exec(c) || [""])[0]);
+    const w = (/data-k="wait">([\s\S]*?)<\/ul>/.exec(c) || ["", ""])[1].split("<li>").slice(1).map(x => x.replace(/<[^>]+>/g, "").trim());
+    ok(w.length === 5 && w[0] === "제시 — 단독 ×1.200 · 필리 대신 넣으면 ×2.325 (-0.8%)" && w[2] === "서윤 — 단독 ×1.167 · 필리 대신 넣으면 ×2.261 (-3.6%)",
+       "대기 — 담았지만 넷에 못 든 다섯 명 · 단독 배율 · 가장 덜 깎이는 맞교환과 그 차이 (골든)", w.join(" | "));
+    a.js("shareCopy('chat')");
+    const line = a.el("shareBox").value.split("\n").filter(l => /^🎒/.test(l));
+    ok(line.length === 1 && line[0] === "🎒 보유 영웅으로(담은 영웅 안에서 · 한 영웅 한 장): 패트릭 · 헨드릭 · 노라 · 필리 — 전투 배율 ×2.345",
+       "채팅용 글에 보유 영웅 줄 — 카드와 같은 넷 · 같은 배율 · 시트 줄 · 계산 줄과 따로", line.join(" | "));
+    ok(!/own|jessie,jasser/.test(a.js("shareUrl()")), "링크에는 보유 영웅이 안 들어간다(기본값 · 소유자 결정)", a.js("shareUrl()"));
+    // 일부만 담았을 때 — 명단 전부를 담은 아래 스윕에서는 풀이 안 좁아져 "#rec 이 보유 풀을 쓴다" 를 못 가린다
+    //   #rec 의 넷(패트릭 · 헨드릭 · 노라)을 하나도 안 담은 명단이라야 갈린다
+    const h0 = G8().render(), z = G8(); z.js('OWN=["jessie","seoyoon","philly","reina"]'); const hz = z.render();
+    ok(card(hz) && block(h0, "rec") === block(hz, "rec") && block(h0, "recAll") === block(hz, "recAll") && recIds(hz).join() === "patrick,hendrik,norah,norah",
+       "#rec 의 영웅을 하나도 안 담아도 #rec · #recAll 은 그대로다 — 계산 추천은 보유 풀을 모른다", recIds(hz).join());
+  }
+  // ③ 시트 60행 스윕 — 담은 풀 = 시트 조이너 명단 전부면 #rec 과 같은 방법이라, #rec 에 겹친 영웅이 없는 행에서는 넷이 같아야 한다.
+  //    #rec · #recAll 은 풀을 모른다 — 담기 전후로 두 카드가 글자까지 같다. 보유 카드는 같은 영웅을 두 번 안 넣는다.
+  {
+    let same = 0, n = 0, rep = 0;
+    const bad = [], leak = [], twice = [];
+    E.SHEET_COMPS.forEach(c => {
+      const mk = () => boot("ko").leaders(c.l[0][0], c.l[1][0], c.l[2][0]).gcap(c.g).mine(c.rs[0]);
+      const h0 = mk().render(), a = mk(); a.js("OWN=" + JSON.stringify(SHEETJ));
+      const h1 = a.render(), k = card(h1), p = k ? picks(k) : [], r = recIds(h1), tag = "G" + c.g + " " + c.lb;
+      if (block(h0, "rec") !== block(h1, "rec") || block(h0, "recAll") !== block(h1, "recAll")) leak.push(tag);
+      if (new Set(p).size !== p.length) twice.push(tag);
+      if (new Set(r).size === r.length) { n++; if (p.join() === r.join()) same++; else bad.push(tag + " " + p.join() + " vs " + r.join()); } else rep++;
+    });
+    ok(n >= 30 && same === n, "시트 명단을 전부 담으면 — #rec 에 겹친 영웅이 없는 " + n + "행에서 보유 카드의 넷이 #rec 과 같다", bad.slice(0, 3).join(" ; "));
+    ok(rep >= 5, "#rec 이 노라 · 패트릭을 두 장 넣는 행(" + rep + "행)도 있다 — 거기서는 보유 카드가 한 장만 넣어 갈린다(검사가 헛돌지 않게)");
+    ok(!twice.length, "보유 카드는 어느 행에서도 같은 영웅을 두 번 넣지 않는다", twice.slice(0, 3).join(" ; "));
+    ok(!leak.length, "보유 영웅을 담아도 #rec · #recAll 카드는 글자까지 그대로다(60행)", leak.slice(0, 3).join(" ; "));
+  }
+  // 대기 사유 — 서버 세대 밖 · 이 편성에서 값 없음 · 넷이 안 찼을 때
+  {
+    const a = G8().gcap(5); a.js('OWN=["hendrik","norah","patrick"]');
+    const c = card(a.render());
+    ok(/헨드릭 <span class="cap">— Gen 8 — 고른 서버 세대 밖/.test(c) && picks(c).sort().join() === "norah,patrick" && /data-k="short"/.test(c),
+       "서버 세대 밖 영웅은 대기에 사유를 적고, 값 있는 영웅이 넷보다 적으면 그만큼만 넣고 그렇다고 적는다", picks(c).join());
+    // 값이 0 인 영웅 — 병종 한정 S1 의 대상 병종이 0% 인 병비에서 찾는다
+    const b = boot("ko").leaders("jeronimo", "mia", "bradley").gcap(99);
+    let found = null;
+    for (const r of [[100, 0, 0], [0, 100, 0], [0, 0, 100], [50, 50, 0], [50, 0, 50], [0, 50, 50]]) {
+      b.mine(r); b.js("OWN=" + JSON.stringify(SHEETJ));
+      const c2 = card(b.render()), z = (/<li>([^<]*) <span class="cap">— 이 편성에서는 값이 없습니다/.exec(c2) || [])[1];
+      if (z) { found = r.join("/") + " " + z; break; }
+    }
+    ok(found, "이 편성에서 값이 0 인 영웅은 대기에 그 사유를 적는다", found);
+  }
+  // ⑤ 저장 — 읽은 값은 전부 정리한다(없는 영웅 · 시트 명단 밖 · 중복 · 엉뚱한 형식) · 고치면 그대로 쓴다
+  {
+    const KEY = "wos-calc:own:v1", mk = init => { const m = new Map(Object.entries(init)); return {getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), raw: () => m.get(KEY)}; };
+    const own = ls => boot("ko", {localStorage: ls}, {reset: false}).js("JSON.stringify(OWN)");
+    ok(own(mk({[KEY]: JSON.stringify({v: 1, ids: ["norah", "flint", "nobody", "norah", 7, "patrick"]})})) === '["norah","patrick"]',
+       "저장값에서 없는 영웅 · 시트 조이너 명단 밖(플린트) · 중복 · 숫자를 걸러 읽는다");
+    let bad = true;
+    for (const raw of ["{", "null", "[]", '{"ids":"norah"}', '{"v":1}']) { let o = null; try { o = own(mk({[KEY]: raw})); } catch (e) { o = String(e); } if (o !== "[]") bad = false; }
+    ok(bad, "깨진 저장값은 빈 풀로 연다 — 계산이 죽지 않는다");
+    const ls = mk({}), a = boot("ko", {localStorage: ls}, {reset: false});
+    a.js('ownToggle("norah");ownToggle("patrick");ownToggle("norah");ownToggle("jessie")');
+    ok(ls.raw() === '{"v":1,"ids":["patrick","jessie"]}', "누르면 담고 다시 누르면 뺀다 — {v:1, ids} 로 저장", ls.raw());
+    ok(/aria-pressed="true"[^>]*title="패트릭"/.test(a.el("ownGrid").innerHTML) && /data-id="norah" aria-pressed="false"/.test(a.el("ownGrid").innerHTML) &&
+       /19명 중 2명 담음/.test(a.el("ownSum").innerHTML) && a.el("ownClear").hidden === false,
+       "격자 — 담은 영웅은 aria-pressed=true · 요약에 담은 수 · 「모두 해제」 보임", a.el("ownSum").innerHTML);
+    ok((a.el("ownGrid").innerHTML.match(/data-id="/g) || []).length === SHEETJ.length, "격자는 시트 조이너 명단(" + SHEETJ.length + "명)만 싣는다");
+    const b = boot("ko", {localStorage: ls}, {reset: false});
+    ok(b.js("JSON.stringify(OWN)") === '["patrick","jessie"]' && /id="recOwn"/.test(b.el("out").innerHTML), "다시 열면 담은 영웅과 카드가 그대로다");
+    b.js("ownSet([])");
+    ok(ls.raw() === '{"v":1,"ids":[]}' && !/id="recOwn"/.test(b.el("out").innerHTML) && b.el("ownClear").hidden === true, "모두 해제하면 카드가 사라진다");
+    const lc = mk({}); boot("ko", {localStorage: lc}, {reset: false}).js('ownToggle("norah")');
+    ok(lc.raw() === '{"v":1,"ids":["norah"]}' && !/"ids"/.test(lc.getItem("wos-calc:comp:v1") || ""), "보유 영웅은 편성 저장소(wos-calc:comp:v1)와 따로 저장한다");
+    ok(!lc.getItem("wos-calc:comp:v1") || !/norah/.test(JSON.stringify(JSON.parse(lc.getItem("wos-calc:comp:v1")).cur.l)), "보유 영웅을 담아도 편성 저장값의 리더는 그대로다");
+  }
+  // ⑥ 일반공격 · 영어
+  {
+    const a = boot("ko").mode("solo").leaders("aiden", "", "bradley").gcap(17).mine([50, 20, 30]); a.js("OWN=" + JSON.stringify(MINE));
+    const html = a.render(); a.js("shareCopy('chat')");
+    ok(!/recOwn/.test(html) && !/🎒/.test(a.el("shareBox").value), "일반공격에는 보유 영웅 카드 · 채팅 줄이 없다(조이너가 없는 모드)");
+    ok(/#tab-comp\.solo #own\{display:none\}/.test(src("part1.html")), "일반공격에서는 보유 영웅 칸도 감춘다(CSS)");
+    const e = boot("en").leaders("jeronimo", "mia", "bradley").gcap(3).mine([48, 4, 48]); e.js('OWN=["hendrik","norah","patrick","jessie","jasser","philly"]');
+    const c = card(e.render()) + e.el("ownGrid").innerHTML + e.el("ownSum").innerHTML; e.js("shareCopy('chat')");
+    const left = [...new Set((c + e.el("shareBox").value).match(/[가-힣][가-힣 ·]*/g) || [])].slice(0, 3);
+    ok(/With your heroes/.test(c) && /beyond the chosen server generation/.test(c) && !left.length, "영어 화면 — 카드 · 대기 · 격자 · 채팅 줄에 한글이 없다", left.join(" | "));
+    e.setLang("ko");
+    ok(/내 보유 조이너/.test(e.el("ownSum").innerHTML) && /title="노라"/.test(e.el("ownGrid").innerHTML), "언어를 바꾸면 격자 이름 · 요약도 따라간다");
+  }
+}
+
+section("결과 요약 · 버킷 배지 · 하단 바 · 수성 안내 (2026-12-03)");
+{
+  // 벤치마크 M2 · Q4 · Q3 · M3. 지키는 것:
+  //   M2 요약 줄(#jsum)이 아래 카드와 **같은 값**이다 — 시트 = 시트 카드 기본 조합(걸린 행마다) · 계산 = #rec 넷 · 배율 · (보유 카드)
+  //   Q4 배지는 계산 카드에만 · 장별 이득 표와 같은 값 · 시트 카드에는 없다
+  //   Q3 하단 바는 #rec 넷 · 배율을 싣고 #out 밖이다 · 일반공격에는 없다
+  //   M3 수성 한 줄 · 채팅 줄
+  const ids = s => [...s.matchAll(/heroes\/([a-z-]+)\.webp/g)].map(m => m[1]);
+  const HNk = (ctx, id) => run(ctx, "HN(byId[" + JSON.stringify(id) + "])");
+  const fold = a => { const o = []; a.forEach(t => { const l = o[o.length - 1]; if (l && l.t === t) l.n++; else o.push({t, n: 1}); }); return o.map(z => z.t + (z.n > 1 ? "×" + z.n : "")).join(" · "); };
+  const strip = s => s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  const jsum = html => { const i = html.indexOf('id="jsum"'); return i < 0 ? null : html.slice(i, html.indexOf("</div>", i)); };
+  const line = (j, k) => { const m = new RegExp('data-k="' + k + '">([\\s\\S]*?)</p>').exec(j || ""); return m ? strip(m[1]) : null; };
+  const recCard = html => { const s = html.slice(html.indexOf('id="rec"')); return s.slice(0, s.indexOf("</p></div>")); };
+  const chipsOf = c => { const b = /<p><b>([\s\S]*?)<\/b><\/p>/.exec(c); return b ? b[1].split('<span class="hc">').slice(1) : []; };
+  const bbs = c => chipsOf(c).map(x => (/data-bb="(\w+)"/.exec(x) || [])[1] || null);
+  const G8 = () => boot("ko").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]);
+
+  // ── M2 골든 ──
+  {
+    const a = G8(), html = a.render(), j = jsum(html);
+    ok(j && html.indexOf('id="jsum"') < html.indexOf('id="sheet"') && html.indexOf("조이너 안내") < html.indexOf('id="jsum"'), "요약 줄은 조이너 안내 제목 바로 아래 · 카드들보다 위다");
+    ok(line(j, "s") === "📋 시트 노라×3 · 헨드릭", "요약 — 시트 줄은 시트 카드 기본 조합 원문(같은 영웅은 ×N) (골든)", line(j, "s"));
+    ok(line(j, "c") === "🧮 계산 패트릭 · 헨드릭 · 노라×2 ×2.353 시트 조합 대비 +4.7%", "요약 — 계산 줄은 계산 카드 넷 · 배율 · 시트 조합 대비 (골든 · #cmp 의 +4.7% 와 같다)", line(j, "c"));
+    ok(/계산 쪽 \+4\.7%/.test(html), "같은 차이를 🔍 비교 칸도 적는다(+4.7%)");
+    ok(line(j, "o") === null && line(j, "garrison") === null, "보유 영웅을 안 담은 공성 화면에는 보유 줄 · 수성 줄이 없다");
+    a.js('OWN=["jessie","jasser","seoyoon","hendrik","philly","reina","lynn","norah","patrick"]');
+    const j2 = jsum(a.render());
+    ok(line(j2, "o") === "🎒 보유 패트릭 · 헨드릭 · 노라 · 필리 ×2.345", "보유 영웅을 담으면 보유 줄 — 「보유 영웅으로」 카드와 같은 넷 · 배율", line(j2, "o"));
+  }
+  // ── M2 스윕 — 시트 60행 × 한·영: 시트 줄 = 시트 카드 블록마다의 기본 조합 · 계산 줄 = #rec 칩 · 배율 ──
+  {
+    const bad = [];
+    for (const lang of ["ko", "en"]) {
+      const ctx = lang === "en" ? CTX_EN : CTX_KO;
+      E.SHEET_COMPS.forEach(c => {
+        const html = boot(lang).leaders(c.l[0][0], c.l[1][0], c.l[2][0]).gcap(c.g).mine(c.rs[0]).render(), j = jsum(html);
+        const sh = html.slice(html.indexOf('id="sheet"')).split('class="jcol"')[0];
+        const rows = sh.split('<div class="srow">').slice(1).map(b => { const m = /data-k="main">([\s\S]*?)<\/div>/.exec(b);
+          const cells = m ? m[1].split('<span class="hc').slice(1) : [];
+          const named = cells.filter(x => !/^ free/.test(x)).map(x => ids(x).map(id => HNk(ctx, id)).join("/"));
+          const blank = cells.some(x => /^ free/.test(x)) ? 4 - named.length : 0;
+          return fold(named) + (blank ? " · " + (lang === "en" ? "blank " : "빈칸 ") + blank : ""); });
+        const wantS = (lang === "en" ? "📋 Sheet " : "📋 시트 ") + rows.join(" | ");
+        const rc = recCard(html), want = fold(ids(chipsOf(rc).join("")).map(id => HNk(ctx, id))), v = (/(?:전투 배율|Combat multiplier) ×([\d.]+)/.exec(rc) || [])[1];
+        const gotC = line(j, "c") || "";
+        if (line(j, "s") !== wantS || !gotC.startsWith((lang === "en" ? "🧮 Calc " : "🧮 계산 ") + want + " ×" + v)) bad.push(lang + " G" + c.g + " " + c.lb + " :: " + line(j, "s") + " / " + gotC);
+      });
+    }
+    ok(!bad.length, "시트 60행 × 한·영 — 요약 줄의 시트 줄이 시트 카드 블록과, 계산 줄이 계산 카드와 같다", bad.slice(0, 2).join(" ; "));
+  }
+  // 행이 없을 때 — 📍 병비가 다른 행 / 아예 없음
+  {
+    const n = jsum(boot("ko").leaders("ahmose", "philly", "lynn").gcap(99).mine([60, 40, 0]).render());
+    ok(/^📋 시트 이 병비의 행 없음 — 같은 리더: 50\/2\/48/.test(line(n, "s") || ""), "병비만 다른 행이 있으면 그 병비를 적는다(📍 카드와 같다)", line(n, "s"));
+    const z = jsum(boot("ko").leaders("jeronimo", "lynn", "gwen").gcap(99).mine([60, 40, 0]).render());
+    ok(line(z, "s") === "📋 시트 이 편성의 행 없음" && /×[\d.]+$/.test(line(z, "c")), "시트에 행이 없으면 그렇게 적고 계산 줄만 배율을 적는다(시트 대비 % 없음)", line(z, "s") + " / " + line(z, "c"));
+    const tw = jsum(boot("ko").leaders("gatot", "sonya", "bradley").gcap(8).mine([60, 40, 0]).render());
+    ok(/\|/.test(line(tw, "s")) && !/시트 조합 대비/.test(line(tw, "c")), "시트가 답을 둘 적은 편성 — 시트 줄에 둘 다 · 어느 쪽 대비 % 도 고르지 않는다", line(tw, "s") + " / " + line(tw, "c"));
+  }
+  // ── M3 수성 ──
+  {
+    const a = boot("ko").mode("defender").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]), html = a.render();
+    ok(/주둔\(개리슨\) 조이너도 같은 공식/.test(line(jsum(html), "garrison") || ""), "수성 화면 — 요약 줄 아래에 「주둔 조이너도 같은 공식」 한 줄");
+    const r = G8(), hr = r.render();
+    ok(recCard(html) === recCard(hr), "수성과 공성의 계산 카드가 같다 — 문구가 말하는 그대로(같은 리더 · 병비)");
+    a.js("shareCopy('chat')"); const t = a.el("shareBox").value.split("\n");
+    ok(t.length === 5 && /^🛡️ 수성 · /.test(t[0]) && /^🛡️ 주둔 조이너도 같은 공식/.test(t[3]) && /^🔗 /.test(t[4]), "수성 채팅용 글 — 계산 줄 다음에 주둔 줄", t.join(" | "));
+    r.js("shareCopy('chat')");
+    ok(!/주둔/.test(r.el("shareBox").value), "공성 채팅용 글에는 주둔 줄이 없다");
+    const e = boot("en").mode("defender").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]), he = e.render(); e.js("shareCopy('chat')");
+    ok(/Garrison joiners use the same formula/.test(he + e.el("shareBox").value) && !/[가-힣]/.test(jsum(he) + e.el("shareBox").value), "영어 — 요약 · 수성 줄 · 채팅에 한글 없음");
+  }
+  // ── Q4 배지 ──
+  {
+    const a = G8(), html = a.render(), rc = recCard(html);
+    ok(bbs(rc).join() === "new,new,full,dup", "계산 카드 배지 — 패트릭 · 헨드릭 새 버킷 · 첫 노라 이미 찬 버킷(리더) · 둘째 노라 겹침 (골든)", bbs(rc).join());
+    const eff = [...(/id="effRec"[\s\S]*?<\/tbody>/.exec(html) || [""])[0].matchAll(/<tr><td>[^<]*<\/td><td>[^<]*<\/td><td>[^<]*<\/td><td>([^<]*)<\/td>/g)].map(m => m[1]);
+    ok(eff.length === 4 && eff.every((e, i) => (bbs(rc)[i] === "new") === (e === "100%")), "「새 버킷」 배지는 장별 이득 표의 효율 100% 와 같은 자리다", eff.join() + " / " + bbs(rc).join());
+    ok(!/data-bb=/.test(html.slice(html.indexOf('id="sheet"'), html.indexOf('class="jcol"'))), "시트 카드에는 배지가 없다 — 원문 그대로");
+    ok(/data-k="bbkey"[^>]*>[^<]*<b>새 버킷/.test(html) && /고르는 순서를 정하지 않습니다/.test(html), "계산 방식 접기에 배지 범례 — 표시만 하고 순서를 정하지 않는다고 적는다");
+    // 모든 계산 카드 칩에 배지가 하나씩 — 시트 60행
+    const miss = [];
+    E.SHEET_COMPS.forEach(c => { const h = boot("ko").leaders(c.l[0][0], c.l[1][0], c.l[2][0]).gcap(c.g).mine(c.rs[0]).render();
+      for (const id of ["rec", "recAll"]) { const i = h.indexOf('id="' + id + '"'); if (i < 0) continue; const card = h.slice(i, h.indexOf("</p></div>", i)), b = bbs(card);
+        if (!b.length || b.some(x => !x)) miss.push(id + " G" + c.g + " " + c.lb); } });
+    ok(!miss.length, "시트 60행 — #rec · #recAll 의 칩마다 배지가 하나씩 있다", miss.slice(0, 3).join(" ; "));
+  }
+  // 배지 종류 함수 — 겹침 표시가 없는데 효율만 덜한 칸(시트 60행에는 없다)까지 직접 본다
+  {
+    const k = x => boot("ko").js("bbKind(" + JSON.stringify(x) + ")[0]");
+    const got = [k({eff: 1}), k({eff: 0.996}), k({eff: 0.99}), k({eff: 0.92}), k({eff: 0.5, byL: true}), k({eff: 0.5, byJ: true, byL: true}), k({eff: null}), k({ns: true, eff: 1})].join();
+    ok(got === "new,new,dup,dup,full,dup,off,off", "bbKind — 효율 99.5% 이상만 새 버킷 · 표시 없이 덜하면 겹침 · 앞 조이너 겹침이 리더보다 먼저 · 값 0 / 점수 외", got);
+  }
+  // ── 시트 60행 스윕 — 배지 · 하단 바 · 답이 둘일 때 % ──
+  // G8 골든만으로는 못 가르는 것: ① 「새 버킷」 이 효율 100% 와 정확히 같은 자리인가(겹침 표시가 없는데 효율이 덜한 칩)
+  // ② 하단 바가 #recAll 이 아니라 #rec 인가(G8 은 둘이 같다) ③ 답이 둘인 편성에서 첫 행만 보고 % 를 내지 않는가(첫 행이 네 칸 다 잴 수 있는 편성에서)
+  {
+    const bad = [];
+    let nonNew = 0, diffAll = 0, twinScored = 0;
+    E.SHEET_COMPS.forEach(c => {
+      const a = boot("ko").leaders(c.l[0][0], c.l[1][0], c.l[2][0]).gcap(c.g).mine(c.rs[0]), h = a.render(), tag = "G" + c.g + " " + c.lb;
+      const rc = recCard(h), b = bbs(rc);
+      const eff = [...(/id="effRec"[\s\S]*?<\/tbody>/.exec(h) || [""])[0].matchAll(/<tr><td>[^<]*<\/td><td>[^<]*<\/td><td>[^<]*<\/td><td>([^<]*)<\/td>/g)].map(m => m[1]);
+      if (eff.length !== b.length || b.some((x, i) => (x === "new") !== (eff[i] === "100%"))) bad.push("배지 " + tag + " " + b.join() + " / " + eff.join());
+      nonNew += eff.filter(e => e !== "100%" && /%$/.test(e)).length;
+      const bar = ids(a.el("mbar").innerHTML), rIds = ids(chipsOf(rc).join(""));
+      if (bar.join() !== rIds.join() || !a.el("mbar").innerHTML.includes("×" + (/전투 배율 ×([\d.]+)/.exec(rc) || [])[1])) bad.push("하단 바 " + tag);
+      const ai = h.indexOf('id="recAll"');
+      if (ai >= 0 && ids(chipsOf(h.slice(ai, h.indexOf("</p></div>", ai))).join("")).join() !== rIds.join()) diffAll++;
+      const j = jsum(h);
+      if (/\|/.test(line(j, "s") || "")) {
+        if (/시트 조합 대비/.test(line(j, "c"))) bad.push("답 둘인데 % " + tag);
+        const first = h.slice(h.indexOf('id="sheet"')).split('<div class="srow">')[1] || "";
+        if (!/data-k="unscored"/.test(first)) twinScored++;
+      }
+    });
+    ok(!bad.length, "시트 60행 — 「새 버킷」 = 효율 100% · 하단 바 = 계산 카드(#rec) · 답이 둘이면 % 없음", bad.slice(0, 3).join(" ; "));
+    ok(nonNew >= 10 && diffAll >= 1 && twinScored >= 1, "위 스윕이 헛돌지 않는다 — 효율 100% 미만 칩 · #recAll 이 #rec 과 다른 편성 · 첫 행을 다 잴 수 있는 답 둘 편성이 있다",
+       "nonNew=" + nonNew + " diffAll=" + diffAll + " twinScored=" + twinScored);
+  }
+  // ── Q3 하단 바 ──
+  {
+    const a = G8(); a.render();
+    const bar = a.el("mbar").innerHTML, rc = recCard(a.el("out").innerHTML);
+    ok(ids(bar).join() === ids(chipsOf(rc).join("")).join() && /×2\.353/.test(bar) && /id="mbGo"/.test(bar), "하단 바 — 계산 카드의 넷 · 전투 배율 · 「결과로」 버튼", ids(bar).join());
+    ok(/<div id="mbar" hidden role="region"><\/div>\n<\/div><!-- \/tab-comp -->/.test(src("part1.html")) && src("part1.html").indexOf('id="mbar"') > src("part1.html").indexOf('<div id="out">'),
+       "하단 바는 #out 밖(편성 탭 안)에 있다 — 결과가 다시 그려져도 남고, 장비 탭에서는 같이 숨는다");
+    ok(/@media\(max-width:700px\)\{\n #mbar:not\(\[hidden\]\)\{display:block;position:fixed/.test(src("part1.html")) && /#mbar\{display:none\}/.test(src("part1.html")), "하단 바는 700px 이하에서만 보인다(CSS)");
+    a.mode("solo").leaders("aiden", "", "bradley").gcap(17).mine([50, 20, 30]).render();
+    ok(a.el("mbar").innerHTML === "", "일반공격에는 하단 바 내용이 없다");
+    const e = boot("en").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]); e.render();
+    ok(/Results ↓/.test(e.el("mbar").innerHTML) && !/[가-힣]/.test(e.el("mbar").innerHTML), "영어 하단 바에 한글이 없다");
+    const r = src("render.js"), body = (r.match(/function mbarSync\(\)\{[\s\S]*?\n\}/) || [""])[0];
+    ok(body && !/innerHTML/.test(body) && /luBusy\(\)/.test(body), "mbarSync 는 보일지 말지만 정한다(내용은 mbarDraw) · 리더 픽커가 열려 있으면 감춘다");
+  }
+}
+
+section("일반공격(솔로) (2026-11-17)");
+{
+  const T_SOLO = Date.now();
+  const SK = () => [...E.SOLO_SKILL];
+  const INCL = ["SKILL", "VSTROOP"].every(s => E.SOLO_SKILL.indexOf(s) >= 0) && E.SOLO_SKILL.length === 2;
+  const EXCL0 = E.SOLO_SKILL.length === 0;
+  ok(INCL || EXCL0, "SOLO_SKILL 은 [SKILL, VSTROOP] 이거나 [] 다 — 테스트가 둘 중 하나의 기대값을 고른다", JSON.stringify(SK()));
+  // 결정은 끝났다(N1 · 2026-11-17) — 아래 절의 [] 갈래는 그 값으로 잰 기록이고, 결정을 뒤집을 때만 이 줄을 고친다
+  ok(INCL, "SOLO_SKILL = [SKILL, VSTROOP] — 사용자 결정 N1(2026-11-17): 스킬 데미지 · 특정 병종 상대는 솔로 점수에만 넣는다", JSON.stringify(SK()));
+  note("SOLO_SKILL = " + JSON.stringify(SK()) + " → " + (INCL ? "스킬 데미지 · 특정 병종 상대를 계수로 넣는다(N1 · 2026-11-17 사용자 결정)" : "뺀다(랠리와 같은 잣대)"));
+  const WH = Object.fromEntries(WIKI_HEROES.filter(h => h.id).map(h => [h.id, h]));
+  const H = E.byId, HN = E.HN;
+  const RR = a => E.norm(a[0], a[1], a[2]);
+  // 스킬 표(soloTable)는 기본 스탯 · 불의 수정과 무관하다 → 세대 · 병비 · SOLO_SKILL 로 캐시한다(soloRank 는 표를 바꾸지 않는다)
+  const TBC = new Map();
+  const tbAt = (g, r, rr) => { const k = g + "|" + rr.join("/") + "|" + SK().join(); if (!TBC.has(k)) TBC.set(k, E.soloTable(g, r)); return TBC.get(k); };
+  const rankAt = (g, rr, base = 600, fc = 0) => { const r = RR(rr); return E.soloRank(tbAt(g, r, rr), r, base, fc); };
+  // 칸별 순위는 엔진(soloSlotRank)에 묻지 않고 순위표 전체에서 다시 센다 — 그 칸에 그 영웅이 든 행 중 최고 점수, 내림차순.
+  // 엔진 함수로 기대값을 만들면 그 함수가 틀려도(예: 점수 대신 스킬 항을 실어도) 검사가 같이 틀린다(2026-11-18 독립 검증이 잡았다).
+  // 순위표(rankAt)는 U7 이 soloScore 로, tools/sim/05 가 독립 구현으로 대조한다. 9자리 동률이면 순위표에 먼저 나온 영웅이 앞(안정 정렬).
+  const slotIndep = (all, slot) => {
+    const best = new Map(), q9 = x => +x.toPrecision(9);
+    all.forEach(x => { const id = x.ids[slot]; if (!best.has(id) || x.s > best.get(id)) best.set(id, x.s); });
+    return [...best].map(([id, s]) => ({id, s})).sort((a, b) => q9(b.s) - q9(a.s));
+  };
+  const slotAt = (g, rr, slot, base = 600, fc = 0) => slotIndep(rankAt(g, rr, base, fc), slot);
+  const rel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1e-300);
+  // SOLO_SKILL 을 잠깐 바꿔서 잰다 — 반드시 되돌린다(뒤 검사가 그 값을 읽는다)
+  const withSkill = (list, fn) => {
+    const keep = SK();
+    E.SOLO_SKILL.splice(0, E.SOLO_SKILL.length, ...list);
+    try { return fn(); } finally { E.SOLO_SKILL.splice(0, E.SOLO_SKILL.length, ...keep); }
+  };
+  const CLS3 = ["infantry", "lancer", "marksman"];
+
+  // ── 데이터 · 정답지 ──
+  // U1 세대 표
+  {
+    const byGen = {};
+    WIKI_HEROES.filter(h => h.id).forEach(h => { (byGen[h.gen] = byGen[h.gen] || []).push(h); });
+    const gk = Object.keys(E.WIKI_GEN).map(Number).sort((a, b) => a - b);
+    const fk = Object.keys(byGen).map(Number).sort((a, b) => a - b);
+    ok(gk.join() === fk.join() && gk[gk.length - 1] === E.soloMaxGen(), "U1 WIKI_GEN 의 세대 == 정답지의 세대 (에픽 0 · Gen 1~" + E.soloMaxGen() + ")", gk.join(",") + " vs " + fk.join(","));
+    const ex = new Set(), bad = [], thin = [];
+    for (const g of gk) {
+      const [a, l] = E.WIKI_GEN[g];
+      const hs = byGen[g] || [];
+      const same = hs.filter(h => h.atk === a && (h.gear ? h.gear.leth : null) === l).length;
+      if (same * 2 < hs.length) thin.push("Gen " + g + " " + same + "/" + hs.length);   // 세대 값은 그 세대 다수의 값이어야 한다
+      hs.forEach(h => {
+        const ga = h.atk, gl = h.gear ? h.gear.leth : null;
+        if (ga === a && gl === l) return;
+        if (!E.WIKI_GEN_EX[h.id]) bad.push(h.id + " " + ga + "/" + gl + " ≠ Gen " + g + " " + a + "/" + l);
+        else ex.add(h.id);
+      });
+    }
+    ok(!bad.length, "U1 세대 값과 다른 영웅은 전부 WIKI_GEN_EX 에 있다", bad.join(" · "));
+    ok(!thin.length, "U1 세대 값은 그 세대 영웅 절반 이상의 값이다", thin.join(" · "));
+    const exk = Object.keys(E.WIKI_GEN_EX).sort();
+    ok(exk.join() === [...ex].sort().join() && exk.length === 3, "U1 WIKI_GEN_EX 는 실제로 갈리는 셋뿐이다 (" + exk.join(" · ") + ")", exk.join(",") + " vs " + [...ex].sort().join(","));
+    const redundant = exk.filter(id => { const x = E.WIKI_GEN_EX[id], g = E.WIKI_GEN[H[id].gen]; return (x[0] != null && x[0] === g[0]) || (x[1] != null && x[1] === g[1]); });
+    ok(!redundant.length, "U1 예외표에 세대 값과 같은 군더더기가 없다", redundant.join(","));
+  }
+  // U2 영웅별 값
+  {
+    const bad = E.HEROES.filter(h => {
+      const w = E.wikiStat(h), f = WH[h.id];
+      return !f || f.atk !== f.def || (f.gear && f.gear.hp !== f.gear.leth) || !!f.gear !== !!h.w ||
+        w[0] !== f.atk || w[1] !== (f.gear ? f.gear.leth : null);
+    });
+    ok(!bad.length, "U2 wikiStat 이 영웅 " + E.HEROES.length + "명 전원에서 정답지의 영웅별 값과 같다 (공격=방어 · 파괴력=HP · 전무 유무까지)", bad.map(h => h.id).join(","));
+    const epic = E.HEROES.filter(h => h.rar === "epic");
+    ok(epic.length === 9 && epic.every(h => E.wikiStat(h)[1] === null && !h.w), "U2 에픽 9명은 전무 스탯이 null 이다");
+  }
+  // U3 영웅 명단 · 개명 · 스킬명
+  {
+    ok(E.HEROES.length === 64, "U3 영웅 64명", String(E.HEROES.length));
+    const leg = WIKI_HEROES.filter(h => h.rar !== "rare");
+    ok(leg.length === E.HEROES.length && WIKI_HEROES.filter(h => h.rar === "rare").every(h => !h.id) && WIKI_HEROES.filter(h => h.rar === "rare").length === 4,
+       "U3 정답지의 레어 넷만 빼면 명단이 같다 (레어 4명은 일부러 뺀다)", leg.length + " vs " + E.HEROES.length);
+    const bad = [], names = [];
+    E.HEROES.forEach(h => {
+      const f = WH[h.id]; if (!f) { bad.push(h.id + " 정답지에 없음"); return; }
+      if (f.en !== h.en) bad.push(h.id + " en " + f.en);
+      if (f.ko !== h.kr) bad.push(h.id + " ko " + f.ko + "/" + h.kr);
+      if (f.cls !== h.cls) bad.push(h.id + " cls");
+      if (f.gen !== (h.gen || 0)) bad.push(h.id + " gen");
+      if (f.rar !== h.rar) bad.push(h.id + " rar");
+      if (f.skills.length !== h.exp.length) bad.push(h.id + " 스킬 수");
+      h.exp.forEach((e, i) => { if (f.skills[i] && f.skills[i].en !== e.n) names.push(h.id + "|" + i + "|" + e.n + "|" + f.skills[i].en); });
+    });
+    ok(!bad.length, "U3 영문명 · 한글명 · 병종 · 세대 · 희귀도 · 스킬 수가 정답지와 같다", bad.slice(0, 5).join(" · "));
+    // 위키 쪽 오기로 보고 data(wosheroes 표기)를 둔 두 자리 — 설계 §1.2 D4
+    const KNOWN = ["hendrik|2|Dagon's Heir|Dragon's Heir", "aisling|1|Rock Storm|Rock Strom"];
+    ok(names.sort().join() === KNOWN.sort().join(), "U3 스킬명 차이는 알려진 2건뿐이다 (헨드릭 Dagon's Heir · 애슐린 Rock Storm — 위키 오기)", names.join(" · "));
+    ok(H.lingxue.kr === "료유키" && H.aiden.kr === "에이단" && H.bertha.kr === "베르타", "U3 한글 표기 료유키 · 에이단 · 베르타 (id 는 그대로)");
+  }
+  // U4 전무
+  {
+    const ws = E.HEROES.filter(h => h.w), bad = [];
+    ws.forEach(h => { const w = WH[h.id] && WH[h.id].widget; if (!w || w.en !== h.w.name || w.side !== h.w.side || w.stat !== h.w.stat) bad.push(h.id); });
+    const side = s => ws.filter(h => h.w.side === s).length;
+    ok(ws.length === 55 && side("rally") === 20 && side("defender") === 35, "U4 전무 55건 (집결 20 · 수비 35)", ws.length + " · " + side("rally") + " · " + side("defender"));
+    ok(!bad.length, "U4 전무 이름 · side · stat 이 정답지와 같다", bad.join(","));
+  }
+  // U5 SOLO_NOTE
+  {
+    const qn = s => String(s).replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+    const keys = Object.keys(E.SOLO_NOTE), bad = [];
+    keys.forEach(k => {
+      const [hid, sn] = k.split("|"), n = E.SOLO_NOTE[k], h = H[hid], f = WH[hid];
+      const e = h && h.exp.find(x => x.n === sn), fs = f && f.skills.find(x => x.en === sn);
+      if (!e || !fs) { bad.push(k + " 영웅·스킬 없음"); return; }
+      if (["by", "eff", "free"].indexOf(n.k) < 0 || CLS3.indexOf(n.t) < 0) bad.push(k + " k/t");
+      if (!qn(fs.koText).includes(n.q[0])) bad.push(k + " 한국어 인용이 위키 원문에 없다");
+      if (!qn(fs.enText).includes(n.q[1])) bad.push(k + " 영어 인용이 위키 원문에 없다");
+    });
+    const cnt = k => keys.filter(x => E.SOLO_NOTE[x].k === k).length;
+    ok(keys.length === 8 && cnt("by") === 6 && cnt("eff") === 1 && cnt("free") === 1, "U5 SOLO_NOTE 8건 (by 6 · eff 1 · free 1)", keys.length + " · " + cnt("by") + "/" + cnt("eff") + "/" + cnt("free"));
+    ok(!bad.length, "U5 SOLO_NOTE 의 영웅·스킬이 데이터에 있고 인용이 위키 원문의 부분 문자열이다", bad.join(" · "));
+  }
+  // U6 Gen 18
+  {
+    const g18 = E.HEROES.filter(h => h.gen === 18).map(h => h.id + ":" + h.cls);
+    ok(g18.join() === "jordan:infantry,nikola:lancer,aisha:marksman" && E.soloMaxGen() === 18, "U6 Gen 18 = 요툰(보) · 니콜라(창) · 아이시아(궁)", g18.join(","));
+    // Gen 18 스킬 9개를 글자로 박는다 — CLAUDE.md 「데이터 스키마」 Gen 18 표의 판단 그대로. 스킬 원문이 위키 하나뿐이라 판단이 든 자리라서,
+    // 값이 바뀌면 그 표(판단 근거)부터 고치라는 신호다. (n · slot · k · v · tgt · p · bk · unsure · also 를 그대로 직렬화해 비교한다)
+    const pin = e => { const o = {n: e.n, slot: e.slot}; ["k", "v", "tgt", "p", "bk", "unsure"].forEach(f => { if (e[f] !== undefined) o[f] = e[f]; });
+      if (e.also) { o.also = {}; ["slot", "k", "v", "tgt", "bk", "unsure"].forEach(f => { if (e.also[f] !== undefined) o.also[f] = e.also[f]; }); } return JSON.stringify(o); };
+    const G18 = {
+      jordan: ['{"n":"Blessings of the Deep","slot":"C","v":0.25}',
+        '{"n":"Tsunami Strike","slot":"X","k":"dmg","v":0.15,"tgt":"mar+lan","p":"2턴마다 1턴","also":{"slot":"F","v":0.15}}',
+        '{"n":"Unbreakable Dam","slot":"D","v":null,"tgt":"infantry","unsure":1}'],
+      nikola: ['{"n":"Static Frailty","slot":"H","v":0.25}',
+        '{"n":"Static Tips","slot":"X","k":"dmg","v":0.6,"tgt":"lancer","also":{"slot":"F","v":null,"unsure":1}}',
+        '{"n":"Resonance Upgrade","slot":"X","k":"sur","v":0.15,"tgt":"inf+mar","bk":"D","also":{"slot":"X","k":"dmg","v":0.15,"tgt":"inf+mar","bk":"A"}}'],
+      aisha: ['{"n":"Fire Armor","slot":"D","v":0.25}',
+        '{"n":"Scorching Tides","slot":"X","k":"dmg","v":0.2,"tgt":"marksman","p":"3턴마다 1턴","also":{"slot":"F","v":null,"unsure":1}}',
+        '{"n":"Light Blast","slot":"SKILL","k":"dmg","v":0.2,"tgt":"marksman","p":"20%"}'],
+    };
+    const g18bad = [];
+    Object.keys(G18).forEach(id => { const got = H[id].exp.map(pin); G18[id].forEach((w, i) => { if (got[i] !== w) g18bad.push(id + " S" + (i + 1) + " " + got[i]); });
+      if (got.length !== 3) g18bad.push(id + " 스킬 " + got.length + "개"); });
+    ok(!g18bad.length, "U6 Gen 18 스킬 9개 = CLAUDE.md Gen 18 표의 판단 그대로 (slot · v · tgt · also · unsure · bk · p)", g18bad.join(" | "));
+  }
+  // U6b by(발동 주체) 6건의 병종을 글자로 박고, 위키 인용이 그 병종을 실제로 말하는지 본다 — 병종이 바뀌면 점수 0 이 엉뚱한 병비에서 걸린다
+  {
+    const BY = {"norah|Momentum": "lancer", "sonya|Bounty Temptation": "lancer", "eleonora|Soaring Flame": "infantry",
+      "gisela|Scavengeworks": "infantry", "hank|Flying Sparks": "infantry", "aiden|Starfire Wall": "infantry"};
+    const WORD = {lancer: ["창병", /lancer/i], infantry: ["방패병", /infantry/i]};
+    const by = Object.keys(E.SOLO_NOTE).filter(k => E.SOLO_NOTE[k].k === "by"), bad = [];
+    if (by.slice().sort().join() !== Object.keys(BY).sort().join()) bad.push("명단 " + by.join(","));
+    Object.keys(BY).forEach(k => { const n = E.SOLO_NOTE[k]; if (!n) return; const w = WORD[BY[k]];
+      if (n.t !== BY[k]) bad.push(k + " t=" + n.t);
+      if (!n.q[0].includes(w[0]) || !w[1].test(n.q[1])) bad.push(k + " 인용이 " + BY[k] + " 를 말하지 않는다"); });
+    ok(!bad.length, "U6b by 6건의 발동 병종 — 노라 · 소냐 창병 / 엘레오노라 · 기젤라 · 행크 · 에이단 보병 · 위키 인용이 그 병종을 말한다", bad.join(" · "));
+  }
+
+  // ── 산수 ──
+  // U7 브루트포스 — 순위표의 모든 행 == 그 조합의 soloScore
+  {
+    const t0 = Date.now(); let rows = 0, worst = 0, at = "", cntBad = [];
+    // 불의 수정 두 레벨(0 · 8) 전부 + Gen 7 은 5 도 — soloRank 와 soloStat 이 같은 가중(soloW)을 쓰는지 레벨마다 본다
+    for (const g of [4, 7, 12, 18]) for (const rr of [[60, 40, 0], [50, 20, 30], [48, 4, 48], [0, 50, 50]]) for (const fc of g === 7 ? [0, 5, 8] : [0, 8]) {
+      const r = RR(rr), all = E.soloRank(E.soloTable(g, r), r, 600, fc);
+      const want = CLS3.map(c => E.HEROES.filter(h => h.gen <= g && h.cls === c).length).reduce((a, b) => a * b, 1);
+      if (all.length !== want) cntBad.push("G" + g + " " + rr.join("/") + " " + all.length + "≠" + want);
+      all.forEach(x => {
+        rows++;
+        const s = E.soloScore(x.ids.map(id => H[id]), r, 600, fc), d = Math.max(rel(s.s, x.s), rel(s.sk, x.sk), rel(s.st, x.st));
+        if (d > worst) { worst = d; at = "G" + g + " " + rr.join("/") + " fc" + fc + " " + x.ids.join("·"); }
+      });
+    }
+    ok(!cntBad.length, "U7 행 수 = 보병 수 × 창병 수 × 궁병 수", cntBad.join(" · "));
+    ok(worst < 1e-12, "U7 soloRank 의 모든 행이 soloScore 재계산과 같다 (Gen 4 · 7 · 12 · 18 × 병비 4종 × 불의 수정 0 · 8(Gen 7 은 5 도) · " + rows + "행)", worst.toExponential(2) + " " + at);
+    note("U7 브루트포스 " + rows + "행 · 최대 상대 차 " + worst.toExponential(2) + " · " + (Date.now() - t0) + "ms");
+  }
+  // U8 순서
+  {
+    const q = x => +x.toPrecision(9), all = rankAt(12, [60, 40, 0]);
+    let bad = -1, ties = 0;
+    for (let i = 1; i < all.length; i++) {
+      const a = all[i - 1], b = all[i];
+      if (q(a.s) === q(b.s)) ties++;
+      if (q(a.s) < q(b.s) || (q(a.s) === q(b.s) && a.g > b.g)) { bad = i; break; }
+    }
+    ok(bad < 0 && all[0].s >= all[all.length - 1].s, "U8 점수 내림차순 · 9자리 동률이면 세대 합 오름차순", "행 " + bad);
+    // 실제 표에는 동률이 거의 없어서(Gen 12 60/40 에서 " + ties + "쌍) 타이브레이크는 합성한 두 행으로 본다
+    const r = RR([60, 40, 0]), hs = [H.edith, H.norah, H.lynn];
+    const o = E.soloRank([{hs, ids: ["a", "b", "c"], sk: 2, g: 30}, {hs, ids: ["x", "y", "z"], sk: 2, g: 10}], r, 600, 0);
+    ok(o[0].ids[0] === "x", "U8 점수가 같으면 세대 합이 낮은 조합이 먼저다(보유율)", o.map(x => x.ids[0]).join(","));
+    note("U8 Gen 12 · 60/40 표의 9자리 동률 " + ties + "쌍");
+  }
+  // U9 손계산 골든 — 식을 이 자리에서 다시 쓴다(엔진 함수를 부르지 않고 정답지 수치로)
+  {
+    const B = 6, LH = .75, fH = w => (1 + B + w.atk / 100) * (1 + LH * B + (w.gear ? w.gear.leth : 0) / 100) / ((1 + B) * (1 + LH * B));
+    const f7 = fH(WH.edith);
+    ok(Math.abs(f7 - 2.4923) < 5e-5 && rel(E.soloF(H.edith, 600), f7) < 1e-12, "U9 f(Gen 7 · 600%) = 2.4923", f7.toFixed(5) + " / " + E.soloF(H.edith, 600).toFixed(5));
+    const st7 = [0, 8].map(fc => E.soloStat([H.edith, H.gordon, H.bradley], RR([60, 40, 0]), 600, fc).t);
+    ok(Math.abs(f7 * f7 - 6.2117) < 5e-4 && st7.every(x => rel(x, f7 * f7) < 1e-12), "U9 스탯 항(Gen 7 셋 · 60/40) = f² = 6.2117 (불의 수정 0 · 8 — 지분 합이 1 이라 레벨과 무관)", st7.map(x => x.toFixed(5)).join(" · "));
+    // 병사 능력치 — 위키 캡처(TROOP_AT)를 이 자리에 글자로 다시 적는다(data.js 를 읽지 않는다). [공격, 방어, 체력, 파괴력] · 0 = 불의 수정 없음
+    const UT = {0: [[10, 13, 15, 10], [13, 11, 11, 14], [13, 9, 9, 14]], 8: [[15, 23, 23, 15], [23, 17, 15, 22], [23, 15, 14, 22]]};
+    const stH = (n, f, fc) => { const u = UT[fc], d = u.map((x, i) => n[i] * x[0] * x[3]), h = u.map((x, i) => n[i] * x[1] * x[2]), sd = d[0] + d[1] + d[2], sh = h[0] + h[1] + h[2];
+      return (d[0] * f[0] + d[1] * f[1] + d[2] * f[2]) / sd * ((h[0] * f[0] + h[1] * f[1] + h[2] * f[2]) / sh); };
+    // logan(G3) · reina(G4) · alonso(G2) 60/40 — 화력 지분 = 병력 × 공격 × 파괴력 · 버팀 지분 = 병력 × 방어 × 체력 (2026-11-18 · 예전 DW 가중 값은 2.943330)
+    const f3 = fH(WH.logan), f4 = fH(WH.reina), want = stH([60, 40, 0], [f3, f4, 1], 0);
+    const got = E.soloStat([H.logan, H.reina, H.alonso], RR([60, 40, 0]), 600, 0).t;
+    ok(Math.abs(want - 2.805545) < 5e-6 && rel(got, want) < 1e-12, "U9 스탯 항(logan · reina · alonso · 60/40 · 불의 수정 없음) = 2.805545 (오차 1e-4 면 실패)", got.toFixed(6) + " / " + want.toFixed(6));
+    // 점수 골든 — 헥터(G5) · 미아(G3) · 린(G4) 50/20/30 · 600% · 불의 수정 0 과 8. 스탯 항은 위 식으로, 점수는 잰 값을 글자로 박는다(스킬 항 5.791019 은 레벨과 무관)
+    const fh = [fH(WH.hector), fH(WH.mia), fH(WH.lynn)], gold = {0: [3.372632, 19.530973], 8: [3.370768, 19.520179]}, gbad = [];
+    for (const fc of [0, 8]) {
+      const sc = E.soloScore([H.hector, H.mia, H.lynn], RR([50, 20, 30]), 600, fc), w = stH([50, 20, 30], fh, fc);
+      if (Math.abs(w - gold[fc][0]) > 5e-6 || rel(sc.st, w) > 1e-12 || Math.abs(sc.s - gold[fc][1]) > 5e-6 || Math.abs(sc.sk - 5.791019) > 5e-6) gbad.push("fc" + fc + " st " + sc.st.toFixed(6) + "/" + w.toFixed(6) + " s " + sc.s.toFixed(6));
+    }
+    ok(!gbad.length, "U9 점수 골든 — 헥터 · 미아 · 린 50/20/30 · 600% = ×19.530973(불의 수정 없음) · ×19.520179(불의 수정 8) · 스탯 항 3.372632 · 3.370768", gbad.join(" · "));
+  }
+  // U10 스킬 항 == scoreAtoms(soloAtoms 합) — SOLO_SKILL 을 비우면 랠리의 atoms 만 쓴 값과 같다
+  {
+    const r = RR([60, 40, 0]);
+    const worst = withSkill([], () => {
+      let w = 0;
+      E.soloTable(10, r).forEach(x => {
+        const at = [].concat(...x.hs.map(h => [].concat(...h.exp.map(e => E.atoms(e, r)))));
+        w = Math.max(w, rel(E.scoreAtoms(at).s, x.sk));
+      });
+      return w;
+    });
+    ok(worst < 1e-12, "U10 SOLO_SKILL=[] 이면 솔로 스킬 항 == atoms 만 쓴 scoreAtoms (Gen 10 · 60/40 전 조합)", worst.toExponential(2));
+  }
+  // U11 솔로 계산이 랠리 쪽 값을 바꾸지 않는다
+  {
+    const r = RR([60, 40, 0]), snap = () => JSON.stringify(E.HEROES.map(h => h.exp.map(e => E.atoms(e, r))));
+    const before = snap();
+    E.soloTable(99, r); E.soloScore([H.edith, H.norah, H.bradley], r, 600, 8);
+    ok(snap() === before, "U11 솔로 표를 만든 뒤에도 atoms() 결과가 같다 (soloAtoms 가 랠리 원자를 건드리지 않는다)");
+    const a = boot("ko").leaders("edith", "norah", "bradley").mine([60, 40, 0]).gcap(99);
+    const h1 = a.render(), hs = a.mode("solo").render(), h2 = a.mode("rally").render();
+    ok(/조이너 안내/.test(h1) && /id="soloRank"/.test(hs) && h2 === h1, "U11 랠리 → 솔로 → 랠리 왕복 뒤 랠리 결과 HTML 이 같다");
+  }
+  // U12 기준 설정(600%)의 세대별 1위 — 2026-11-17 구현 뒤 다시 잰 값(설계 §2.7 과 같다 · Gen 18 포함)
+  {
+    const T_IN = {
+      1: ["jeronimo,molly,zinman", "jeronimo,molly,zinman", "jeronimo,molly,zinman"],
+      2: ["jeronimo,philly,alonso", "jeronimo,philly,alonso", "jeronimo,philly,alonso"],
+      3: ["logan,mia,alonso", "logan,mia,alonso", "logan,mia,alonso"],
+      4: ["logan,reina,alonso", "logan,mia,lynn", "logan,mia,lynn"],
+      5: ["hector,norah,alonso", "hector,mia,lynn", "hector,mia,gwen"],
+      6: ["hector,norah,alonso", "hector,mia,wayne", "hector,mia,wayne"],
+      7: ["edith,reina,bradley", "edith,mia,bradley", "hector,mia,bradley"],
+      8: ["gatot,sonya,bradley", "gatot,mia,bradley", "gatot,mia,bradley"],
+      9: ["magnus,fred,bradley", "magnus,fred,xura", "magnus,mia,xura"],
+      10: ["gregory,freya,bradley", "gregory,freya,blanchette", "gregory,mia,blanchette"],
+      11: ["eleonora,lloyd,bradley", "eleonora,lloyd,rufus", "eleonora,mia,rufus"],
+      12: ["eleonora,lloyd,bradley", "eleonora,karol,ligeia", "eleonora,mia,ligeia"],
+      13: ["gisela,flora,bradley", "eleonora,flora,ligeia", "eleonora,mia,ligeia"],
+      14: ["elif,dominic,bradley", "elif,flora,ligeia", "elif,mia,ligeia"],
+      15: ["hank,estrella,bradley", "hank,estrella,ligeia", "hank,mia,ligeia"],
+      16: ["seigel,ursar,bradley", "seigel,estrella,aisling", "seigel,mia,aisling"],
+      17: ["aiden,bertha,bradley", "aiden,bertha,eleanor", "aiden,mia,eleanor"],
+      18: ["jordan,bertha,bradley", "aiden,bertha,eleanor", "aiden,mia,eleanor"]};
+    // SOLO_SKILL=[] 로 잰 표 — 그 결정으로 바뀌면 이쪽을 기대한다
+    const T_EX = {
+      1: ["jeronimo,molly,zinman", "jeronimo,molly,zinman", "jeronimo,patrick,zinman"],
+      2: ["jeronimo,philly,zinman", "jeronimo,philly,zinman", "jeronimo,philly,zinman"],
+      3: ["logan,mia,zinman", "jeronimo,mia,greg", "jeronimo,mia,greg"],
+      4: ["logan,mia,lynn", "logan,mia,lynn", "logan,mia,lynn"],
+      5: ["logan,norah,lynn", "logan,norah,lynn", "hector,norah,lynn"],
+      6: ["logan,norah,lynn", "logan,norah,lynn", "hector,norah,lynn"],
+      7: ["edith,gordon,lynn", "edith,norah,bradley", "edith,norah,bradley"],
+      8: ["gatot,sonya,lynn", "gatot,norah,hendrik", "gatot,norah,hendrik"],
+      9: ["magnus,fred,zinman", "magnus,norah,hendrik", "magnus,norah,xura"],
+      10: ["gregory,freya,lynn", "gregory,freya,blanchette", "gregory,norah,blanchette"],
+      11: ["eleonora,lloyd,hendrik", "eleonora,lloyd,rufus", "eleonora,norah,rufus"],
+      12: ["eleonora,lloyd,hendrik", "eleonora,lloyd,rufus", "eleonora,norah,ligeia"],
+      13: ["gisela,flora,lynn", "eleonora,flora,vulcanus", "eleonora,flora,vulcanus"],
+      14: ["elif,dominic,lynn", "elif,dominic,cara", "elif,norah,cara"],
+      15: ["hank,estrella,greg", "hank,estrella,viveca", "hank,estrella,viveca"],
+      16: ["seigel,estrella,lynn", "seigel,estrella,viveca", "seigel,norah,viveca"],
+      17: ["aiden,bertha,greg", "aiden,bertha,eleanor", "aiden,norah,eleanor"],
+      18: ["aiden,bertha,greg", "aiden,bertha,aisha", "aiden,norah,aisha"]};
+    const T = INCL ? T_IN : T_EX, miss = [];
+    for (let g = 1; g <= 18; g++) [[60, 40, 0], [50, 20, 30], [48, 4, 48]].forEach((rr, j) => {
+      const got = rankAt(g, rr)[0].ids.join(",");
+      if (got !== T[g][j]) miss.push("G" + g + " " + rr.join("/") + " " + got + " (기대 " + T[g][j] + ")");
+    });
+    ok(!miss.length, "U12 세대별 1위 (Gen 1~18 × 60/40/0 · 50/20/30 · 48/4/48 · 600% · 불의 수정 없음) — 바뀌면 CLAUDE.md 의 표를 같이 고칠 것", miss.slice(0, 4).join(" · "));
+    // 불의 수정 레벨은 기준 설정의 1위를 거의 안 바꾼다(2026-11-18 측정 — 1~8 중 6 에서 한 칸만). 바뀐 칸을 글자로 박는다
+    if (INCL) {
+      const FC_DIFF = {5: "", 6: "G8 48/4/48 hector,mia,hendrik", 8: ""}, fbad = [];
+      for (const fc of [5, 6, 8]) {
+        const d = [];
+        for (let g = 1; g <= 18; g++) [[60, 40, 0], [50, 20, 30], [48, 4, 48]].forEach((rr, j) => { const got = rankAt(g, rr, 600, fc)[0].ids.join(","); if (got !== T[g][j]) d.push("G" + g + " " + rr.join("/") + " " + got); });
+        if (d.join(" · ") !== FC_DIFF[fc]) fbad.push("fc" + fc + ": " + (d.join(" · ") || "(같음)"));
+      }
+      ok(!fbad.length, "U12 불의 수정 5 · 8 의 1위 표는 위와 같고, 6 은 G8 48/4/48 한 칸만 다르다 (헥터 · 미아 · 헨드릭)", fbad.join(" | "));
+    }
+  }
+  // U13 병력 0% 병종의 영웅은 스탯 항에 기여하지 않는다
+  {
+    const r = RR([60, 40, 0]), ms = E.HEROES.filter(h => h.gen <= 10 && h.cls === "marksman");
+    const st = new Set([0, 8].flatMap(fc => ms.map(m => E.soloStat([H.gregory, H.freya, m], r, 600, fc).t + "@" + fc)));
+    ok(ms.length > 5 && st.size === 2, "U13 60/40/0 에서 궁병 영웅을 " + ms.length + "명으로 바꿔도 스탯 항이 같다 (불의 수정 0 · 8 각각)", [...st].join(","));
+  }
+  // U14 스탯 항은 기본 스탯이 커질수록 1 에 가까워진다
+  {
+    const r = RR([50, 20, 30]), hs = [H.aiden, H.bertha, H.eleanor];
+    const xs = [0, 200, 400, 600, 900, 1200, 5000, 1e6].map(b => E.soloStat(hs, r, b, 0).t);
+    ok(xs.every((x, i) => i === 0 || x < xs[i - 1]) && xs[xs.length - 1] > 1 && xs[xs.length - 1] < 1.01, "U14 스탯 항은 기본 스탯에 대해 단조 감소하고 1 로 다가간다 (최대는 기본 0%)", xs.map(x => x.toFixed(3)).join(" > "));
+  }
+  // U15 발동 주체(by) — 그 병종이 정확히 0% 일 때만 뺀다
+  {
+    const N = E.SOLO_NOTE, sk = (id, n) => H[id].exp.find(e => e.n === n);
+    const mom = sk("norah", "Momentum"), soar = sk("eleonora", "Soaring Flame");
+    ok(E.soloTrigDead(H.norah, mom, RR([50, 0, 50])) && !E.soloTrigDead(H.norah, mom, RR([48, 4, 48])), "U15 노라 Momentum — 50/0/50 에서 뺀다 · 48/4/48(4%)에서는 안 뺀다");
+    ok(E.soloTrigDead(H.eleonora, soar, RR([0, 50, 50])) && !E.soloTrigDead(H.eleonora, soar, RR([60, 40, 0])), "U15 엘레오노라 Soaring Flame — 0/50/50 에서 뺀다 · 60/40/0 에서는 안 뺀다");
+    const bad = [];
+    Object.keys(N).filter(k => N[k].k === "by").forEach(k => {
+      const [id, n] = k.split("|"), e = sk(id, n), t = N[k].t, o = CLS3.filter(c => c !== t);
+      const at0 = (() => { const v = {infantry: 0, lancer: 0, marksman: 0}; v[o[0]] = 50; v[o[1]] = 50; return RR([v.infantry, v.lancer, v.marksman]); })();
+      const at1 = (() => { const v = {infantry: 0, lancer: 0, marksman: 0}; v[t] = 1; v[o[0]] = 49; v[o[1]] = 50; return RR([v.infantry, v.lancer, v.marksman]); })();
+      if (E.soloAtoms(H[id], e, at0).length !== 0 || !E.soloTrigDead(H[id], e, at0)) bad.push(k + " 0%");
+      if (E.soloAtoms(H[id], e, at1).length === 0 || E.soloTrigDead(H[id], e, at1)) bad.push(k + " 1%");
+    });
+    ok(!bad.length, "U15 by 6건 전부 — 그 병종 0% ⇔ 원자 0개 (1% 면 그대로)", bad.join(" · "));
+    const top = []; for (let g = 11; g <= 17; g++) top.push(rankAt(g, [0, 50, 50])[0].ids[0]);
+    ok(top.every(id => id !== "eleonora"), "U15 0/50/50 · Gen 11~17 의 1위 보병이 엘레오노라가 아니다 (보병 공격으로 켜지는 스킬을 보병 없는 편성에서 세지 않는다)", top.join(","));
+  }
+  // U15b 린 S3 는 빼지 않는다(data 그대로) — 「확인」만
+  {
+    const e = H.lynn.exp.find(x => x.n === "Oonai Cadenza"), r = RR([60, 40, 0]);
+    const sa = E.soloAtoms(H.lynn, e, r);
+    ok(JSON.stringify(sa) === JSON.stringify(E.atoms(e, r)) && sa.length === 1 && sa[0].t === "det" && sa[0].sl === "B" && Math.abs(sa[0].v - .05) < 1e-12 && !E.soloTrigDead(H.lynn, e, r),
+       "U15b 린 Oonai Cadenza 는 궁병 0% 에서도 전 부대 B .05 로 들어간다", JSON.stringify(sa));
+    const effs = Object.keys(E.SOLO_NOTE).filter(k => E.SOLO_NOTE[k].k === "eff");
+    ok(effs.join() === "lynn|Oonai Cadenza", "U15b SOLO_NOTE 의 eff 는 린 한 건뿐이다", effs.join(","));
+    const html = boot("ko").mode("solo").leaders("", "", "lynn").mine([60, 40, 0]).gcap(7).render();
+    const li = (html.match(/<li data-c="ASK_SKILL">[\s\S]*?<\/li>/g) || []).find(x => /Oonai Cadenza/.test(x)) || "";
+    ok(/전 부대 스킬로 들어 있습니다/.test(li) && li.includes(E.SOLO_NOTE["lynn|Oonai Cadenza"].q[0]) && /whiteoutsurvival\.wiki/.test(li),
+       "U15b 화면에 린 「확인」 — 전 부대로 계산했다는 말 + 위키 원문 + 위키 링크", li.replace(/<[^>]+>/g, " ").slice(0, 100));
+  }
+  // U16 SOLO_SKILL 원자
+  {
+    const r = RR([60, 40, 0]), ps = H.bradley.exp.find(e => e.n === "Power Shot");
+    const a = E.soloAtoms(H.bradley, ps, r);
+    ok(INCL ? a.length === 1 && a[0].t === "free" && Math.abs(a[0].v - .25) < 1e-12 && Math.abs(E.scoreAtoms(a).s - 1.25) < 1e-12 : a.length === 0,
+       "U16 브레들리 Power Shot — 60/40 에서 " + (INCL ? "버킷 없는 계수 ×1.25" : "원자 없음(SOLO_SKILL=[])"), JSON.stringify(a));
+    const bl = H.blanchette.exp.filter(e => e.slot === "SKILL" && e.tgt === "marksman");
+    const vs = bl.map(e => E.soloAtoms(H.blanchette, e, r));
+    ok(bl.length === 2 && vs.every(x => x.every(q => q.v === 0)) && vs.every(x => E.scoreAtoms(x).s === 1),
+       "U16 블랑쉬의 궁병 대상 SKILL 둘은 60/40 에서 값 0 (계수 ×1.000)", JSON.stringify(vs));
+  }
+  // U16c 솔로에만 — 랠리 · 수성이 쓰는 atoms() 에는 SKILL · VSTROOP 몫이 하나도 없다(64명 × 원정 스킬 × 병비 셋).
+  //   솔로가 넣는 몫(soloAtoms 가 atoms 위에 얹는 free 원자)이 랠리 쪽으로 새면 조이너 순위가 통째로 바뀐다.
+  {
+    const SOLO_ONLY = ["SKILL", "VSTROOP"];   // 결정 N1 — 상수를 읽지 않고 결정 자체를 적는다(상수가 바뀌어도 이 검사는 그대로 본다)
+    const leak = [], miss = [], RS = [[60, 40, 0], [50, 20, 30], [48, 4, 48]].map(RR);
+    const noKey = l => JSON.stringify(l.map(a => { const c = Object.assign({}, a); delete c.key; return c; }));
+    let n = 0;
+    for (const h of E.HEROES) for (const e of h.exp) {
+      const qs = [e].concat(e.also ? [e.also] : []), so = q => SOLO_ONLY.indexOf(q.slot) >= 0 && q.v != null && !q.off;
+      if (!qs.some(so)) continue;
+      n++;
+      // 같은 스킬의 다른 몫(버킷 몫)은 랠리에도 들어간다 — SKILL · VSTROOP 몫을 지운 스킬과 원자가 같아야 한다(원자 키는 sig 라 빼고 비교)
+      const bare = Object.assign({}, e, so(e) ? {v: null} : {}, e.also && so(e.also) ? {also: null} : {});
+      for (const r of RS) {
+        if (noKey(E.atoms(e, r)) !== noKey(E.atoms(bare, r))) { leak.push(h.id + " " + e.n); break; }
+        // 솔로에는 그 몫만큼 free 원자가 더 붙는다(발동 병종 0% 로 통째로 빠지는 by 스킬은 빼고)
+        if (!E.soloTrigDead(h, e, r) && E.soloAtoms(h, e, r).length !== E.atoms(e, r).length + qs.filter(so).length) { miss.push(h.id + " " + e.n); break; }
+      }
+    }
+    ok(n >= 20 && !leak.length, "U16c 랠리 · 수성의 atoms() 에는 SKILL · VSTROOP 몫이 없다 (해당 스킬 " + n + "개 × 병비 셋)", leak.slice(0, 6).join(" · "));
+    ok(n >= 20 && !miss.length, "U16c 솔로의 soloAtoms() 에는 그 몫이 계수로 하나씩 더 붙는다", miss.slice(0, 6).join(" · "));
+  }
+  // U17 넣지 않는 것 — 레니(EXTRA·TARGET) · off 몫 · v:null · 리더 전용 버킷
+  {
+    const r = RR([60, 40, 0]);
+    ok(H.renee.exp.every(e => E.soloAtoms(H.renee, e, r).length === 0), "U17 레니 스킬 셋의 솔로 원자 0개");
+    ok(E.soloAtoms(H.flint, H.flint.exp[0], r).length === 0, "U17 플린트 S1(off) 의 솔로 원자 0개");
+    const never = ["EXTRA", "TARGET", "SKILLUP", "SHIELD"], bad = [];
+    E.HEROES.forEach(h => h.exp.forEach(e => {
+      const parts = [e].concat(e.also ? [e.also] : []);
+      const dead = q => q.off || q.v == null || never.indexOf(q.slot) >= 0 || q.slot === "ECO" || (E.SOLO_SKILL.indexOf(q.slot) < 0 && (q.slot === "SKILL" || q.slot === "VSTROOP"));
+      if (parts.every(dead) && E.soloAtoms(h, e, r).length) bad.push(h.id + " " + e.n);
+    }));
+    const nNull = E.HEROES.reduce((a, h) => a + h.exp.filter(e => e.v == null).length, 0);
+    ok(!bad.length && nNull > 0, "U17 EXTRA · TARGET · SKILLUP · SHIELD · v:null · off 만으로 된 스킬은 솔로 원자가 없다 (v:null " + nNull + "건 포함)", bad.join(" · "));
+  }
+  // U18 점수 외 영웅 — 데이터에서 다시 센다(문서의 명단을 박지 않는다)
+  {
+    const outSlots = ["SKILL", "SKILLUP", "VSTROOP", "TARGET", "EXTRA", "SHIELD"].filter(s => E.SOLO_SKILL.indexOf(s) < 0);
+    const mine = E.HEROES.map(h => h.id + ":" + h.exp.filter(e => e.slot !== "ECO" && [e].concat(e.also ? [e.also] : []).some(q => q.off || q.v == null || outSlots.indexOf(q.slot) >= 0)).length).filter(x => !/:0$/.test(x));
+    const eng = E.HEROES.map(h => h.id + ":" + E.soloUnscored(h).length).filter(x => !/:0$/.test(x));
+    ok(mine.join() === eng.join() && eng.length > 0, "U18 soloUnscored 가 세는 영웅 " + eng.length + "명 == 데이터에서 다시 센 명단", eng.join(" ") + " vs " + mine.join(" "));
+    note("U18 점수 외 스킬이 있는 영웅 " + eng.length + "명: " + eng.join(" "));
+  }
+
+  // ── Ton 솔로 규칙 (fixtures-solo — 구조화한 사실) ──
+  const F = id => SOLO_FACTS.find(f => f.id === id);
+  const gensOf = f => Array.isArray(f.gcap) ? Array.from({length: f.gcap[1] - f.gcap[0] + 1}, (_, i) => f.gcap[0] + i) : [f.gcap];
+  const tf1Hits = (fc = 0) => { const f = F("TF1"); return gensOf(f).filter(g => slotAt(g, f.r, f.slot, 600, fc)[0].id === f.first).length; };
+  const above = (f, fc = 0) => { const ids = slotAt(f.gcap, f.r, f.slot, 600, fc).map(x => x.id); return f.above.filter(([a, b]) => ids.indexOf(a) >= 0 && ids.indexOf(b) >= 0 && ids.indexOf(a) < ids.indexOf(b)).length === f.above.length; };
+  const deadOk = f => Object.keys(f.dead).every(id => H[id].exp.filter(e => E.soloSkill(e, RR(f.r), id).st === "dead").length >= f.dead[id]);
+  {
+    const tf1Pos = () => { const f = F("TF1"); return gensOf(f).map(g => slotAt(g, f.r, f.slot).findIndex(x => x.id === f.first) + 1); };
+    if (INCL) {
+      ok(tf1Hits() === 11, "U19 TF1 브레들리가 60/40 궁병 칸 1순위 — Gen 7~17 의 11세대 각각에서", tf1Pos().join(","));
+      ok(above(F("TF2")), "U19 TF2 알론소 · 그렉 · 린이 그웬 · 블랑쉬보다 위 (Gen 10 · 60/40 궁병 칸)", slotAt(10, [60, 40, 0], 2).map(x => x.id).join(","));
+      ok(above(F("TF3")), "U19 TF3 브레들리 > 블랑쉬");
+      ok(above(F("TF4")), "U19 TF4 알론소 ≥ 그렉");
+      // 병영 불의 수정 레벨을 올려도 Ton 사실이 그대로인가 — 5 · 8 (2026-11-18 · 위 넷은 불의 수정 없음)
+      const fcBad = [5, 8].filter(fc => tf1Hits(fc) !== 11 || !["TF2", "TF3", "TF4"].every(id => above(F(id), fc)));
+      ok(!fcBad.length, "U19 TF1 (11/11) · TF2 · TF3 · TF4 가 불의 수정 5 · 8 에서도 맞다", fcBad.map(fc => "fc" + fc + " TF1 " + tf1Hits(fc) + "/11").join(" · "));
+    } else {
+      // SOLO_SKILL=[] 일 때 잰 값 — Ton 사실과 어긋나는 것을 숨기지 않고 박아 둔다(2026-11-18 병사 능력치 가중으로 다시 잼 · 그 전 4,5,5,5,4,4,5,6,6,5,6)
+      ok(tf1Pos().join() === "4,5,5,5,4,4,4,6,6,5,6", "U19 (SOLO_SKILL=[]) TF1 브레들리 궁병 칸 순위 = 잰 값 4,5,5,5,4,4,4,6,6,5,6", tf1Pos().join(","));
+      ok(above(F("TF2")) && above(F("TF3")) && !above(F("TF4")), "U19 (SOLO_SKILL=[]) TF2 · TF3 은 맞고 TF4 는 어긋난다 (잰 값)");
+    }
+    ok(deadOk(F("TF6")), "U19 TF6 60/40 에서 블랑쉬 스킬 2개 · 그웬 1개 이상이 사망", ["blanchette", "gwen"].map(id => id + " " + H[id].exp.filter(e => E.soloSkill(e, RR([60, 40, 0]), id).st === "dead").length).join(" · "));
+    ok(SOLO_FACTS.filter(f => f.must).map(f => f.id).join() === "TF1,TF2,TF3,TF4,TF6" && SOLO_FACTS.length === 8, "U19 must 인 사실은 TF1~TF4 · TF6 이다 (TF5 · TF7 · TF8 은 측정)");
+  }
+  // U20 TF7 — 레니는 못 맞힌다. 측정값을 박고, 화면 칩이 같은 값을 적는지 본다
+  {
+    const f = F("TF7"), ls = slotAt(f.gcap, f.r, f.slot), k = ls.findIndex(x => x.id === f.first) + 1, all = rankAt(f.gcap, f.r);
+    const pct = (ls[k - 1].s / all[0].s * 100).toFixed(1);
+    const want = INCL ? "6/10" : "5/10";   // 2026-11-18 병사 능력치 가중 뒤 (그 전 5/10 · 4/10)
+    ok(k + "/" + ls.length === want && f.must === false && f.known === "unscored",
+       "U20 TF7 레니 = Gen 6 · 60/40 창병 칸 " + want + " (잰 값) — 바뀌면 설계 §2.6 · CLAUDE.md 를 고칠 것 (1위가 되면 must:true 로)", k + "/" + ls.length + " · " + pct + "%");
+    const html = boot("ko").mode("solo").mine([60, 40, 0]).gcap(6).render();
+    const li = (html.match(/<li data-c="RENEE">[\s\S]*?<\/li>/) || [""])[0];
+    ok(li.includes("창병 칸 " + k + "위/" + ls.length) && li.includes(pct + "%") && li.includes(TON_SOLO_VIDEO), "U20 화면 RENEE 칩이 같은 값을 적는다 (" + k + "위/" + ls.length + " · " + pct + "%) + Ton 영상 링크", li.replace(/<[^>]+>/g, " ").slice(0, 120));
+  }
+  // U20b 칸별 순위 골든 — 잰 값을 글자로 박는다(기대값을 엔진 함수에 묻지 않는다 · 2026-11-18 독립 검증이 짚었다).
+  //   Gen 10 · 60/40 · 600% 궁병 칸 11위까지(1위 대비 · 셋째 자리) · Gen 6 · 60/40 레니 창병 칸 6위/10 · 57.7%(병사 능력치 가중 전 5위 · 61.1%).
+  //   그리고 화면 #soloSlots 의 궁병 열과 RENEE 칩이 이 값을 그대로 싣는지 — 엔진 soloSlotRank 가 점수 대신 다른 값을 실으면 여기서 걸린다.
+  {
+    const all = rankAt(10, [60, 40, 0]), ls = slotAt(10, [60, 40, 0], 2), top = all[0].s;
+    const got = ls.slice(0, 11).map(x => x.id + " " + (x.s / top).toFixed(3)).join(" · ");
+    const want = INCL ? "bradley 1.000 · alonso 0.945 · lynn 0.861 · zinman 0.859 · wayne 0.859 · greg 0.849 · bahiti 0.834 · hendrik 0.814 · gwen 0.773 · jasser 0.716 · blanchette 0.716" : null;
+    if (INCL) ok(got === want, "U20b Gen 10 · 60/40 · 600% 궁병 칸 순위 · 1위 대비 = 잰 값 (바뀌면 CLAUDE.md 「Ton 사실 대조」 표를 고칠 것)", got);
+    const html = boot("ko").mode("solo").mine([60, 40, 0]).gcap(10).soloBase(600).render(), sl = (html.match(/id="soloSlots"[\s\S]*?<\/table>/) || [""])[0];
+    const rows = [...sl.matchAll(/<tr><td>\d+<\/td>([\s\S]*?)<\/tr>/g)].map(m => [...m[1].matchAll(/<td>([\s\S]*?)<\/td>/g)].map(t => t[1]));
+    const shown = rows.map(c => { const t = c[2] || ""; return ((t.match(/heroes\/([a-z-]+)\.webp/) || [])[1] || "") + " " + ((t.match(/class="note">([\d.]+%)/) || [])[1] || ""); });
+    const exp = ls.slice(0, 8).map(x => x.id + " " + (x.s / top * 100).toFixed(1) + "%");
+    ok(rows.length === 8 && shown.join(" · ") === exp.join(" · "), "U20b 화면 #soloSlots 궁병 열 8행 == 순위표 전체에서 다시 센 칸별 순위 (영웅 · 1위 대비 %)", shown.join(" · ") + " vs " + exp.join(" · "));
+    const f = F("TF7"), lr = slotAt(f.gcap, f.r, f.slot), k = lr.findIndex(x => x.id === "renee") + 1;
+    if (INCL) ok(k === 6 && lr.length === 10 && (lr[k - 1].s / rankAt(f.gcap, f.r)[0].s * 100).toFixed(1) === "57.7", "U20b 레니 = Gen 6 · 60/40 창병 칸 6위/10 · 1위 대비 57.7% (잰 값을 글자로 · 2026-11-18 병사 능력치 가중 뒤 — 그 전 5위 · 61.1%)", k + "/" + lr.length);
+  }
+  // U21 TF5 · TF8 — 찍기만 한다(올리려고 상수를 만질 지표가 아니다)
+  {
+    const f5 = F("TF5"), ls = slotAt(f5.gcap, f5.r, f5.slot), v = f5.near.map(id => ls.find(x => x.id === id).s);
+    const f8 = F("TF8"); let hit = 0, n = 0;
+    gensOf(f8).forEach(g => { rankAt(g, f8.r)[0].ids.forEach(id => { n++; if (H[id].gen === g) hit++; }); });
+    note("U21 TF5 알론소·그렉·린 폭 ×" + (Math.max(...v) / Math.min(...v)).toFixed(3) + " · TF8 50/20/30 최신 세대 일치 " + hit + "/" + n);
+  }
+  // U22 SOLO_SKILL 의 근거가 측정으로 서 있는가 — 상수 값과 무관하게 두 경우를 다 잰다
+  {
+    const inc = withSkill(["SKILL", "VSTROOP"], tf1Hits), exc = withSkill([], tf1Hits);
+    ok(inc === 11 && exc < 11, "U22 SOLO_SKILL 을 비우면 TF1 이 깨진다 (넣으면 " + inc + "/11 · 빼면 " + exc + "/11)", inc + " / " + exc);
+    ok(SK().join() === (INCL ? "SKILL,VSTROOP" : ""), "U22 측정 뒤 SOLO_SKILL 이 원래 값으로 돌아왔다");
+  }
+
+  // ── 화면 ──
+  const solo = (g, rr, l = ["", "", ""], base = 600, lang = "ko") => boot(lang).mode("solo").leaders(l[0], l[1], l[2]).mine(rr).gcap(g).soloBase(base);
+  const chips = html => [...html.matchAll(/<li data-c="([A-Z_]+)"/g)].map(m => m[1]);
+  const block = (html, id) => { const i = html.indexOf('id="' + id + '"'); return i < 0 ? "" : html.slice(i, html.indexOf("</table>", i) + 8); };
+  // U23 랠리 쪽 섹션이 없다 · 시트라는 말이 없다
+  {
+    const bad = [];
+    for (const lang of ["ko", "en"]) for (const [g, rr, l] of [[7, [60, 40, 0], ["edith", "norah", "lynn"]], [99, [50, 20, 30], ["", "", ""]], [12, [48, 4, 48], ["gatot", "mia", "bradley"]]]) {
+      const a = solo(g, rr, l, 600, lang).enemy([40, 20, 40]), html = a.render(), t = html.replace(/<[^>]+>/g, " ");
+      [/id="(sheet|rec|recAll|cmp|combos|rules|single|how|tips|bmapWrap)"/, /조이너 안내|Joiner guide/i, /카운터|counter/i, /위젯 스킬|widget skill/i, /시트|sheet/i].forEach(re => {
+        if (re.test(re.source.startsWith("id=") ? html : t)) bad.push(lang + " G" + g + " " + re.source.slice(0, 20));
+      });
+    }
+    ok(!bad.length, "U23 솔로 결과에 조이너 안내 · 시트 카드 · 계산 카드 · 카운터 · 위젯 섹션이 없고 「시트」「Sheet」라는 말도 없다 (한·영 · 상대 병비를 넣은 채로)", bad.join(" · "));
+  }
+  // U24 Top 5
+  {
+    const html = solo(7, [60, 40, 0]).render(), b = block(html, "soloRank");
+    const ls = [...b.matchAll(/data-l="([^"]+)"/g)].map(m => m[1]), top = rankAt(7, [60, 40, 0]).slice(0, 5).map(x => x.ids.join(","));
+    ok(ls.length === 5 && ls.join("|") === top.join("|"), "U24 #soloRank 가 5행이고 조합이 soloRank 앞 5개와 같다", ls.join(" | "));
+    const pcs = [...b.matchAll(/<td class="big">([\d.]+)%<\/td>/g)].map(m => +m[1]);
+    ok(pcs.length === 5 && pcs[0] === 100 && pcs.every((x, i) => i === 0 || x <= pcs[i - 1]), "U24 1행의 「1위 대비」가 100% 이고 아래로 줄어든다", pcs.join(","));
+  }
+  // U25 리더 0명
+  {
+    const html = solo(7, [60, 40, 0]).render();
+    ok(/id="soloRank"/.test(html) && !/id="soloMine"/.test(html) && !/id="soloDiag"/.test(html) && !/리더를 한 명 이상/.test(html), "U25 리더를 안 골라도 추천이 뜨고 내 조합 · 진단은 없다");
+  }
+  // U26 내 조합 — 순위표 전체에서 찾는다(Top 5 밖도)
+  {
+    const all = rankAt(7, [60, 40, 0]), k = all.findIndex(x => x.ids.join() === "edith,norah,lynn") + 1, pct = (all[k - 1].s / all[0].s * 100).toFixed(1) + "%";
+    const html = solo(7, [60, 40, 0], ["edith", "norah", "lynn"]).render(), mine = (html.match(/id="soloMine"[\s\S]*?<\/div>/) || [""])[0];
+    const rk = (mine.match(/data-k="rank">([\s\S]*?)<\/span><\/span>|data-k="rank">([\s\S]*?) · /) || []), txt = mine.replace(/<[^>]+>/g, "");
+    ok(k > 5 && txt.includes(k + "위") && txt.includes(all.length.toLocaleString("en-US") + "개 중") && (mine.match(/data-k="pct">([^<]+)/) || [])[1] === pct,
+       "U26 내 조합(에디스 · 노라 · 린) = " + all.length + "개 중 " + k + "위 · " + pct + " (soloRank 에서 찾은 값)", txt.slice(0, 90));
+    // 빈 칸의 f 는 1(영웅 스탯 없음 = 기본 스탯 그대로)이다 — 0 이 아니다. 그 칸의 병사는 그대로 싸운다.
+    // 골든은 글자로 박는다(엔진 soloScore 로 기대값을 만들면 같은 결함을 같이 품는다): 엘레오노라 · 빈 칸 · 리지아 · 48/4/48 · 400% · 불의 수정 없음 = ×241.26 (f 0 이면 ×238.14)
+    // (2026-11-18 병사 능력치 가중 뒤 — 그 전 ×252.70 · ×248.63)
+    const em = solo(99, [48, 4, 48], ["eleonora", "", "ligeia"], 400).render(), me = (em.match(/id="soloMine"[\s\S]*?<\/div>/) || [""])[0];
+    ok((me.match(/data-k="score">×([^<]+)/) || [])[1] === "241.26", "U26 빈 칸 골든 — 엘레오노라 · (빈 칸) · 리지아 48/4/48 · 400% = ×241.26 (빈 칸 f 를 0 으로 두면 ×238.14)", me.replace(/<[^>]+>/g, "").slice(0, 80));
+    const stE = (em.match(/id="soloStat"[\s\S]*?<\/table>/) || [""])[0];
+    const fE = [...stE.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(m => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).filter(t => /^(보병|창병|궁병)/.test(t));
+    ok(fE.length === 3 && /\b1\.000\b/.test(fE[1]) && !/\b1\.000\b/.test(fE[0]) && !/\b1\.000\b/.test(fE[2]), "U26 빈 칸의 병종 f 를 화면에 1.000 으로 적는다(#soloStat 창병 행)", fE.join(" | "));
+    const two = solo(7, [60, 40, 0], ["edith", "norah", ""]).render(), m2 = (two.match(/id="soloMine"[\s\S]*?<\/div>/) || [""])[0];
+    const sc = E.soloScore([H.edith, H.norah, null], RR([60, 40, 0]), 600, 0).s.toFixed(2);
+    ok(!/data-k="rank"/.test(m2) && (m2.match(/data-k="score">×([^<]+)/) || [])[1] === sc, "U26 리더가 둘뿐이면 순위 대신 점수만 낸다 (×" + sc + ")", m2.replace(/<[^>]+>/g, "").slice(0, 80));
+    const hi = solo(18, [60, 40, 0], ["jordan", "bertha", "bradley"]).gcap(17).render();
+    ok(/id="soloMine"/.test(hi) && !/data-k="rank"/.test(hi) && /data-k="pct"/.test(hi), "U26 서버 세대보다 높은 영웅이 있으면 순위 대신 1위 대비 % 만 낸다");
+  }
+  // U16b 화면 문구가 SOLO_SKILL 을 따른다 — 버킷 맵 캡션 · 「계산 방식과 한계」(가정 · 검사) · 입력 패널 #assumpSolo.
+  // 상수만 바꾸면 결정이 끝나도록(README 는 손으로). 부트 안에서 상수를 두 값으로 바꿔 가며 그리므로 실제 상수와 무관하게 두 갈래를 다 본다.
+  {
+    const bad = [];
+    for (const lang of ["ko", "en"]) for (const inc of [true, false]) {
+      const b = solo(7, [60, 40, 0], ["logan", "reina", "bradley"], 600, lang);
+      b.js("SOLO_SKILL.splice(0,SOLO_SKILL.length" + (inc ? ',"SKILL","VSTROOP"' : "") + ");SOLO_TB=null;applyStatic();");
+      const html = b.render(), as = b.js('document.getElementById("assumpSolo").innerHTML');
+      const cap = (html.match(/id="bmap"[\s\S]*?<p class="cap">([\s\S]*?)<\/p>/) || [])[1] || "";
+      const how = (html.match(/id="soloHow"[\s\S]*?<\/details>/) || [""])[0];
+      const ko = lang === "ko";
+      const want = [
+        ["캡션", cap, ko ? /^(?=[\s\S]*<b>버킷 없는 계수<\/b>\(1 \+ 값)(?=[\s\S]*일반공격 모드에서만)(?=[\s\S]*공성·수성 계산은 그대로 뺍니다)/ : /^(?=[\s\S]*<b>unbucketed factors<\/b> \(1 \+ value)(?=[\s\S]*Only in solo-march mode)(?=[\s\S]*rally and defense still leave them out)/, ko ? /점수에 넣지 않습니다/ : /left out of the score/],
+        ["가정", how, ko ? /피해는 버킷 없는 계수\(이 모드에만 — 공성·수성 계산은 그대로 점수 외/ : /as unbucketed factors \(this mode only — rally and defense still leave them out/, ko ? /피해는 점수 외\(/ : /left out \(as in rally mode\)/],
+        ["검사", how, ko ? /지키는지 테스트가 매번 확인/ : /tests confirm on every run/, ko ? /재현하지 못합니다/ : /does not reproduce the 60\/40 marksman order/],
+        ["#assumpSolo", as, ko ? /계수로 넣습니다\(일반공격 모드에만 — 공성·수성 계산은 그대로 뺍니다\)/ : /as a coefficient \(solo march only — rally and defense still leave them out\)/, ko ? /스킬 데미지는 점수에 넣지 않습니다/ : /leaves skill damage out of the score/],
+      ];
+      for (const [k, t, yes, no] of want) if (!(inc ? yes.test(t) && !no.test(t) : no.test(t) && !yes.test(t))) bad.push(lang + "/" + (inc ? "넣음" : "뺌") + "/" + k);
+      if (/\{\{sk\}\}/.test(as)) bad.push(lang + "/자리표시 남음");
+    }
+    ok(!bad.length, "U16b 화면 문구 넷(버킷 맵 캡션 · 가정 · 검사 · #assumpSolo)이 SOLO_SKILL 을 따른다 — 한·영 × 넣음/뺌", bad.join(", "));
+  }
+  // U27 규칙 칩 — 뜨는 입력과 안 뜨는 입력 한 쌍씩
+  {
+    const C = (g, rr, l, base = 600) => chips(solo(g, rr, l, base).render());
+    // 600% 의 옆 칸에서 1위가 바뀌는 60/40 세대는 SOLO_SKILL 에 따라 다르다(2026-11-18 측정 · 불의 수정 없음 — [SKILL, VSTROOP]: G5 · G6(900%) · G7(400%) / []: G6(400%) · G8(900%))
+    const FLIP_G = INCL ? 7 : 6, FLIP_OFF = INCL ? 8 : 7;
+    const pairs = [
+      ["EMPTY_SLOT", C(7, [60, 40, 0], []), C(7, [50, 20, 30], [])],
+      ["DEAD_SKILL", C(10, [60, 40, 0], ["", "", "blanchette"]), C(10, [50, 20, 30], ["", "", "blanchette"])],
+      ["ASK_SKILL", C(7, [60, 40, 0], ["", "", "lynn"]), C(7, [50, 20, 30], ["", "", "lynn"])],
+      ["NEWEST", C(7, [60, 40, 0], []), C(6, [60, 40, 0], [])],
+      // SOLO_SKILL=[] 이면 스킬 데미지 영웅이 전부 점수 외라 Top 5 에 언제나 걸린다(60/40 · 50/20/30 · 48/4/48 × 18세대 측정) → 안 뜨는 입력이 없다
+      ["UNSCORED", C(7, [60, 40, 0], []), INCL ? C(3, [60, 40, 0], []) : null],
+      ["RENEE", C(7, [60, 40, 0], []), C(7, [48, 4, 48], [])],
+      ["BASE_FLIP", C(FLIP_G, [60, 40, 0], []), C(FLIP_OFF, [60, 40, 0], [])],
+      ["WIDGET_OFF", C(7, [60, 40, 0], ["edith", "", ""]), C(7, [60, 40, 0], ["sergey", "jessie", "jasser"])],
+    ];
+    const bad = pairs.filter(([c, on, off]) => on.indexOf(c) < 0 || (off && off.indexOf(c) >= 0)).map(p => p[0]);
+    if (!INCL) ok(C(3, [60, 40, 0], []).indexOf("UNSCORED") >= 0, "U27 UNSCORED — SOLO_SKILL=[] 이면 Gen 3 에서도 뜬다(스킬 데미지 영웅이 점수 외)");
+    ok(!bad.length, "U27 규칙 칩 8종이 각각 뜨는 입력에서 뜨고 안 뜨는 입력에서 안 뜬다", bad.join(","));
+    const vsOn = C(7, [60, 40, 0], []).indexOf("VS_TROOP") >= 0, vsOff = C(3, [60, 40, 0], []).indexOf("VS_TROOP") >= 0;
+    ok(INCL ? vsOn && !vsOff : !vsOn && !vsOff, "U27 VS_TROOP — " + (INCL ? "브레들리가 있으면 뜨고(Gen 7) 없으면 안 뜬다(Gen 3)" : "SOLO_SKILL 에 VSTROOP 이 없으면 안 뜬다"));
+    // BASE_FLIP 의 내용 — 60/40 · 600% 에서 400% 의 1위: Gen 7 은 에디스 · 고든 · 브레들리([SKILL, VSTROOP]) · Gen 6 은 무명 · 노라 · 진먼([])
+    const fl = (solo(FLIP_G, [60, 40, 0]).render().match(/<li data-c="BASE_FLIP">[\s\S]*?<\/li>/g) || []).join(" ");
+    const f400 = rankAt(FLIP_G, [60, 40, 0], 400)[0].ids;
+    ok(/400%/.test(fl) && f400.every(id => fl.includes(HN(H[id]))) && f400.join() === (INCL ? "edith,gordon,bradley" : "wuming,norah,zinman"), "U27 BASE_FLIP 은 옆 칸(400%)의 1위를 적는다 (" + f400.join(" · ") + ")", fl.replace(/<[^>]+>/g, "").slice(0, 90));
+  }
+  // U27b NEWEST == 서버 세대를 한 칸 낮춘 1위 · ASK_SKILL 세 문구
+  {
+    const newest = (g, rr) => (solo(g, rr).render().match(/<li data-c="NEWEST">[\s\S]*?<\/li>/) || [""])[0];
+    const bad = [];
+    for (const [g, gg] of [[7, 7], [99, 18], [13, 13]]) {
+      const li = newest(g, [60, 40, 0]), top = rankAt(gg, [60, 40, 0])[0].ids;
+      if (!top.some(id => H[id].gen === gg)) { if (li) bad.push("G" + gg + " 최신 세대가 없는데 뜸"); continue; }
+      const prev = rankAt(gg - 1, [60, 40, 0])[0].ids;
+      if (!prev.every(id => li.includes(HN(H[id]))) || !li.includes("Gen " + (gg - 1))) bad.push("G" + gg + " " + li.replace(/<[^>]+>/g, "").slice(0, 60));
+    }
+    ok(!bad.length, "U27b NEWEST 가 싣는 조합 == 서버 세대를 한 칸 낮춰 따로 만든 표의 1위 (Gen 7 · 13 · 18)", bad.join(" · "));
+    ok(rankAt(7, [60, 40, 0])[0].ids.some(id => H[id].gen === 7) && rankAt(6, [60, 40, 0])[0].ids.every(id => H[id].gen !== 6), "U27b NEWEST 입력 자체가 성립한다 — Gen 7 1위엔 Gen 7 영웅이 있고 Gen 6 1위엔 Gen 6 영웅이 없다");
+    const ask = (rr, l) => (solo(7, rr, l).render().match(/<li data-c="ASK_SKILL">[\s\S]*?<\/li>/g) || []).join(" ");
+    const a0 = ask([50, 0, 50], ["", "norah", ""]), a4 = ask([48, 4, 48], ["", "norah", ""]), ae = ask([60, 40, 0], ["", "", "lynn"]);
+    ok(/Momentum/.test(a0) && /점수에서 뺐습니다/.test(a0) && /Momentum/.test(a4) && /점수는 그대로/.test(a4) && !/점수에서 뺐습니다/.test(a4) && /전 부대 스킬로 들어 있습니다/.test(ae),
+       "U27b ASK_SKILL 세 문구 — 노라 Momentum 50/0/50 「점수에서 뺐습니다」 · 48/4/48 「점수는 그대로」 · 린 「전 부대 스킬」");
+  }
+  // U28 캡션의 숫자는 계산값이다
+  {
+    const bad = [];
+    for (const [g, base] of [[7, 600], [12, 900], [99, 200]]) {
+      const html = solo(g, [60, 40, 0], ["", "", ""], base).render(), n = rankAt(g, [60, 40, 0], base).length;
+      const cnt = (html.match(/data-k="cnt">([^<]+)/) || [])[1], b = (html.match(/data-k="base">([^<]+)/) || [])[1], gen = (html.match(/data-k="gen">([^<]+)/) || [])[1] || "";
+      if (cnt !== n.toLocaleString("en-US")) bad.push("G" + g + " cnt " + cnt + "≠" + n);
+      if (b !== String(base)) bad.push("G" + g + " base " + b);
+      if (!gen.includes("Gen " + (g >= 99 ? E.soloMaxGen() : g))) bad.push("G" + g + " gen " + gen);
+    }
+    ok(!bad.length, "U28 캡션의 조합 수 · 기본 스탯 · 세대가 계산값과 같다 (Gen 7 · 12 · 전체 × 600 · 900 · 200%)", bad.join(" · "));
+  }
+  // U29 #out 은 setOut 으로만 · 솔로 → 랠리 → 솔로 왕복
+  {
+    const a = solo(7, [60, 40, 0], ["edith", "norah", "lynn"]);
+    const h1 = a.render(); a.mode("rally").render(); const h2 = a.mode("solo").render();
+    ok(h1 === h2 && /id="soloRank"/.test(h1), "U29 솔로 → 랠리 → 솔로 왕복 뒤 솔로 결과가 같다");
+    const code = p => src(p).replace(/\/\/[^\n]*/g, "");
+    ok(!/innerHTML\s*=/.test(code("engine.js").slice(code("engine.js").indexOf("const SOLO_BASES"), code("engine.js").indexOf("function calc()"))), "U29 엔진의 솔로 코드는 화면에 직접 쓰지 않는다");
+  }
+  // U30 저장 편성
+  {
+    const a = boot("ko");
+    const clean = x => JSON.parse(a.js("JSON.stringify(luClean(" + JSON.stringify(x) + "))"));
+    const base = {l: ["edith", "norah", "lynn"], w: ["10", "10", "10"], r: ["60", "40", "0"], e: ["", "", ""], g: "7"};
+    const s1 = clean(Object.assign({m: "solo", b: "900"}, base)), s2 = clean(Object.assign({m: "x", b: "7"}, base)), s3 = clean(Object.assign({m: "rally"}, base));
+    ok(s1.m === "solo" && s1.b === "900", "U30 m:solo · b:900 이 그대로 되살아난다", JSON.stringify([s1.m, s1.b]));
+    ok(s2.m === "rally" && s2.b === "600", "U30 변조값(m:\"x\" · b:\"7\")은 기본값(rally · 600)으로 정리된다", JSON.stringify([s2.m, s2.b]));
+    ok(s3.m === "rally" && s3.b === "600" && s3.l.join() === "edith,norah,lynn", "U30 b 가 없는 옛 저장값이 그대로 읽힌다(기본 스탯은 600)", JSON.stringify(s3));
+  }
+  // U31 한/영
+  {
+    const a = solo(7, [60, 40, 0], ["edith", "norah", "lynn"]); a.render(); a.setLang("en");
+    const t1 = a.text(), t2 = solo(99, [50, 20, 30], ["aiden", "bertha", "eleanor"], 600, "en").text(), t3 = solo(6, [60, 40, 0], ["", "norah", ""], 400, "en").text();
+    const left = [t1, t2, t3].map(t => (t.match(/[가-힣][가-힣 ·]*/g) || []).slice(0, 2).join("|")).join(" / ");
+    ok(![t1, t2, t3].some(t => /[가-힣]/.test(t)), "U31 영어 솔로 화면에 한글이 없다 (한→영 토글 · ?lang=en 직행)", left);
+    const top = ["data.js", "engine.js"].map(src).join("\n").split("\n").filter(l => /^(const|let) (SOLO_|WIKI_)/.test(l) && /\bL\(/.test(l));
+    ok(!top.length, "U31 새 최상위 표(SOLO_* · WIKI_*)에는 L() 이 없다 — 언어를 바꿀 표가 아니므로 I18N_TABLES_EXPECTED 에 넣을 것이 없다", top.join(" | ").slice(0, 120));
+  }
+  // U32 볼트 문장 없음 — 구조로 지킨다(금지 문장을 여기 적으면 그게 저장소에 들어가므로)
+  {
+    const fs = readFileSync(join(ROOT, "test", "fixtures-solo.mjs"), "utf8");
+    const lits = [...fs.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => m[1] || m[2] || m[3] || "");
+    const sent = lits.filter(s => s.length >= 20 && /\s/.test(s));
+    ok(!sent.length, "U32 fixtures-solo.mjs 에 문장 꼴의 문자열(공백 포함 20자 이상)이 없다", sent.join(" | ").slice(0, 80));
+    const urls = [].concat(...Object.values(E.SOLO_SRC).map(x => x.slice(1)));
+    const okUrl = u => u === TON_SOLO_VIDEO || /^https:\/\/www\.whiteoutsurvival\.wiki\//.test(u);
+    ok(urls.every(okUrl) && E.SOLO_SRC.ton[1] === TON_SOLO_VIDEO, "U32 솔로 출처 링크는 Ton 영상 하나와 위키뿐이다", urls.filter(u => !okUrl(u)).join(","));
+    const hrefs = [];
+    for (const lang of ["ko", "en"]) for (const [g, rr, l] of [[7, [60, 40, 0], ["edith", "norah", "lynn"]], [13, [0, 50, 50], ["", "norah", ""]]])
+      hrefs.push(...[...solo(g, rr, l, 600, lang).render().matchAll(/href="([^"]+)"/g)].map(m => m[1]));
+    ok(hrefs.length > 0 && hrefs.every(okUrl), "U32 솔로 화면의 링크도 그 둘뿐이다 (" + new Set(hrefs).size + "종)", hrefs.filter(u => !okUrl(u)).join(","));
+    const soloSrc = [
+      src("engine.js").slice(src("engine.js").indexOf("const SOLO_BASES"), src("engine.js").indexOf("function calc()")),
+      src("render.js").slice(src("render.js").indexOf("function renderSolo"), src("render.js").indexOf("function render(d)")),
+      src("data.js").slice(src("data.js").indexOf("const WIKI_AT"), src("data.js").indexOf("const SOLO_SRC")),
+      fs, readFileSync(join(ROOT, "tools", "sim", "05-solo.mjs"), "utf8")].join("\n");
+    ok(!/볼트|Obsidian|vault/i.test(soloSrc), "U32 솔로 코드 · 정답지 · 독립 구현에 볼트 노트를 출처로 쓴 자리가 없다");
+  }
+  // U33 기존 지표 불변 — 앞 절들이 그대로 통과하는 것이 그 검사다(문서에 적은 값을 그대로 단언한다)
+  // U34 #soloWiki 카드
+  {
+    const bad = [];
+    for (const [g, gg] of [[7, 7], [99, 18], [3, 3]]) {
+      const html = solo(g, [60, 40, 0]).render(), card = (html.match(/id="soloWiki"[\s\S]*$/) || [""])[0];
+      const hs = E.HEROES.filter(h => h.gen === gg);
+      hs.forEach(h => {
+        const row = (card.match(new RegExp('<tr data-id="' + h.id + '">[\\s\\S]*?</tr>')) || [""])[0], w = E.wikiStat(h);
+        const a = (row.match(/data-k="a">([^<]+)/) || [])[1], gv = (row.match(/data-k="g">([^<]+)/) || [])[1];
+        if (a !== "+" + w[0] + "%" || gv !== (w[1] != null ? "+" + w[1] + "%" : "—")) bad.push(h.id + " " + a + " " + gv);
+      });
+      if ((card.match(/<tr data-id=/g) || []).length !== 3) bad.push("G" + gg + " 행 수");
+      if ((card.match(/data-k="at">([^<]+)/) || [])[1] !== E.WIKI_AT) bad.push("수집일");
+      if ((card.match(/<tr data-g=/g) || []).length !== Object.keys(E.WIKI_GEN).length) bad.push("전 세대 행 수");
+      if (/시트|sheet/i.test(card.replace(/<[^>]+>/g, " "))) bad.push("시트 언급");
+      if (!/href="https:\/\/www\.whiteoutsurvival\.wiki\//.test(card)) bad.push("위키 링크");
+      const q = E.SOLO_WQ.best[0];
+      if (!card.includes(q.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;")) && !card.includes(q)) bad.push("인용");
+    }
+    ok(!bad.length, "U34 #soloWiki — 세대 영웅 셋 · 두 수치 == wikiStat · 수집일 · 전 세대 표 · 위키 링크 · 시트 언급 없음 (Gen 7 · 18 · 3)", bad.join(" · "));
+    ok(E.WIKI_AT === WIKI_COLLECTED && WIKI_GUIDE.text.includes(E.SOLO_WQ.best[0]), "U34 수집일 == 정답지 · 인용 원문이 위키 가이드 구절과 글자 그대로 같다");
+  }
+  // U35 위키와 data 가 엇갈리는 두 자리 — 현재 값을 박는다
+  {
+    const xu = H.xura.exp.find(e => e.n === "Unorthodoxy"), fx = WH.xura.skills.find(s => s.en === "Unorthodoxy");
+    const last = re => { const m = fx.enText.match(re); return m ? +m[1] : null; };
+    const wDmg = last(/damage dealt by (?:\d+%\/)*(\d+)%/), wTk = last(/damage taken by (?:\d+%\/)*(\d+)%/);
+    ok(xu.v === .1 && xu.also && xu.also.v === .15 && wDmg === 15 && wTk === 10,
+       "U35 쇠라 S3 — data 궁병 피해량 .10 · 받피 .15 / 위키 15% · 10% (엇갈린 채로 둔다 — 바뀌면 CLAUDE.md 「자료가 엇갈리는 두 자리」와 민감도 표를 고칠 것)", [xu.v, xu.also && xu.also.v, wDmg, wTk].join(" · "));
+    const ly = H.lynn.exp.find(e => e.n === "Oonai Cadenza"), fl = WH.lynn.skills.find(s => s.en === "Oonai Cadenza");
+    ok(!ly.tgt && ly.slot === "B" && /her Marksmen's attack/.test(fl.enText),
+       "U35 린 S3 — data 는 tgt 없음(전 부대 B) / 위키 원문은 궁병 (바뀌면 CLAUDE.md 「자료가 엇갈리는 두 자리」와 민감도 표를 고칠 것)", JSON.stringify([ly.slot, ly.tgt || null]));
+  }
+  // U36 2026-11-18 수정 — 칩 문구 · 머리 설명 · 숫자를 상수에서 · 음수 병비
+  {
+    const liOf = (html, c) => (html.match(new RegExp('<li data-c="' + c + '">[\\s\\S]*?</li>', "g")) || []).map(s => s.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    // B4 RENEE 는 60/40/0 근처(COMP_TOL)에서만 — Ton 의 말이 60/40 에 대한 것이다. 0/100/0 은 어느 세대 · 기본 스탯 200% 에서도 안 뜬다
+    const rnBad = [];
+    for (const g of [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 99]) if (chips(solo(g, [0, 100, 0], ["", "", ""], 200).render()).indexOf("RENEE") >= 0) rnBad.push("0/100/0 G" + g);
+    if (chips(solo(7, [50, 50, 0]).render()).indexOf("RENEE") >= 0) rnBad.push("50/50/0 G7");
+    if (chips(solo(7, [62, 38, 0]).render()).indexOf("RENEE") < 0) rnBad.push("62/38/0 G7 안 뜸");
+    ok(!rnBad.length, "U36 RENEE 칩은 60/40/0 근처(허용 오차 COMP_TOL)에서만 — 0/100/0(Gen 6~18 · 전체 · 200%) · 50/50/0 에서는 안 뜨고 62/38/0 에서는 뜬다", rnBad.join(" · "));
+    // B5 DEAD_SKILL — 0% 면 「없습니다」 · 0 보다 크면 「거의 없습니다」 · 같은 조각을 두 번 적지 않는다
+    const d0 = liOf(solo(10, [60, 40, 0], ["", "", "blanchette"]).render(), "DEAD_SKILL"), d2 = liOf(solo(10, [58, 40, 2], ["", "", "blanchette"]).render(), "DEAD_SKILL");
+    ok(d0.length && d0.every(t => /대상 병종이 없습니다/.test(t) && !/거의/.test(t)) && d2.length && d2.every(t => /대상 병종이 거의 없습니다/.test(t) && /2%/.test(t)),
+       "U36 DEAD_SKILL — 궁병 0% 는 「없습니다」 · 2% 는 「거의 없습니다 (… 2%)」", d0.concat(d2).join(" | ").slice(0, 200));
+    const dd = liOf(solo(99, [0, 100, 0], ["flint", "norah", "greg"]).render(), "DEAD_SKILL").concat(liOf(solo(99, [0, 100, 0], ["flint", "norah", "greg"], 600, "en").render(), "DEAD_SKILL"));
+    const dup = dd.filter(t => { const fr = ((t.match(/\(([^()]*)\)\.?$/) || [])[1] || "").split(" · "); return new Set(fr).size !== fr.length; });
+    ok(dd.length >= 2 && dd.some(t => /Combined Arms/.test(t)) && !dup.length, "U36 DEAD_SKILL — 한 스킬의 두 몫이 같은 병종을 보면 그 조각을 한 번만 적는다 (플린트 · 노라 · 그렉 0/100/0 · 한·영)", (dup[0] || dd.join(" | ")).slice(0, 160));
+    // A4 영문 스킬명 뒤에 조사를 붙이지 않는다(받침을 모른다) — 솔로 칩 전부
+    const josa = [];
+    for (const [g, rr, l] of [[7, [60, 40, 0], ["edith", "norah", "bradley"]], [17, [50, 20, 30], ["aiden", "bertha", "eleanor"]], [13, [48, 4, 48], ["eleonora", "mia", "vulcanus"]], [10, [60, 40, 0], ["", "", "blanchette"]], [7, [50, 0, 50], ["", "norah", ""]]])
+      [...solo(g, rr, l).render().matchAll(/<li data-c="[A-Z_]+">[\s\S]*?<\/li>/g)].forEach(m => { const t = m[0].replace(/<[^>]+>/g, " "); if (/[a-zA-Z]」\s?[은는이가을를과와도]\s/.test(t)) josa.push(t.replace(/\s+/g, " ").slice(0, 80)); });
+    const vs = liOf(solo(7, [60, 40, 0], ["", "", "bradley"]).render(), "VS_TROOP");
+    ok(!josa.length && vs.length && vs.every(t => /」 — 상대의 특정 병종을 때릴 때만/.test(t)), "U36 솔로 칩에 「영문 스킬명」+조사 꼴이 없다 (VS_TROOP 은 「…」 — 으로 잇는다)", (josa[0] || vs.join(" | ")).slice(0, 120));
+    // B3 일반공격 머리 설명에는 「시트」가 없다 · 언어를 바꿔도 모드의 설명을 낸다 · 픽커의 시트 배지는 sheetb 로 감싼다(CSS 가 솔로에서 감춘다)
+    const a = boot("ko"); a.js('setMode("solo")');
+    const subK = a.el("sub").innerHTML; a.setLang("en"); const subE = a.el("sub").innerHTML; a.js('setMode("rally")'); const subR = a.el("sub").innerHTML;
+    a.js('setMode("solo")'); const tcSolo = a.el("tab-comp").classList.contains("solo"); a.js('setMode("defender")'); const tcDef = a.el("tab-comp").classList.contains("solo");
+    ok(subK && !/시트/.test(subK) && /일반공격/.test(subK) && subE && !/sheet/i.test(subE) && !/[가-힣]/.test(subE) && /sheet/i.test(subR) && tcSolo && !tcDef,
+       "U36 일반공격 머리 설명(#sub)에 시트 · sheet 가 없다 — 한→영 전환 뒤에도 · 랠리로 돌아오면 원래 설명 · #tab-comp.solo 는 일반공격에서만", [subK.slice(0, 30), subE.slice(0, 30), subR.slice(0, 30), tcSolo, tcDef].join(" | "));
+    const pk = ["gInf", "gLan", "gMar", "sInf", "sLan", "sMar"].map(id => a.el(id).innerHTML).join("");
+    const bare = pk.replace(/<span class="tag t-ok sheetb">[^<]*<\/span>|<span class="sheetb">[^<]*<\/span>/g, "");
+    ok(/sheetb/.test(pk) && !/>[^<]*\b(sheet|시트)\b[^<]*</i.test(bare) && !/시트/.test(bare), "U36 픽커의 「시트」 배지는 전부 sheetb 안에 있다 (CSS 가 일반공격에서 감춘다)", (bare.match(/.{0,40}(sheet|시트).{0,20}/i) || [""])[0]);
+    // B7 화면 숫자가 상수를 따라간다 — 소스에서 상수를 바꿔 띄운다(const 라 부팅 뒤에는 못 바꾼다)
+    const P = boot("ko", {}, {patch: [["const SOLO_LH=.75;", "const SOLO_LH=.7;"], ["SOLO_BASE_DEF=600", "SOLO_BASE_DEF=900"], ['const WIKI_AT="2026-11-17";', 'const WIKI_AT="2031-01-02";']]});
+    P.js("DW.infantry=0.2;SOLO_TB=null;applyStatic();");
+    const ph = P.mode("solo").leaders("edith", "norah", "lynn").mine([60, 40, 0]).gcap(7).soloBase(900).render(), pt = ph.replace(/<[^>]+>/g, " "), pa = P.el("assumpSolo").innerHTML;
+    const Q = solo(7, [60, 40, 0], ["edith", "norah", "lynn"]), qh = Q.render(), qt = qh.replace(/<[^>]+>/g, " ");
+    Q.js("applyStatic();"); const qa = Q.el("assumpSolo").innerHTML;
+    const b7 = [[/기본×0\.7 /.test(pt) && !/기본×0\.75/.test(pt) && !/0\.75배/.test(pt), "캡션 기본×0.7"], [/그 0\.7배/.test(pt) && /보병 딜 가중 0\.2 /.test(pt), "가정 0.7배 · 가중 0.2"], [/기본 스탯 900% 에서만/.test(pt), "검사 900%"],
+      [/기본 900%/.test(pa) && /2031-01-02 수집/.test(pa) && !/600|2026-11-17/.test(pa), "#assumpSolo 900% · 2031-01-02"],
+      [/기본×0\.75 /.test(qt) && /그 0\.75배/.test(qt) && /보병 딜 가중 0\.1 /.test(qt) && /기본 스탯 600% 에서만/.test(qt), "기본 상수 문구"], [/기본 600%/.test(qa) && /2026-11-17 수집/.test(qa), "기본 #assumpSolo"]];
+    ok(b7.every(x => x[0]), "U36 솔로 화면의 숫자(SOLO_LH · DW.infantry · SOLO_BASE_DEF · WIKI_AT)가 상수를 따라간다 — 소스에서 바꿔 띄운 화면과 기본 화면", b7.filter(x => !x[0]).map(x => x[1]).join(" · "));
+    // B6 이전 편성 칩 툴팁 — 일반공격 편성에는 「상대 …」를 안 적는다(랠리 편성에는 그대로)
+    const KEY = "wos-calc:comp:v1", ent = (m, r) => ({m, l: ["edith", "norah", "lynn"], w: ["10", "10", "10"], r, e: ["40", "20", "40"], g: "7", sk: 0, t: 1, b: "600"});
+    const st = {v: 1, cur: ent("rally", ["50", "20", "30"]), hist: [ent("solo", ["60", "40", "0"]), ent("rally", ["48", "4", "48"])]};
+    const mem = new Map([[KEY, JSON.stringify(st)]]), ls = {getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => { mem.set(k, String(v)); }, removeItem: k => { mem.delete(k); }};
+    const hb = boot("ko", {localStorage: ls}, {reset: false}); hb.js("histDraw()");
+    const tips = [...hb.el("hist").innerHTML.matchAll(/class="hgo" data-k="([^"]+)" title="([^"]+)"/g)].map(m => [m[1].split("|")[0], m[2]]);
+    const ts = tips.find(x => x[0] === "solo"), tr = tips.find(x => x[0] === "rally");
+    ok(ts && tr && !/상대/.test(ts[1]) && /상대 40\/20\/40/.test(tr[1]), "U36 이전 편성 칩 툴팁 — 일반공격에는 「상대 …」가 없고 랠리에는 있다", tips.map(x => x.join(": ")).join(" | "));
+    // C3 병비 음수는 0 으로 읽는다 — 모든 모드. −5/50/55 == 0/50/55 (화면 결과 바이트가 같다) · 합계 경고가 그 사실을 적는다
+    const neg = [];
+    for (const m of ["solo", "rally", "defender"]) {
+      const x = boot("ko").mode(m).leaders("edith", "norah", "lynn").gcap(7).mine([-5, 50, 55]).enemy([-10, 60, 50]).render();
+      const y = boot("ko").mode(m).leaders("edith", "norah", "lynn").gcap(7).mine([0, 50, 55]).enemy([0, 60, 50]).render();
+      if (x !== y) neg.push(m);
+    }
+    const ns = boot("ko").mine([-5, 50, 55]); ns.js('showSum("rSum",["r1","r2","r3"])');
+    const sc = E.soloScore([H.edith, H.norah, H.lynn], E.norm(0, 50, 55), 600, 0).st, cap = Math.max(...[H.edith, H.norah, H.lynn].map(h => E.soloF(h, 600))) ** 2;
+    ok(!neg.length && /음수는 0 으로 읽습니다/.test(ns.el("rSum").innerHTML) && /0\/48\/52/.test(ns.el("rSum").innerHTML) && sc <= cap + 1e-12,
+       "U36 병비 음수는 0 으로 읽는다 — −5/50/55 · 상대 −10/60/50 의 결과가 0/50/55 · 0/60/50 과 같다(일반공격 · 공성 · 수성) · 합계 칸이 그렇게 적는다 · 스탯 항 ≤ f 최대²", neg.join(",") + " · " + ns.el("rSum").innerHTML.replace(/<[^>]+>/g, ""));
+  }
+  // U37 병사 능력치 · 병영 불의 수정 (2026-11-18 · 사용자 요청) — 스탯 항의 병종 가중이 병력 × 병사 1명의 능력치다
+  {
+    // 위키 「Fire Crystal Troop Stats」 게임 화면 캡처를 이 자리에 글자로 다시 적는다 — data.js 를 읽어 기대값을 만들지 않는다.
+    // [공격, 방어, 체력, 파괴력] · 0 = 불의 수정 없음(화면의 「1-30」) · 1..8 = 불의 수정 1..8
+    const UT = {
+      infantry: [[10, 13, 15, 10], [11, 14, 16, 10], [12, 16, 17, 11], [13, 17, 18, 12], [13, 18, 19, 13], [14, 20, 20, 13], [14, 21, 21, 13], [15, 22, 22, 14], [15, 23, 23, 15]],
+      lancer: [[13, 11, 11, 14], [14, 12, 11, 15], [16, 13, 12, 16], [17, 14, 13, 17], [18, 14, 13, 18], [20, 15, 14, 19], [21, 15, 14, 20], [22, 16, 15, 21], [23, 17, 15, 22]],
+      marksman: [[13, 9, 9, 14], [14, 10, 10, 15], [16, 11, 11, 16], [17, 12, 12, 17], [18, 13, 12, 18], [20, 13, 13, 19], [21, 14, 13, 20], [22, 14, 14, 21], [23, 15, 14, 22]]};
+    const CL = ["infantry", "lancer", "marksman"], tbad = [];
+    CL.forEach(c => { if (JSON.stringify(E.TROOP_T10[c]) !== JSON.stringify(UT[c])) tbad.push(c + " " + JSON.stringify(E.TROOP_T10[c]).slice(0, 60)); });
+    ok(!tbad.length && E.TROOP_AT === "2024-04-12" && Object.keys(E.TROOP_T10).join() === CL.join(), "U37 병사 능력치 표 27행 = 위키 캡처(2024-04-12)를 글자로 옮긴 값 (보 · 창 · 궁 × 불의 수정 없음 · 1~8)", tbad.join(" | "));
+    ok(E.SOLO_FCS.join() === "0,1,2,3,4,5,6,7,8" && E.SOLO_FC_DEF === 0, "U37 고를 수 있는 레벨 = 0(없음) · 1~8 · 기본 0 — 불의 수정 9~10 · T11 은 자료가 없다", E.SOLO_FCS.join());
+    const mono = CL.filter(c => UT[c].some((row, i) => i > 0 && row.some((v, k) => v < UT[c][i - 1][k])));
+    ok(!mono.length, "U37 (자기 점검) 레벨이 오르면 네 능력치가 줄지 않는다", mono.join(","));
+    ok(JSON.stringify(E.TROOP_FC_SKILL) === JSON.stringify({infantry: [["Crystal Shield", 3], ["Body of Light", 8]], lancer: [["Crystal Lance", 3], ["Incandescent Field", 8]], marksman: [["Crystal Gunpowder", 3], ["Flame Charge", 8]]}),
+       "U37 불의 수정 병종 스킬 여섯(레벨 3 · 8) — 점수 외로 화면에 적는 명단");
+    // soloW — 화력 지분 = 병력 × 공격 × 파괴력 · 버팀 지분 = 병력 × 방어 × 체력 (합 1). 60/40 · 불의 수정 없음을 손으로: 화력 6000 : 7280 · 버팀 11700 : 4840
+    const w0 = E.soloW(RR([60, 40, 0]), 0), w8 = E.soloW(RR([60, 40, 0]), 8);
+    const wbad = [[w0.sd[0], 6000 / 13280], [w0.sd[1], 7280 / 13280], [w0.sh[0], 11700 / 16540], [w0.sh[1], 4840 / 16540], [w8.sd[0], 13500 / 33740], [w8.sh[0], 31740 / 41940], [w0.sd[2], 0], [w0.sh[2], 0]]
+      .filter(([g, w]) => Math.abs(g - w) > 1e-12);
+    ok(!wbad.length, "U37 soloW 60/40 — 화력 지분 보병 6000/13280 · 버팀 지분 보병 11700/16540 (불의 수정 없음) · 13500/33740 · 31740/41940 (불의 수정 8)", wbad.map(x => x.map(v => v.toFixed(5)).join("/")).join(" · "));
+    const thr = [9, -1, undefined, null, "5", 0.5].filter(fc => { try { E.soloW(RR([60, 40, 0]), fc); return true; } catch (e) { return false; } });
+    ok(!thr.length, "U37 soloW 는 레벨 목록 밖의 값(9 · −1 · 없음 · 문자열 \"5\" · 0.5)이면 던진다 — fc 를 빠뜨린 경로가 조용히 0 으로 계산되지 않게", JSON.stringify(thr));
+    // 화면이 고른 레벨을 따라간다 — 머리 · 캡션 · #soloStat 지분 · #soloUnit 표(값은 위 글자 표에서)
+    const sbad = [];
+    for (const lang of ["ko", "en"]) for (const fc of [0, 5, 8]) {
+      const h = solo(7, [60, 40, 0], ["edith", "norah", "lynn"], 600, lang).soloFc(fc).render();
+      const nm = fc ? (lang === "ko" ? "불의 수정 " + fc : "Fire Crystal " + fc) : (lang === "ko" ? "불의 수정 없음" : "no Fire Crystal");
+      if ((h.match(/data-k="fc">([^<]+)/) || [])[1] !== nm) sbad.push(lang + fc + " 머리");
+      if (!(h.match(/data-k="maxed">[^]*?<\/p>/) || [""])[0].includes("T10 · " + nm)) sbad.push(lang + fc + " 캡션");
+      const ur = [...((h.match(/id="soloUnit"[\s\S]*?<\/table>/) || [""])[0]).matchAll(/<tr data-c="(\w+)">([\s\S]*?)<\/tr>/g)].map(m => [m[1], [...m[2].matchAll(/<td>(\d+)<\/td>/g)].map(x => +x[1])]);
+      const uw = CL.map(c => { const u = UT[c][fc]; return [c, [u[0], u[1], u[2], u[3], u[0] * u[3], u[1] * u[2]]]; });
+      if (JSON.stringify(ur) !== JSON.stringify(uw)) sbad.push(lang + fc + " #soloUnit " + JSON.stringify(ur).slice(0, 60));
+      const sr = [...((h.match(/id="soloStat"[\s\S]*?<\/table>/) || [""])[0]).matchAll(/<td>\d+%<\/td><td>([\d.]+)%<\/td><td>([\d.]+)%<\/td>/g)].map(m => m[1] + "/" + m[2]);   // 병력 비중 · 화력 지분 · 버팀 지분
+      const d = CL.map((c, i) => [60, 40, 0][i] * UT[c][fc][0] * UT[c][fc][3]), s = CL.map((c, i) => [60, 40, 0][i] * UT[c][fc][1] * UT[c][fc][2]);
+      const sw = CL.map((c, i) => (d[i] / (d[0] + d[1]) * 100).toFixed(1) + "/" + (s[i] / (s[0] + s[1]) * 100).toFixed(1));
+      if (sr.join() !== sw.join()) sbad.push(lang + fc + " #soloStat " + sr.join() + " ≠ " + sw.join());
+    }
+    ok(!sbad.length, "U37 화면이 고른 레벨을 따라간다 — 머리 · 가정 캡션 · #soloStat 화력/버팀 지분 · #soloUnit 표 (한·영 × 불의 수정 0 · 5 · 8)", sbad.join(" · "));
+    // 목록 밖의 값은 기본(0)으로 읽는다 — soloBase 와 같은 검증
+    const h0 = solo(7, [60, 40, 0], ["edith", "norah", "lynn"]).soloFc(0).render();
+    const odd = ["9", "", "abc", "-1", "4.5"].filter(v => solo(7, [60, 40, 0], ["edith", "norah", "lynn"]).soloFc(v).render() !== h0);
+    ok(!odd.length && solo(7, [60, 40, 0], ["edith", "norah", "lynn"]).soloFc(5).render() !== h0, "U37 #soloFc 가 목록 밖의 값(9 · 빈칸 · abc · −1 · 4.5)이면 불의 수정 없음과 같은 결과다 (5 는 다르다)", odd.join(","));
+    // BASE_FLIP · NEWEST 도 같은 레벨에서 잰다 (2026-11-18 측정: G5 60/40 의 900% 칩은 불의 수정 4 에서 사라진다 · G9 48/4/48 의 「Gen 8 까지」 1위가 불의 수정 6 에서 바뀐다)
+    const chip = (g, rr, fc, c) => ((solo(g, rr).soloFc(fc).render().match(new RegExp('<li data-c="' + c + '">[\\s\\S]*?</li>')) || [""])[0]);
+    const f0 = chip(5, [60, 40, 0], 0, "BASE_FLIP"), f4 = chip(5, [60, 40, 0], 4, "BASE_FLIP");
+    const n0 = chip(9, [48, 4, 48], 0, "NEWEST"), n6 = chip(9, [48, 4, 48], 6, "NEWEST");
+    ok(/900%/.test(f0) && !f4 && n0.includes(HN(H.gatot)) && n6.includes(HN(H.hector)) && n6.includes(HN(H.hendrik)) && !n6.includes(HN(H.gatot)),
+       "U37 BASE_FLIP · NEWEST 칩이 고른 불의 수정 레벨에서 잰다 — G5 60/40 900% 칩: 불의 수정 없음에만 · G9 48/4/48 「Gen 8 까지」: 가토 → 헥터 · 헨드릭(불의 수정 6)", [f0.replace(/<[^>]+>/g, "").slice(0, 40), !!f4, n6.replace(/<[^>]+>/g, "").slice(0, 60)].join(" | "));
+    // 선택 칸 — 레벨 수는 표에서 센다(소스에서 표를 줄여 띄우면 따라간다) · 도움말 · 모드별 표시
+    const a = boot("ko"); a.js("applyStatic()");
+    const opts = [...a.el("soloFc").innerHTML.matchAll(/<option value="(\d+)">([^<]+)<\/option>/g)].map(m => m[1] + "=" + m[2]);
+    ok(opts.length === 9 && opts[0] === "0=T10 · 불의 수정 없음 · 병영 Lv.30 (기본)" && opts[8] === "8=불의 수정 8" && /불의 수정 9 이상/.test(a.el("soloFcHelp").innerHTML) && /같은 레벨/.test(a.el("soloFcHelp").innerHTML),
+       "U37 #soloFc 는 9칸(불의 수정 없음 (기본) · 1~8) · 도움말은 「세 병영 같은 레벨 · 9 이상은 수치 없음」", opts.join(" | ").slice(0, 120));
+    const P = boot("ko", {}, {patch: [["const SOLO_FCS=TROOP_T10.infantry.map((x,i)=>i)", "const SOLO_FCS=[0,1,2,3]"]]}); P.js("applyStatic()");
+    const pn = (P.el("soloFc").innerHTML.match(/<option/g) || []).length, ph = P.mode("solo").leaders("edith", "norah", "lynn").mine([60, 40, 0]).gcap(7).render();
+    ok(pn === 4 && /불의 수정 4 이상/.test(P.el("soloFcHelp").innerHTML) && /data-k="unitsrc">[^]*?불의 수정 4 이상/.test(ph), "U37 레벨 목록을 줄여 띄우면 선택 칸 · 도움말 · 표 캡션의 「N 이상」이 따라간다", pn + " " + P.el("soloFcHelp").innerHTML.slice(0, 60));
+    const vis = m => { a.js('setMode("' + m + '")'); return [a.el("soloFcBox").hidden, a.el("soloBaseBox").hidden]; };
+    const vs = ["solo", "rally", "defender"].map(m => vis(m).join("/"));
+    ok(vs.join() === "false/false,true/true,true/true", "U37 #soloFcBox · #soloBaseBox 는 일반공격에서만 보인다", vs.join(" · "));
+    // 계산 방식과 한계 — 불의 수정 병종 스킬은 점수 외(이름은 표에서) · 보병 딜 가중은 병종 한정 스킬 몫에만
+    const how = (solo(7, [60, 40, 0], ["edith", "norah", "lynn"]).render().match(/id="soloHow"[\s\S]*$/) || [""])[0];
+    const howE = (solo(7, [60, 40, 0], ["edith", "norah", "lynn"], 600, "en").render().match(/id="soloHow"[\s\S]*$/) || [""])[0];
+    const names = [].concat(...Object.values(E.TROOP_FC_SKILL).map(x => x.map(y => y[0])));
+    ok(/data-k="fcskill">불의 수정 병종 스킬은 점수 외/.test(how) && names.every(n => how.includes(n) && howE.includes(n)) && /보병 딜 가중 0\.1 \(병종 한정 스킬의 몫에만/.test(how) && /병력 × 방어 × 체력/.test(how),
+       "U37 「계산 방식과 한계」 — 불의 수정 병종 스킬 여섯은 점수 외 · 보병 딜 가중은 병종 한정 스킬 몫에만 · 버팀은 병력 × 방어 × 체력 (한·영)", names.filter(n => !how.includes(n) || !howE.includes(n)).join(","));
+    // 저장 — fc 를 저장하고 되살린다 · 같은 편성 판정(luKey)에는 안 넣는다 · 옛 저장값(필드 없음)은 0
+    const clean = x => JSON.parse(a.js("JSON.stringify(luClean(" + JSON.stringify(x) + "))"));
+    const bs = {m: "solo", l: ["edith", "norah", "lynn"], w: ["10", "10", "10"], r: ["60", "40", "0"], e: ["", "", ""], g: "7", b: "600"};
+    const cases = [["8", "8"], [8, "8"], ["007", "7"], ["9", "0"], ["abc", "0"], ["", "0"], [null, "0"], [{}, "0"], [[5], "0"], [undefined, "0"]];
+    const cbad = cases.filter(([i, w]) => clean(i === undefined ? bs : Object.assign({fc: i}, bs)).fc !== w);
+    ok(!cbad.length, "U37 luClean — fc \"8\" · 8 → \"8\" · \"007\" → \"7\" · 9 · abc · 빈칸 · null · 객체 · 배열 · 없음 → \"0\"", cbad.map(x => JSON.stringify(x[0])).join(","));
+    const k0 = a.js("luKey(luClean(" + JSON.stringify(Object.assign({fc: "0"}, bs)) + "))"), k8 = a.js("luKey(luClean(" + JSON.stringify(Object.assign({fc: "8"}, bs)) + "))");
+    ok(k0 === k8, "U37 불의 수정 레벨은 같은 편성 판정(luKey)에 안 들어간다 — 기본 스탯처럼 딸린 값", k0 + " / " + k8);
+    const KEY = "wos-calc:comp:v1", ent = (fc, r) => ({m: "solo", l: ["edith", "norah", "lynn"], w: ["10", "10", "10"], r, e: ["", "", ""], g: "7", sk: 0, t: 1, b: "600", fc});
+    const mem = new Map([[KEY, JSON.stringify({v: 1, cur: ent("5", ["60", "40", "0"]), hist: [ent("8", ["50", "20", "30"]), ent("0", ["48", "4", "48"])]})]]);
+    const ls = {getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => { mem.set(k, String(v)); }, removeItem: k => { mem.delete(k); }};
+    const hb = boot("ko", {localStorage: ls}, {reset: false}); hb.js("histDraw()");
+    const rh = hb.render(), tips = [...hb.el("hist").innerHTML.matchAll(/class="hgo" data-k="[^"]+" title="([^"]+)"/g)].map(m => m[1]);
+    ok(/data-k="fc">불의 수정 5</.test(rh) && tips.length === 2 && /불의 수정 8/.test(tips[0]) && !/불의 수정/.test(tips[1]),
+       "U37 저장된 불의 수정 5 가 되살아나 화면이 그 레벨로 그려진다 · 이전 편성 칩 툴팁은 0 이 아닐 때만 레벨을 적는다", [(rh.match(/data-k="fc">[^<]+/) || [""])[0], tips.join(" | ")].join(" · "));
+    hb.el("soloFc").value = "3"; hb.js("luTrack()");   // 입력칸을 건드린 경로 — init 의 touched() 가 부르는 것과 같다
+    const sv = JSON.parse(mem.get(KEY) || "{}").cur || {};
+    ok(sv.fc === "3", "U37 지금 편성을 저장하면 fc 가 들어간다 (\"3\")", JSON.stringify(sv).slice(0, 120));
+  }
+  // 시간 — 표 + 정렬(앞뒤 기본 스탯 포함 셋) · Gen 18 · 60/40 (인수 기준 31 — 값만 찍는다)
+  {
+    const r = RR([60, 40, 0]), t0 = performance.now(), tb = E.soloTable(99, r), t1 = performance.now();
+    E.soloRank(tb, r, 600, 0); E.soloRank(tb, r, 400, 0); E.soloRank(tb, r, 900, 0);
+    note("이 절 " + ((Date.now() - T_SOLO) / 1000).toFixed(1) + "초");
+    note("시간 — Gen 18 · 60/40 표 " + tb.length + "행 " + (t1 - t0).toFixed(0) + "ms + 정렬 셋 " + (performance.now() - t1).toFixed(0) + "ms (node · 화면은 같은 세대·병비면 표를 캐시한다)");
   }
 }
 

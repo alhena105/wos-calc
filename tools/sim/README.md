@@ -17,6 +17,8 @@ node tools/sim/01-xlsx-diff.mjs          # ② xlsx 60행 ↔ SHEET_COMPS(j·alt
 node tools/sim/02-formula.mjs            # ③ 시트 Rally Joiners 16행 · 시트 행 추천 배율 · 단독 배율 · 탐욕 vs 전수 최적
 node tools/sim/03-sweep.mjs              # ④ 세대별 재현율 · DW.infantry/NA_SHARE 민감도 · 포화 곡선
 node tools/sim/04-sheet-fixture.mjs      # ⑤ ① 의 TSV → test/fixtures-sheet.mjs (시트 원문 정답지) 재생성
+node tools/sim/05-solo.mjs               # ⑥ 일반공격(솔로) 점수의 독립 구현 대조 — 엔진을 안 보고 · 스탯은 위키 정답지에서
+node tools/sim/06-wiki-fixture.mjs       # ⑦ tools/sim/wiki/heroes.json(위키 수집본) → test/fixtures-wiki.mjs 재생성 (--check 는 바이트 대조만)
 ```
 
 **⑤ 는 대조가 아니라 생성이다.** ②~④ 는 gitignore 된 `out/` 과 파이썬이 있어야 돌아서 커밋 게이트 밖이다. ⑤ 가 만든
@@ -42,3 +44,28 @@ SHEET_TIPS 를 그것과 한 행씩 대조한다 — 시트 원문 대조가 그
   ×1.200 을 넘어 9행에 끼어든다(경계 2/3). 시트가 주는 건 상한 하나라 `NA_SHARE` 를 **0.5** 로 내려 여유를 뒀다. 03 의 스윕도 0.0 부터 돈다
 
 ⚠️ 여기 "겹침" 은 **우리 4명 중 시트 #1~#4 칸에 든 비율**(분모 4×52)이라 `unit.mjs` 의 겹침(분모 228)과 숫자가 다르다.
+
+## 일반공격(솔로) — ⑥ 05-solo · ⑦ 06-wiki-fixture (2026-11-17)
+
+솔로 순위는 **대조할 시트가 없다**(사용자 결정 — 랠리 시트 행은 솔로의 기준이 아니다). 그래서 산수가 맞는지 볼 길이 독립 구현뿐이다.
+
+- **⑥ `05-solo.mjs`** — 엔진(`src/engine.js` · `src/render.js`)을 안 보고 설계서의 식만으로 다시 세웠다. 스킬 항은 `formula.mjs` 의 `collect`/`prod` 에
+  솔로 규칙 둘(스킬 데미지 · 특정 병종 상대 = 버킷 없는 계수 · 발동 병종 0% 면 그 스킬 제외)을 얹고, 스탯 항은 **`data.js` 가 아니라
+  `test/fixtures-wiki.mjs`** 의 원정 공격력 · 전무 파괴력으로 계산한다. 머리의 자기 점검(사보타주 X27)이 그 독립성을 소스에서 단언한다.
+  **병종 무게(2026-11-18)** — 화력 = 병력 비중 × 공격 × 파괴력 · 버팀 = 병력 비중 × 방어 × 체력. T10 병사 능력치는 **`data.js` 의 `TROOP_T10` 이 아니라 05 안의 글자 표**(위키
+  「Fire Crystal Troop Stats」 캡처에서 따로 옮긴 27행)에서 읽는다. 자기 점검이 `TROOP_T10` · `E.soloW` 를 읽는 코드가 없는지도 단언한다(사보타주 X05a).
+  대조: Gen 1~최대 × 병비 5종(60/40/0 · 50/20/30 · 48/4/48 · 40/20/40 · 0/50/50) × 기본 스탯 5종 × **불의 수정 0 · 5 · 8**(`--all-fc` 면 0~8)의 **전 조합 점수**(상대 차 ≤ 1e-9)와 1위. 어긋나면 exit 1.
+  기대(2026-11-18): 1,350판 · 4,228,425행 · 최대 상대 차 ~1e-15 · 1위 불일치 0 · ~16초. (2026-11-17 · 불의 수정 전: 450판 · 1,409,475행.)
+  ⚠️ `formula.mjs` 의 `An` 은 **스킬마다 따로 곱한다**(같은 스킬끼리만 합친다). 엔진은 `An` 을 칸 하나로 더한다(`1+NA_SHARE×Σv`). 랠리 대조(③)에서는 서로 다른 `An` 스킬
+  둘이 한 조합에 들어오지 않아 안 드러났고, 솔로에서 레이나 S1 + 카라 S2 조합(2,250행 · 1위는 0판 바뀜)에서 드러났다. ⑥ 은 `An` 만 칸으로 따로 더하고,
+  `formula.mjs` 그대로 쟀을 때의 값을 「참고」 줄로 계속 찍는다. `formula.mjs` 자체는 고치지 않았다(③ 의 기대값이 그 산수 위에 서 있다).
+- **⑦ `06-wiki-fixture.mjs`** — `04-sheet-fixture.mjs` 와 같은 성격이다(대조가 아니라 정답지 **생성**). 위키 수집본의 숫자 표기 흔들림(`+780.62%` · 쉼표 소수 `447,50%` ·
+  천 단위 `2,301.84%`)을 바로잡아 수로 옮기고, 바꾼 자리는 정답지의 `WIKI_FIXES` 에 원문과 함께 남긴다. 그 밖의 꼴은 던진다.
+  `data.js` 는 영문명 → 영웅 id 열쇠로만 읽는다(값은 안 가져온다).
+
+**위키 스냅숏 갱신 절차**: `node tools/sim/wiki/collect.mjs --fresh`(일반 브라우저 User-Agent 만 싣는다 · 받은 페이지는 gitignore 된 `tools/sim/out/wiki/` 에 캐시 · 값은 안 고치고 글자 그대로) → `tools/sim/wiki/heroes.json` 이 바뀐다 →
+`node tools/sim/06-wiki-fixture.mjs` → `node test/unit.mjs` 의 「일반공격(솔로)」 절이 어긋난 영웅 · 세대 값 · 전무 · 인용을 짚는다 → `src/data.js` 의
+`WIKI_GEN` · `WIKI_GEN_EX` · `SOLO_NOTE` · `WIKI_AT` 를 고친다 → `node tools/sim/05-solo.mjs`.
+**병사 능력치 표가 바뀌면**(위키가 불의 수정 9 이상 · T11 을 싣는 등) `src/data.js` 의 `TROOP_T10` · `TROOP_AT` 과 **05 의 글자 표를 각각** 고친다 — 한쪽을 다른 쪽에서 베끼면 대조가 아니다.
+`unit.mjs` U37 이 `TROOP_T10` 27행을 글자로 박아 두었으니 거기도 같이 고친다.
+**모델을 건드리면 02 · 03 · 05 를 다시 돌린다** — 솔로 코드가 랠리 산수를 건드리지 않았다는 확인이 02 의 gap 0 이다.

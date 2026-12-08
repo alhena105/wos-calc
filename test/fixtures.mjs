@@ -198,6 +198,9 @@ export const X_BUCKETED = [
   {id:"eleonora", n:"Solaris Nexus",        bk:"D", alsoBk:"A"},
   {id:"herbjorg", n:"Battlethirsty",        bk:"D", alsoBk:"A"},
   {id:"flora",    n:"Plantage",             alsoBk:"D"},
+  // 2026-11-17 Gen 18 — 위키 원문(wosheroes 에 아직 페이지 없음) "decreasing their damage received by 3-15% and increasing
+  // their damage dealt by 3-15%" (Marksman and Infantry). 도미니카 Mirror Maze 와 같은 문장 · 같은 꼴.
+  {id:"nikola",   n:"Resonance Upgrade",    bk:"D", alsoBk:"A"},
 ];
 
 // ── 시트 세대별 행 — 조이너 순위 대조용 ──────────────────────
