@@ -283,18 +283,23 @@ function gearSetArena(v){
 }
 
 /* ── 탭 ────────────────────────────────────────────────────────────────
-   ?tab=gear 로 딥링크된다. 기본은 comp. */
+   ?tab=gear · ?tab=svs 로 딥링크된다. 기본은 comp(주소에 안 적는다).
+   탭이 셋이 됐지만 이름은 그대로 둔다 — 테스트와 스텁이 gearShowTab 으로 부른다. */
+var GEAR_TABS = [["comp","tab-comp","tabComp"],["gear","tab-gear","tabGear"],["svs","tab-svs","tabSvs"]];
+function gearTabOf(t){
+ return GEAR_TABS.some(function(k){return k[0]===t;})?t:"comp";
+}
 function gearShowTab(t){
- GEAR_TAB=t==="gear"?"gear":"comp";
- var c=gEl("tab-comp"),g=gEl("tab-gear");
- if(c)c.hidden=GEAR_TAB!=="comp";
- if(g)g.hidden=GEAR_TAB!=="gear";
- ["tabComp","tabGear"].forEach(function(id,i){
-  var b=gEl(id); if(b)b.classList.toggle("on",(i===0)===(GEAR_TAB==="comp"));});
+ GEAR_TAB=gearTabOf(t);
+ GEAR_TABS.forEach(function(k){
+  var p=gEl(k[1]),b=gEl(k[2]);
+  if(p)p.hidden=GEAR_TAB!==k[0];
+  if(b)b.classList.toggle("on",GEAR_TAB===k[0]);});
  try{var u=new URL(location.href);
-  if(GEAR_TAB==="gear")u.searchParams.set("tab","gear"); else u.searchParams.delete("tab");
+  if(GEAR_TAB!=="comp")u.searchParams.set("tab",GEAR_TAB); else u.searchParams.delete("tab");
   history.replaceState(null,"",u);}catch(e){}
  if(GEAR_TAB==="gear")gearCalc();
+ if(GEAR_TAB==="svs")svsShow();
 }
 
 /* ── 계산 + 렌더 ───────────────────────────────────────────────────────
@@ -660,11 +665,11 @@ function gearWarnBlock(){
  var cl=gEl("gClear");
  if(cl)cl.onclick=function(){GEAR_DONE={};msg(L("체크를 모두 지웠습니다.","Checkmarks cleared."));recalc();};
 
- ["tabComp","tabGear"].forEach(function(id,i){
-  var b=gEl(id); if(b)b.onclick=function(){gearShowTab(i===0?"comp":"gear");};});
+ GEAR_TABS.forEach(function(k){
+  var b=gEl(k[2]); if(b)b.onclick=function(){gearShowTab(k[0]);};});
 
  var want="comp";
- try{if(new URLSearchParams(location.search).get("tab")==="gear")want="gear";}catch(e){}
+ try{want=gearTabOf(new URLSearchParams(location.search).get("tab"));}catch(e){}
  gearShowTab(want);
  if(want!=="gear")gearCalc();   // 숨겨져 있어도 미리 계산해 둔다
 })();

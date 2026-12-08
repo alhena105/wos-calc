@@ -302,7 +302,7 @@ function scanHangul(file) {
   }
   return hits;
 }
-const hard = ["engine.js", "render.js", "gear-engine.js", "gear-render.js"].flatMap(scanHangul);
+const hard = ["engine.js", "render.js", "gear-engine.js", "gear-render.js", "svs-engine.js", "svs-render.js"].flatMap(scanHangul);
 ok(hard.length === 0, "L() 로 안 감싼 한글 리터럴 없음", hard.join(" | "));
 
 // ── 8. 렌더 (최소 DOM 스텁) ────────────────────────────────────────────
