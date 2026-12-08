@@ -289,7 +289,6 @@ textarea{width:100%;background:var(--card2);color:var(--ink);border:1px solid va
 /* ── SvS 탭 ─────────────────────────────────────────────────────────
    새 색을 만들지 않는다. 우리 = --accent · 상대 = --skip · 캐슬 = --star.
    지도는 자기 상자(.svwrap) 안에서만 굴러간다 — 본문은 넘치지 않는다. */
-.svbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:12px}
 .svclock{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .svclock b{color:var(--ink);font-size:14px;margin-left:3px}
 .svzoom{margin-left:auto;display:flex;align-items:center;gap:6px}
@@ -307,10 +306,6 @@ textarea{width:100%;background:var(--card2);color:var(--ink);border:1px solid va
 .svcastle2{fill:none;stroke:var(--star);stroke-opacity:.35;stroke-dasharray:4 5}
 .svtt{fill:var(--sub);font-size:10px;text-anchor:middle;pointer-events:none;opacity:.75}
 #svMap.live .svtt{opacity:.45}
-.svbasis{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
-.svbasis .chip{margin:0;white-space:nowrap}
-.svbasis .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
-.svbasis .chip.mix{background:var(--accent-bg);border-color:var(--accent);border-style:dashed}
 .svbasis .note[data-k="petrule"]{flex:1 1 100%;font-size:11.5px}
 .chip.svcpet{margin:0;white-space:nowrap;font-size:12px;padding:4px 9px}
 .chip.svcpet.on{background:var(--accent-bg);border-color:var(--accent);color:var(--ink)}
@@ -363,129 +358,18 @@ input.svsec{width:84px;flex:0 0 84px;text-align:center;padding:7px 6px}
 .svadd{background:var(--accent-bg);border-color:var(--accent);color:var(--ink);font-weight:700}
 .svadd:disabled{opacity:.4;cursor:default}
 .svtrig{display:flex;flex-wrap:wrap;gap:8px}
-.svgo{display:inline-flex;align-items:center;gap:8px;padding:9px 13px;border-radius:11px;border:1px solid var(--line);
- background:var(--card2);color:var(--ink);font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
-.svgo.en{border-color:#6b2338;background:var(--skip-bg)}
-.svgo.us{border-color:#25467c;background:var(--accent-bg)}
-.svgo i{font-style:normal;font-weight:400;font-size:11.5px;color:var(--sub)}
-.svgo:disabled{opacity:.4;cursor:default}
-.svgo:not(:disabled):hover{border-color:var(--ink)}
-.svpk.on{background:var(--accent-bg);border-color:var(--accent);color:var(--ink)}
-#svCards{margin-top:12px}
-.svr{border:1px solid var(--line);border-left-width:4px;border-radius:12px;padding:12px 14px;margin:10px 0;background:var(--card2)}
-.svr.en{border-left-color:var(--skip)}.svr.us{border-left-color:var(--accent)}
-.svr[data-phase=landed]{opacity:.62}
-.svr>header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:14px}
-.svr>header .tag{margin-left:0}
-.svr>header .chip{margin:0 0 0 auto}
-.svnum{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-top:10px}
-.svnum>div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 11px;min-width:0}
-.svnum span{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
-.svnum b{display:block;font-size:24px;font-weight:800;color:var(--star);line-height:1.3;font-variant-numeric:tabular-nums}
-.svnum b.sm{font-size:16px;color:var(--ink);line-height:1.95}
 .svadj{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--sub)}
 .svadj .chip{margin:0;min-width:34px;text-align:center;font-variant-numeric:tabular-nums}
 .svadj b{color:var(--ink);min-width:44px;text-align:center}
 .svadj .note{flex:1 1 100%}
-.svgap{width:8px}
 #tab-svs table th,#tab-svs table td{white-space:nowrap}
 #tab-svs tbody td{vertical-align:middle}
-/* 카운터 · 동시 도착 줄 — 표가 아니라 줄 목록이다. 좁은 화면에서 표는 옆으로 굴러가서
-   정작 「집결 시작까지」와 [집결함] 이 화면 밖으로 나간다(360px 에서 실제로 그랬다). */
-.svplan{list-style:none;margin:6px 0 0;padding:0}
-/* 랠리 콜 — 착탄 순서 ↑↓ · 콜 입력 · 리더 카운트다운 칸 */
 .svmv{display:inline-flex;gap:4px}
 .svmv .chip{margin:0;min-width:34px;padding:6px 8px}
 .svmv .chip:disabled{opacity:.3;cursor:default}
-.svord2 .chip{margin:0 0 0 6px;padding:4px 9px;font-size:11.5px}
-.svcallbox{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}
-.svcallbox .jlab{margin-top:0}
-.svcallbox .svfrow{margin-top:8px}
-.svcallbox .svfrow .chip{margin:0}
-.svcallbox input.svsec{background:var(--card)}
-.svcallbox .note{font-variant-numeric:tabular-nums}
-.svcallbox .note b{color:var(--ink)}
-.svblock{margin:8px 0 0;color:var(--skip)}
-.svblock b{color:var(--ink)}
-.svblock .chip{margin:6px 0 0}
-.svccall{margin-top:8px}
-.svccall .chip{margin:0}
-.svcall{margin:8px 0 10px;padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-bg)}
-.svchd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13.5px}
-.svchd>span{font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
-.svchd .svclk{color:var(--ink)}
-.svchd .chip{margin:0 0 0 auto}
-.svccs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:8px;margin-top:10px}
-.svcc{display:flex;flex-direction:column;gap:3px;min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:11px;background:var(--card)}
-.svcct{display:flex;align-items:center;gap:6px;min-width:0;font-size:13.5px}
-.svcct b{min-width:0;overflow-wrap:anywhere}
-.svcci{flex:0 0 auto;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--card2);border:1px solid var(--line);font-size:11px;color:var(--sub)}
-.svcpl{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
-.svccd{font-size:30px;font-weight:800;line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums}
-.svccx{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;word-break:keep-all}
-.svccx b{color:var(--sub)}
-.svcc .chip,.svcc .tag{margin:4px 0 0;align-self:flex-start}
-.svcc[data-cp=wait] .svccd{color:var(--sub)}
-.svcc[data-cp=soon]{border-color:var(--cond)}.svcc[data-cp=soon] .svccd{color:var(--cond)}
-.svcc[data-cp=ready]{border-color:var(--pick);background:var(--pick-bg)}.svcc[data-cp=ready] .svccd{color:var(--pick)}
-.svcc[data-cp=open]{border-color:var(--skip);background:var(--skip-bg);animation:svblink .5s steps(2,start) infinite}
-.svcc[data-cp=open] .svccd,.svcc[data-cp=open] .svcpl{color:var(--skip);font-weight:800}
-.svcc[data-cp=fill] .svccd{color:var(--star)}
-.svcc[data-cp=march] .svccd{color:var(--accent)}
-.svcc[data-cp=landed]{opacity:.6}
-@keyframes svblink{to{border-color:var(--line);background:var(--card)}}
-@media (prefers-reduced-motion:reduce){.svcc[data-cp=open]{animation:none}}
-.svcn{margin-top:10px}
 .svchat{display:block;width:100%;margin-top:8px;field-sizing:content;font-family:ui-monospace,Consolas,monospace;font-size:12px;resize:vertical;box-sizing:border-box}
-.svrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:9px 10px;border-top:1px solid var(--line)}
-.svrow:last-child{border-bottom:1px solid var(--line)}
-.svwho{flex:1 1 150px;min-width:0;font-size:13.5px}
-.svwho>b{display:block;overflow-wrap:anywhere}
-.svwho>span{display:block;font-size:11.5px;color:var(--muted);line-height:1.45}
-.svwho>span b{color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
-.svact{flex:0 0 auto;display:flex;align-items:center;gap:12px;margin-left:auto}
-.svwhen{flex:0 0 auto;text-align:right;min-width:58px}
-.svwhen>span{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
-.svw{font-size:19px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
-.svrow[data-st=soon]{background:var(--cond-bg)}.svrow[data-st=soon] .svw{color:var(--cond)}
-.svrow[data-st=go]{background:var(--pick-bg)}.svrow[data-st=go] .svw{color:var(--pick)}
-.svrow[data-st=late] .svw{color:var(--skip)}
-.svrow[data-st=done] .svw{font-size:15px}
-.svact .tag{margin-left:0;flex:0 0 auto}
-.svdo{flex:0 0 auto;margin:0;padding:7px 12px;font-size:12.5px;background:var(--pick-bg);border-color:#1c5c38;color:var(--pick);font-weight:700}
-/* 접는 줄 — 이 랠리에 간격을 맞출 길이 없는 리더를 한 줄에 모은다(랠리 중이면 칩이 잠긴다) */
-.svfold{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 10px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);line-height:1.45}
-.svfold:last-child{border-bottom:1px solid var(--line)}
-.svfold>.svfl{flex:1 1 100%}
-.svfold>.svfl b{color:var(--sub)}
-.svlate{margin:0;padding:5px 10px;font-size:12px;line-height:1.3}
-.svlate b{margin-left:3px;color:var(--skip);font-weight:700;font-variant-numeric:tabular-nums}
-.svlate:disabled{opacity:.5;cursor:default}
-.svlate:disabled:hover{border-color:var(--line);color:var(--sub)}
-.svlate:disabled b{color:var(--muted);font-weight:400}
-.svlate.ok,.svlate.ok:hover{cursor:default;border-color:#1c5c38;background:var(--pick-bg);color:var(--pick)}
-.svlate.ok b{color:var(--pick)}
-/* 수성 중인 우리 리더 — 한 명만 고르는 칩 줄. 지도의 핀에는 초록 테를 두른다 */
-.svhold{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:10px;font-size:12px;color:var(--sub)}
-.svhold .chip{margin:0}
-.svhold .note{flex:1 1 100%}
 .svhd.on,.svhd.on:hover{background:var(--pick-bg);border-color:#1c5c38;color:var(--pick);font-weight:700}
 .svcity.hold .svpin{stroke:var(--pick);stroke-width:3}
-/* 캐슬 도착 순서 — 한 줄에 랠리 하나. 이름은 길면 꺾이고, 숫자 · 표시는 오른쪽에 붙는다 */
-.svord{list-style:none;margin:6px 0 0;padding:0}
-.svo{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding:6px 10px;border-top:1px solid var(--line);border-left:3px solid transparent;font-size:13px}
-.svo:last-child{border-bottom:1px solid var(--line)}
-.svo.en{border-left-color:var(--skip)}.svo.us{border-left-color:var(--accent)}
-.svo[data-phase=landed]{opacity:.6}
-.svot{flex:0 0 auto;min-width:52px;font-size:15px;font-weight:800;color:var(--star);font-variant-numeric:tabular-nums;white-space:nowrap}
-.svon{flex:1 1 110px;min-width:0;overflow-wrap:anywhere}
-.svoi{flex:0 1 auto;margin-left:auto;font-size:11.5px;color:var(--muted);text-align:right}
-.svoi b{color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
-.svtail{margin:8px 0 0;color:var(--skip)}
-.svtail b{overflow-wrap:anywhere}
-/* 랠리 카드의 연쇄 표시 — 이름이 들어가므로 좁은 화면에서는 표시 안에서 줄이 꺾인다 */
-.svlk{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.svlk .tag{margin-left:0;white-space:normal;overflow-wrap:anywhere;padding:2px 8px}
 /* 카운터 가능 표 — 행은 우리 리더, 열은 상대 리더. 이름은 대문자로 바꾸지 않는다 */
 .svmx th,.svmx td{text-align:center}
 .svmx thead th{text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--ink)}
@@ -499,6 +383,196 @@ input.svsec{width:84px;flex:0 0 84px;text-align:center;padding:7px 6px}
 .svmx td[data-k=no]{color:var(--muted)}
 .svad input{flex:1 1 140px;width:auto;min-width:0}
 .svad input.svsec{flex:0 0 96px;width:96px}
+
+.svpk.on{background:var(--accent-bg);border-color:var(--accent);color:var(--ink)}
+.svblock{margin:8px 0 0;color:var(--skip)}
+.svblock b{color:var(--ink)}
+.svblock .chip{margin:6px 0 0}
+.svbasis{display:flex;flex-direction:column;gap:8px}
+.svbasis .note{font-size:12px;margin:0}
+.svhd.on,.svhd.on:hover{background:var(--pick-bg);border-color:#1c5c38;color:var(--pick);font-weight:700}
+.svdo{flex:0 0 auto}
+/* ── SvS 머리 — 탭(배치 · 전투 · ⚙) + 시계 + 소리. 위에 붙는다 */
+#tab-svs .svbar{position:sticky;top:0;z-index:6;background:var(--bg);padding:6px 0;margin:0 0 8px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+#tab-svs .svbar .seg{flex:1 1 auto;min-width:0;display:flex}
+#tab-svs .svbar .seg button{flex:1;padding:8px 6px;white-space:nowrap;font-size:13.5px;font-weight:700}
+#tab-svs .svbar .seg button[data-tab=set]{flex:0 0 44px}
+#tab-svs .seg button .n{display:inline-grid;place-items:center;min-width:17px;height:17px;border-radius:9px;background:var(--skip);color:#fff;font-size:10.5px;margin-left:4px;padding:0 4px}
+#tab-svs .svbar .r{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+#tab-svs .chip.svmute{margin:0}
+@media(max-width:899px){#tab-svs .svbar .svclock .u{display:none}}
+.svhdr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.svhdr>b{font-size:12px;color:var(--sub)}
+.svhdr .r{margin-left:auto}
+#svPetAll .chip{margin:0;white-space:nowrap}
+#svPetAll .chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#svPetAll .chip.mix{background:var(--accent-bg);border-color:var(--accent);border-style:dashed}
+details.panel>summary{cursor:pointer;color:var(--accent);font-size:13px;font-weight:600}
+/* 버튼 · 표시 — SvS 탭 안에서만 */
+#tab-svs .btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:13px;font-weight:700;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--ink);cursor:pointer;white-space:nowrap;min-height:36px;font-family:inherit;margin:0}
+#tab-svs .btn:disabled{opacity:.4;cursor:default}
+#tab-svs .btn.go{background:var(--pick-bg);border-color:var(--pick);color:#7ff0b0}
+#tab-svs .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+#tab-svs .btn.en{background:var(--skip-bg);border-color:var(--skip);color:#ffb3c4}
+#tab-svs .btn.ghost{background:none}
+#tab-svs .btn.sm{font-size:12px;padding:4px 9px;min-height:28px;border-radius:8px;font-weight:600}
+#tab-svs .btn .note{font-weight:400}
+#tab-svs .cd{font-variant-numeric:tabular-nums;font-weight:800}
+#tab-svs .dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+#tab-svs .dot.us{background:var(--accent)}#tab-svs .dot.en{background:var(--skip)}
+#tab-svs .pet{font-size:12px;opacity:.9}
+#tab-svs .pill{display:inline-flex;align-items:center;gap:4px;margin:0;padding:1px 8px;white-space:normal;overflow-wrap:anywhere}
+#tab-svs .pill.ok{border-color:#1f6b45;color:#7ff0b0;background:var(--pick-bg)}
+#tab-svs .pill.bad{border-color:#7a2a40;color:#ffb3c4;background:var(--skip-bg)}
+#tab-svs .pill.us{border-color:#25467c;color:#a9c8ff;background:var(--accent-bg)}
+#tab-svs .cid{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:6px;background:var(--accent);color:#fff;font-size:11.5px;font-weight:800;padding:0 4px;flex:0 0 auto}
+#tab-svs .gio .btn{margin:0}
+/* 상대 트리거 한 줄 — 옆으로만 굴러간다 */
+.svtg{display:flex;gap:6px;overflow-x:auto;padding:4px 0 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.svtg .lbl{flex:0 0 auto;align-self:center;font-size:11px;color:var(--muted)}
+.svtg .t{flex:0 0 auto;padding:6px 10px;border-radius:9px;border:1px solid #7a2a40;background:var(--skip-bg);font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer;font-family:inherit;min-height:34px}
+.svtg .t span{font-weight:400;color:#ffb3c4;font-size:11px;margin-left:4px}
+.svtg .t.busy,.svtg .t:disabled{opacity:.42;border-style:dashed;cursor:default}
+.svtg .t.add{border-color:var(--line);background:var(--card2)}.svtg .t.add span{color:var(--muted)}
+.svtg .note{align-self:center;white-space:nowrap}
+#svAdBox{margin:0 0 8px}
+/* 캐슬 도착 타임라인 — 상대(왼쪽 · 빨강) · 우리(오른쪽 · 파랑)가 한 축에 번갈아 선다 */
+#svLive .svflash{margin:6px 0;padding:6px 9px;border:1px solid #6b571b;border-radius:9px;background:var(--star-bg);color:var(--ink)}
+#svLive .tlh{display:flex;align-items:center;gap:8px;margin:6px 0 4px;font-size:11px;color:var(--muted)}
+#svLive .tlh b{color:var(--sub);font-size:12px}
+#svLive .tlh .r{margin-left:auto;text-align:right}
+#svLive .tl{position:relative;padding-left:16px}
+#svLive .tl:before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:#4a3f17}
+#svLive .nowl{position:relative;font-size:11.5px;color:#7ff0b0;margin:2px 0 6px}
+#svLive .nowl:before{content:"";position:absolute;left:-15px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--pick)}
+#svLive .grp{position:relative;border:1px solid var(--line);border-radius:11px;background:var(--card);padding:6px 8px}
+#svLive .grp:before{content:"";position:absolute;left:-15px;top:12px;width:10px;height:10px;border-radius:50%;border:2px solid var(--bg)}
+#svLive .grp.en{border-left:3px solid var(--skip);margin-right:7%}#svLive .grp.en:before{background:var(--skip)}
+#svLive .grp.us{border-left:3px solid var(--accent);margin-left:7%}#svLive .grp.us:before{background:var(--accent)}
+#svLive .grp.live{background:var(--accent-bg);border-color:var(--accent)}
+#svLive .gh{display:flex;align-items:center;gap:6px;font-size:13px;line-height:1.3;min-height:28px;min-width:0}
+#svLive .gh>b{white-space:nowrap}
+#svLive .gh>.note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-variant-numeric:tabular-nums}
+#svLive .gh .n{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--card2);border:1px solid var(--line);font-size:10.5px;color:var(--sub);flex:0 0 auto}
+#svLive .gh .r{margin-left:auto;display:flex;gap:4px;align-items:center;flex:0 0 auto}
+#svLive .gh .r .chip{margin:0;padding:3px 9px;min-height:28px}
+#svLive .svm{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:6px;padding:3px 0;border-top:1px solid #222c43;font-size:13px;min-height:30px}
+#svLive .gh+.svm,#svLive .lk+.svm{border-top:none}
+#svLive .svm>.t{color:var(--star);font-weight:700;font-variant-numeric:tabular-nums;font-size:12.5px}
+#svLive .svm .nm{min-width:0;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden}
+#svLive .svm .nm b{overflow:hidden;text-overflow:ellipsis}
+#svLive .svm .nm .note{font-size:11px}
+#svLive .svm .st{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+#svLive .svm .st .cd{color:var(--ink);font-size:13px}
+#svLive .svm .st .ok{color:#7ff0b0}
+#svLive .svm[data-phase=landed]{opacity:.6}
+#svLive .svm[data-cp=soon] .st .cd{color:var(--cond)}
+#svLive .svm[data-cp=ready] .st .cd{color:var(--pick);font-size:16px}
+#svLive .svm[data-cp=open] .st .cd{color:var(--skip);font-size:16px}
+#svLive .gf{margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#svLive .svadjs{margin-top:6px;border-top:1px dashed var(--line);padding-top:4px}
+#svLive .svadj{margin-top:6px}
+#svLive .lnk{font-size:11px;color:var(--muted);margin:3px 0 3px 7%;padding-left:8px;border-left:2px dotted var(--line)}
+#svLive .lnk b{color:var(--sub)}
+#svLive .grp .lk{display:none;font-size:11px;color:var(--muted);margin:-1px 0 2px}
+#svLive .grp .lk b{color:var(--sub)}
+#svLive .svslot{border:1px dashed var(--accent);border-radius:11px;padding:7px 9px;margin:8px 0 0 7%;font-size:12px;color:var(--sub)}
+#svLive .svslot .slh{display:block;color:var(--ink);font-size:12.5px;margin-bottom:2px}
+#svLive .svslot .gio{margin-top:8px}
+#svLive .svslot .svtrig .chip{margin:0}
+#svLive .svpo{margin:8px 0 0;padding-left:20px;font-size:12.5px}
+#svLive .svpo li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:3px 0}
+#svLive .svpo .svmv{margin-left:auto}
+#svLive .svat{display:inline-flex;gap:6px;align-items:center}
+#svLive .svat input.svsec{width:96px;flex:0 0 96px;background:var(--card)}
+#svLive #svLog{margin-top:12px}
+#svLive #svLog summary{cursor:pointer;color:var(--accent);font-size:12.5px}
+/* 우리 리더 — 접기 안의 한 줄 목록 */
+.svfreed{margin-top:8px}
+.svfreed>summary{cursor:pointer;color:var(--accent);font-size:12.5px}
+#tab-svs .lst{list-style:none;margin:6px 0 0;padding:0;font-size:12.5px}
+#tab-svs .lst li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:4px 0;border-top:1px solid var(--line)}
+#tab-svs .lst li:first-child{border-top:none}
+#tab-svs .lst li .r{margin-left:auto;font-size:11.5px;color:var(--muted)}
+#tab-svs .lst li .r .chip{margin:0 0 0 4px}
+/* 다음 할 일 — 하나뿐인 고정 요소. 좁은 화면 = 아래 바 · 넓은 화면 = 오른쪽 카드 */
+.svnx{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#0b1222f2;border-top:1px solid var(--pick);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);padding:7px 12px calc(8px + env(safe-area-inset-bottom))}
+.svnx[hidden]{display:none}
+.svnx .in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.svnx .w{min-width:0;flex:1;line-height:1.25}
+.svnx .k{font-size:11.5px;color:var(--sub);display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svnx .who{font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svnx .who .note{font-size:11.5px;font-weight:400}
+.svnx .who.sm{font-size:13px;font-weight:600;white-space:normal}
+.svnx .q{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svnx .q .cd{color:var(--sub)}
+.svnx .big{font-size:34px;line-height:1;color:var(--ink);flex:0 0 auto}
+#svNx .btn.go{min-height:44px;padding:8px 14px;font-size:15px}
+.svnx .calls{display:none}
+.svnx [data-cp=soon]{color:var(--cond)}.svnx [data-cp=ready]{color:var(--pick)}
+.svnx [data-cp=open]{color:var(--skip);animation:svblink .5s steps(2,start) infinite}
+@keyframes svblink{to{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.svnx [data-cp=open],.svfs [data-cp=open]{animation:none}}
+#tab-svs.svfight{padding-bottom:96px}
+.svlft .svmapp{display:none}
+/* 넓은 화면 — 3열: 지도 · 리더 | 타임라인 | 다음 할 일 */
+@media(min-width:900px){
+ #tab-svs.svfight{padding-bottom:0}
+ .svcols{display:grid;grid-template-columns:260px minmax(0,1fr) 300px;grid-template-areas:"lft mid rgt";gap:14px;align-items:start}
+ .svlft{grid-area:lft}.svmid{grid-area:mid;min-width:0}.svrgt{grid-area:rgt;position:sticky;top:60px}
+ .svlft .svmapp{display:block;margin-top:0}
+ .svlft .svmapp .svwrap{max-height:none}
+ #svLive .tl{padding-left:0}
+ #svLive .tl:before{left:50%;transform:translateX(-1px)}
+ #svLive .nowl{width:max-content;margin:0 auto 6px;padding:2px 10px;background:var(--bg);border:1px solid #1f4a33;border-radius:12px;z-index:1}
+ #svLive .nowl:before,#svLive .grp:before{display:none}
+ #svLive .grp.en{margin-right:calc(50% + 14px);margin-left:0}
+ #svLive .grp.us{margin-left:calc(50% + 14px);margin-right:0}
+ #svLive .lnk{margin:3px auto;width:max-content;max-width:100%;padding:0 8px;background:var(--bg);position:relative;z-index:1;border:1px dotted var(--line);border-radius:10px}
+ #svLive .svslot{margin-left:calc(50% + 14px)}
+ #svLive .tl .lnk{display:none}
+ #svLive .grp .lk{display:block}
+ #svLive .svm{min-height:26px;padding:2px 0}
+ #svLive .tl .grp.en+.lnk+.grp.us,#svLive .tl .grp.us+.lnk+.grp.en{margin-top:-34px}
+ .svnx{position:static;border:1px solid var(--pick);border-radius:14px;background:#142a1f;padding:12px;-webkit-backdrop-filter:none;backdrop-filter:none}
+ .svnx .in{flex-wrap:wrap}
+ .svnx .w{flex:1 1 100%}
+ .svnx .big{font-size:52px;flex:1}
+ .svnx .calls{display:flex;flex-direction:column;gap:6px;flex:1 1 100%;border-top:1px solid #1f4a33;padding-top:8px;margin-top:2px}
+}
+.svnx .calls .c{display:flex;align-items:center;gap:6px;font-size:12.5px;flex-wrap:wrap}
+.svnx .calls .c .r{margin-left:auto;display:flex;gap:4px}
+.svnx .calls .c .chip{margin:0}
+/* 전체화면 카운트다운 */
+.svfs{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;padding:12px 14px calc(14px + env(safe-area-inset-bottom));overflow:auto}
+.svfs[hidden]{display:none}
+.svfs .top{display:flex;align-items:center;gap:8px}
+.svfs .top .sp{flex:1}
+.svfs .top .chip{margin:0}
+.svfs .ctabs{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+.svfs .ctabs button{flex:1 1 120px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--sub);font-weight:700;font-family:inherit;font-size:13px;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+.svfs .ctabs button.on{border-color:var(--accent);background:var(--accent-bg);color:var(--ink)}
+.svfs .hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:4px;min-height:0}
+.svfs .hero .who{font-size:26px;font-weight:800;overflow-wrap:anywhere}
+.svfs .hero .cd{font-size:min(104px,26vw);line-height:1;color:var(--ink)}
+.svfs .hero .cd[data-cp=soon]{color:var(--cond)}.svfs .hero .cd[data-cp=ready]{color:var(--pick)}
+.svfs .hero .cd[data-cp=open]{color:var(--skip);animation:svblink .5s steps(2,start) infinite}
+#svFs .hero .btn{font-size:24px;padding:18px 40px;border-radius:16px;margin-top:10px;min-width:72%;min-height:68px}
+.svfs .q2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:520px;width:100%;margin:0 auto}
+.svfs .q2 div{padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-align:center;min-width:0}
+.svfs .q2 .cd{font-size:24px;display:block}
+.svfs .ft{display:flex;gap:6px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+.svfs .ft .chip{margin:0}
+/* 배치 — 리더 명단(칸 · 🐾 · 행군 · 🛡 를 한 표에) */
+.svside2{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;font-size:11px;font-weight:800}
+.svside2.us{background:var(--accent-bg);color:#a9c8ff;border:1px solid #25467c}.svside2.en{background:var(--skip-bg);color:#ffb3c4;border:1px solid #7a2a40}
+.svldr td{padding:5px 4px}
+.svldr tr.hold td{background:#1d2234}
+.svldr .svmvc{font-variant-numeric:tabular-nums}
+.svldr .chip{margin:0}
+.svnmb{background:none;border:none;padding:0;color:var(--ink);font-family:inherit;font-size:13px;cursor:pointer;text-align:left}
+.svnmb:hover b{text-decoration:underline}
+.svsetgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px}
 </style>
 </head>
 <body><div class="wrap">
@@ -571,49 +645,55 @@ input.svsec{width:84px;flex:0 0 84px;text-align:center;padding:7px 6px}
 </div>
 
 <div id="tab-svs" hidden>
-  <div class="panel">
-    <p class="cap" id="svIntro" style="margin:0 0 12px"></p>
-    <div class="svbar">
-      <span class="seg" id="svMode"><button type="button" data-v="edit" class="on"></button><button type="button" data-v="live"></button></span>
-      <span class="svclock">UTC <b data-cd="clock"></b></span>
-      <span class="svzoom"><button type="button" class="chip" id="svZo">−</button><b id="svZv">100%</b><button type="button" class="chip" id="svZi">＋</button><button type="button" class="chip" id="svZf"></button></span>
+  <div class="svbar">
+    <span class="seg" id="svTabs"><button type="button" data-tab="setup" class="on"><span id="svTabSu"></span></button><button type="button" data-tab="fight"><span id="svTabFt"></span><span class="n" id="svTabN" hidden></span></button><button type="button" data-tab="set" id="svTabSt">⚙</button></span>
+    <span class="r"><span class="svclock"><span class="u">UTC </span><b data-cd="clock"></b></span><span id="svMuteBox"></span></span>
+  </div>
+
+  <div id="svPSetup">
+    <p class="cap" id="svIntro" style="margin:0 0 8px"></p>
+    <div class="panel">
+      <div class="svhdr"><b id="svLbMap"></b><span class="svzoom"><button type="button" class="chip" id="svZo">−</button><b id="svZv">100%</b><button type="button" class="chip" id="svZi">＋</button><button type="button" class="chip" id="svZf"></button></span></div>
+      <div id="svMapS"><div class="svwrap" id="svWrap"><div id="svMap"></div></div></div>
+      <div id="svLegend" class="mslegend"></div>
+      <div id="svSel"></div>
     </div>
-    <div class="svbasis" id="svBasis"></div>
-    <label id="svLbMap"></label>
-    <div class="svwrap" id="svWrap"><div id="svMap"></div></div>
-    <div id="svLegend" class="mslegend"></div>
-    <div id="svSel"></div>
-  </div>
-
-  <div class="panel">
-    <label id="svLbLive"></label>
-    <div id="svLive"></div>
-    <div class="gio svad"><input id="svAdName" type="text"><input id="svAdM" type="number" class="svsec" min="1"><button type="button" class="chip" id="svAdGo"></button><span class="note" id="svAdMsg"></span></div>
-  </div>
-
-  <div class="panel">
-    <label id="svLbMx"></label>
-    <div id="svMx"></div>
-  </div>
-
-  <div class="panel">
-    <label id="svLbRoster"></label>
-    <div id="svRoster"></div>
-  </div>
-
-  <div class="panel">
-    <div class="grid">
-      <div><label id="svLbName"></label><input id="svName" type="text"></div>
-      <div><label id="svLbGap"></label><input id="svGap" type="number" min="0" step="0.5"></div>
-      <div><label id="svLbStag"></label><input id="svStag" type="number" min="0" step="0.5"></div>
-      <div><label id="svLbBuff"></label><input id="svBuff" type="number" min="0" step="1"></div>
-      <div><label id="svLbClock"></label><input id="svClock" type="number" step="0.5"></div>
+    <div class="panel">
+      <div class="svhdr"><b id="svLbRoster"></b><span class="r" id="svPetAll"></span></div>
+      <div id="svRoster"></div>
     </div>
-    <div class="gio"><button type="button" class="chip" id="svExport"></button><button type="button" class="chip" id="svImport"></button><button type="button" class="chip" id="svApply"></button><button type="button" class="chip" id="svReset"></button><span class="note" id="svIoMsg"></span></div>
-    <textarea id="svJson" spellcheck="false" hidden></textarea>
+    <details class="panel" id="svMxBox"><summary id="svLbMx"></summary><div id="svMx"></div></details>
   </div>
 
-  <div id="svOut"></div>
+  <div id="svPFight" hidden>
+    <div class="svtg" id="svTrig"></div>
+    <div class="gio svad" id="svAdBox" hidden><input id="svAdName" type="text"><input id="svAdM" type="number" class="svsec" min="1"><button type="button" class="chip" id="svAdGo"></button><span class="note" id="svAdMsg"></span></div>
+    <div class="svcols">
+      <div class="svmid"><div id="svLive"></div></div>
+      <div class="svlft"><div class="panel svmapp"><div class="svhdr"><b id="svLbMapF"></b></div><div id="svMapF"></div></div><div id="svFree"></div></div>
+      <div class="svrgt"><div id="svNx" class="svnx"></div></div>
+    </div>
+  </div>
+
+  <div id="svPSet" hidden>
+    <div class="panel">
+      <div class="svsetgrid">
+        <div><label id="svLbName" for="svName"></label><input id="svName" type="text"></div>
+        <div><label id="svLbGap" for="svGap"></label><input id="svGap" type="number" min="0" step="0.5"></div>
+        <div><label id="svLbStag" for="svStag"></label><input id="svStag" type="number" min="0" step="0.5"></div>
+        <div><label id="svLbBuff" for="svBuff"></label><input id="svBuff" type="number" min="0" step="1"></div>
+        <div><label id="svLbClock" for="svClock"></label><input id="svClock" type="number" step="0.5"></div>
+        <div><label id="svLbLeadIn" for="svLeadIn"></label><input id="svLeadIn" type="number" step="1"></div>
+      </div>
+      <div class="gio"><button type="button" class="chip" id="svExport"></button><button type="button" class="chip" id="svImport"></button><button type="button" class="chip" id="svApply"></button><button type="button" class="chip" id="svReset"></button><span class="note" id="svIoMsg"></span></div>
+      <textarea id="svJson" spellcheck="false" hidden></textarea>
+    </div>
+    <div class="panel"><div class="svhdr"><b id="svCavSum"></b></div><div id="svOut"></div></div>
+    <details class="panel" id="svTermsBox"><summary id="svTermsSum"></summary><div id="svTerms"></div></details>
+    <details class="panel" id="svBasisBox"><summary id="svBasisSum"></summary><div class="svbasis" id="svBasis"></div></details>
+  </div>
+
+  <div id="svFs" class="svfs" hidden role="dialog" aria-modal="true"></div>
 </div>
 <footer>
 <span id="srcData"></span><br>
@@ -1626,6 +1706,9 @@ const SVS_BUFF_DEF = SVS_TBL_BUFF.off;               // 속도 버프 기본값 
 const SVS_GAP = 2;           // 상대 도착 뒤 몇 초에 도착시킬지(초)
 const SVS_GAP_MAX = 60;
 const SVS_STAGGER_MAX = 60;  // 연집 간격(동시 도착의 도착 간격 · 둘째 카운터부터 밀리는 간격) 상한(초)
+const SVS_STAGGER_DEF = 1;   // 연집 간격 기본값(초) — 2026-12-09 0 → 1. 우리가 고른 값이다.
+                             // 같은 순간(0)이면 콜 안의 도착이 한 점에 겹쳐 타임라인 · 채팅에서 순서가 안 보이고, 카운터 체인 데모도 1초로 돌렸다.
+                             // 새 상태와 필드가 없는 저장값에만 쓴다 — 예전에 저장된 0 은 그 값 그대로 읽는다(사용자가 본 값을 몰래 바꾸지 않는다)
 
 /* --- 화면 문턱 (우리가 고른 값) ----------------------------------------------- */
 const SVS_SOON = 10;         // 집결 시작 이만큼 전부터 "곧" 으로 강조하고 0.1초 단위로 보인다(초)
@@ -1649,6 +1732,7 @@ const SVS_CLOCK_MAX = 600;   // 시계 보정 상한(±초) — 이 기기의 �
 const SVS_AT_PAST = 30;      // 시각 지정 — 이만큼 넘게 지난 시각이면 다음 날로 본다(초)
 const SVS_DAY = 86400;       // 하루(초)
 const SVS_SOUND_LS = "wos-calc:svs:sound";   // 소리 켬/끔 — 기기 설정이라 SVS 와 따로 둔다
+const SVS_CIDS = "ABCDEFGH";  // 동시에 서 있는 콜의 이름표(2026-12-09 · 여러 콜). 길이가 곧 동시에 세울 수 있는 콜 수다
 
 /* --- 입력 범위 --------------------------------------------------------------- */
 const SVS_MARCH_MAX = 900;   // 행군 시간 상한(초)
@@ -2711,7 +2795,8 @@ function svsTurret(dir){
             vs     = 이 랠리가 카운터로 겨눈 상대 랠리 id (우리 랠리만)
             vsLand = 그 상대 랠리의 도착 시각 — 상대 카드가 먼저 기록으로 내려가도 차이를 잴 수 있게 들고 있는다
             goal   = 동시 도착에서 이 랠리가 맞추려던 도착 시각
-   sync     {land,stagger,items:[{id,goal,delta}]} | null    진행 중인 동시 도착
+   calls    [{cid,land,stagger,kind,vs,items:[{id,goal,delta}]}]   진행 중인 콜(동시 도착)들 — 2026-12-09 부터 여럿이 같이 선다
+            cid   = 콜 이름표(SVS_CIDS 의 한 글자 — A · B …). 서 있는 콜 중 가장 앞 글자를 받는다
             land  = 첫 도착 목표 시각
             goal  = 그 리더가 맞출 도착 시각. 시작할 때 못 박는다 — 뒤에 누가 빠져도 남은 리더의 목표는 그대로다
             delta = 그 리더의 랠리가 기록으로 내려갈 때 남기는 차이(초). 랠리가 살아 있는 동안은 null 이고 랠리에서 잰다
@@ -2721,14 +2806,16 @@ function svsTurret(dir){
    order    "march" | "manual"           착탄 순서 — march 면 행군이 긴 리더가 먼저(기본), manual 이면 pick 의 순서 그대로
    leadIn   준비 시간(초)                  「지금」 콜에서 지금부터 아무도 집결을 열지 않는 시간
    clock    시계 보정(초)                  이 기기의 시계 + clock = 게임 서버 시각. 표시와 시각 지정 입력에만 쓴다
-   sync.kind "first" | "now" | "at" | "counter"   첫 리더가 지금 연 동시 도착 · 지금 콜 · 시각 지정 콜 · 카운터 콜
-   sync.vs   카운터 콜이 받는 상대 랠리 id
+   calls[].kind "first" | "now" | "at" | "counter"   첫 리더가 지금 연 동시 도착 · 지금 콜 · 시각 지정 콜 · 카운터 콜
+   calls[].vs   카운터 콜이 받는 상대 랠리 id — 그 상대 연집의 **마지막 도착**이다(svsWaveLast)
+   wait     {ids,order} | null           대기 콜 — 우리 리더와 착탄 순서를 미리 세워 두고, 상대가 랠리를 걸면 그 연집의 마지막 도착 뒤로 바로 카운터 콜을 건다
+            (옛 저장값의 sync 는 svsClean 이 calls[0](A) 로 옮긴다)
    buff     속도 버프(%)                  표 밖 칸의 추정에만 쓴다. 기본값은 표의 가정(펫 없음 25%)
    pets     펫 버프 전체 기본값             칸별 행군 표를 펫 있음 표로 바꾸고, 표 밖 추정에 펫 버프를 더한다.
             도시마다 cities[].pets 가 true/false 면 그 리더만 덮어쓰고, null 이면 이 값을 따른다(새 도시 · 옛 저장값).
             전체 토글(svsSetPets)은 이 값을 바꾸고 덮어쓴 것을 전부 지운다 — 「모두 켬/끔」 이다 */
 function svsNewState(){
- return {v:1,name:"",buff:SVS_BUFF_DEF,pets:false,gap:SVS_GAP,stagger:0,cities:[],rallies:[],sync:null,pick:[],hold:null,log:[],seq:0,
+ return {v:1,name:"",buff:SVS_BUFF_DEF,pets:false,gap:SVS_GAP,stagger:SVS_STAGGER_DEF,cities:[],rallies:[],calls:[],wait:null,pick:[],hold:null,log:[],seq:0,
          order:"march",leadIn:SVS_LEADIN,clock:0};
 }
 function svsId(st,p){st.seq=(st.seq||0)+1;return p+st.seq;}
@@ -2800,14 +2887,18 @@ function svsMoveCity(st,id,x,y){
    남은 리더의 목표 시각은 건드리지 않는다. 남은 리더가 없으면 동시 도착도 끝난다. 수성 표시도 같이 지운다. */
 function svsDrop(st,id){
  st.pick=st.pick.filter(function(p){return p!==id;});
- if(st.sync){
-  st.sync.items=st.sync.items.filter(function(it){return it.id!==id;});
-  if(!st.sync.items.length)st.sync=null;
+ st.calls=st.calls.filter(function(cl){
+  cl.items=cl.items.filter(function(it){return it.id!==id;});
+  return cl.items.length>0;
+ });
+ if(st.wait){
+  st.wait.ids=st.wait.ids.filter(function(p){return p!==id;});
+  if(!st.wait.ids.length)st.wait=null;
  }
  if(st.hold===id)st.hold=null;
 }
 /* 수성 중인 우리 리더를 정한다(id 가 없으면 푼다). 지도에 있는 우리 랠리 리더만 받는다.
-   수성 중인 리더는 고른 목록 · 동시 도착에서도 빠진다 — 그 리더의 살아 있는 랠리는 그대로 둔다. */
+   수성 중인 리더는 고른 목록 · 콜 · 대기 콜에서도 빠진다 — 그 리더의 살아 있는 랠리는 그대로 둔다. */
 function svsSetHold(st,id){
  var c=id?svsCity(st,id):null;
  if(id&&!(c&&c.side==="us"&&c.lead))return false;
@@ -2862,7 +2953,7 @@ function svsNudge(st,id,dt0,dm){
  }
  st.rallies.forEach(function(q){if(q.vs===r.id)q.vsLand=svsLand(r);});
  // 이 랠리를 받는 카운터 콜도 같이 민다 — 콜의 첫 도착은 「상대 도착 + 간격」 이다
- if(st.sync&&st.sync.vs===r.id&&svsLand(r)!==was)svsCallNudge(st,(svsLand(r)-was)/SVS_MS);
+ if(svsLand(r)!==was)st.calls.forEach(function(cl){if(cl.vs===r.id)svsCallNudge(st,(svsLand(r)-was)/SVS_MS,cl);});
  return r;
 }
 function svsCancel(st,id){
@@ -2886,9 +2977,9 @@ function svsExpire(st,now){
   // city · vs 는 카운터 줄이 읽는다 — 랠리가 기록으로 내려간 뒤에도 "그 리더가 그때 어디에 묶여 있었나" 를 알아야 접힘이 안 흔들린다
   st.log.unshift({side:r.side,name:r.name,tag:r.tag,city:r.city,vs:r.vs,t0:r.t0,march:r.march,land:svsLand(r),
                   kind:r.vsLand!=null?"counter":r.goal!=null?"sync":"",delta:svsDelta(r)});
-  // 동시 도착은 마지막 도착 뒤까지 남는다 — 먼저 도착한 리더의 줄이 「집결함」으로 남도록 차이를 옮겨 적는다
-  if(st.sync&&r.goal!=null)st.sync.items.forEach(function(it){
-   if(it.id===r.city&&it.goal===r.goal)it.delta=(svsLand(r)-r.goal)/SVS_MS;});
+  // 콜은 마지막 도착 뒤까지 남는다 — 먼저 도착한 리더의 줄이 「집결함」으로 남도록 차이를 옮겨 적는다
+  if(r.goal!=null)st.calls.forEach(function(cl){cl.items.forEach(function(it){
+   if(it.id===r.city&&it.goal===r.goal)it.delta=(svsLand(r)-r.goal)/SVS_MS;});});
   ch=true;
  });
  if(ch){
@@ -2896,7 +2987,9 @@ function svsExpire(st,now){
   if(st.log.length>SVS_LOG_MAX)st.log.length=SVS_LOG_MAX;
   st.rallies.forEach(function(q){if(q.vs&&!svsRally(st,q.vs))q.vs=null;});   // vsLand 는 남긴다
  }
- if(st.sync&&now>=svsSyncEnd(st)+SVS_KEEP*SVS_MS){st.sync=null;ch=true;}
+ var n=st.calls.length;
+ st.calls=st.calls.filter(function(cl){return now<svsSyncEnd(st,cl)+SVS_KEEP*SVS_MS;});
+ if(st.calls.length<n)ch=true;
  return ch;
 }
 
@@ -3001,13 +3094,105 @@ function svsLag(marches,s){
    그 뒤로는 행군을 보정해도 목표 시각은 그대로이고 각자의 집결 시각이 다시 계산된다. */
 function svsSyncStart(st,now){
  var plan=svsSyncPlan(st,st.pick,st.stagger);
- if(st.sync||plan.length<2||plan.some(function(p){return svsBusy(st,p.id,now);}))return null;
+ if(plan.length<2||!svsCallFree(st,plan,now)||plan.some(function(p){return svsBusy(st,p.id,now);}))return null;
  var first=svsSyncFirst(plan);
  var land=now+(SVS_GATHER+first.march+first.off-first.landOff)*SVS_MS;   // = 지금 + 집결 + max_j(행군_j − j × 간격)
- st.sync={land:land,stagger:st.stagger||0,kind:"first",vs:null,
-          items:plan.map(function(p){return {id:p.id,goal:land+p.landOff*SVS_MS,delta:null};})};
+ var cl=svsCallPush(st,{land:land,stagger:st.stagger||0,kind:"first",vs:null,
+          items:plan.map(function(p){return {id:p.id,goal:land+p.landOff*SVS_MS,delta:null};})});
  svsTrigger(st,{city:first.id,goal:land+first.landOff*SVS_MS},now);
- return st.sync;
+ return cl;
+}
+/* ── 여러 콜 (2026-12-09) ────────────────────────────────────────────────
+   콜은 동시에 여럿 설 수 있다(A · B · …). 한 리더는 한 번에 한 콜에만 든다 — 아직 도착하지 않은 그 리더의 줄이 있으면 다른 콜에 못 넣는다. */
+function svsCallOf(st,cid){
+ var cs=st.calls||[];
+ if(cid&&typeof cid==="object")return cs.indexOf(cid)>=0?cid:null;
+ if(cid==null||cid==="")return cs.length?cs[0]:null;
+ for(var i=0;i<cs.length;i++)if(cs[i].cid===cid)return cs[i];
+ return null;
+}
+/* 다음 콜 이름표 — 서 있는 콜이 안 쓰는 가장 앞 글자. 다 찼으면 null */
+function svsNextCid(st){
+ for(var i=0;i<SVS_CIDS.length;i++)if(!svsCallOf(st,SVS_CIDS.charAt(i)))return SVS_CIDS.charAt(i);
+ return null;
+}
+/* 그 리더가 지금 어느 콜에 묶여 있는가(콜 이름표 · 없으면 null) — 그 콜의 줄이 아직 끝나지 않았다(랠리가 도착하지 않았다) */
+function svsInCall(st,id,now){
+ for(var i=0;i<st.calls.length;i++){
+  var cl=st.calls[i];
+  for(var j=0;j<cl.items.length;j++){
+   var it=cl.items[j];
+   if(it.id!==id||it.delta!=null)continue;
+   var live=st.rallies.filter(function(r){return r.city===id&&r.goal===it.goal;})[0];
+   if(!live||svsPhase(live,now)!=="landed")return cl.cid;
+  }
+ }
+ return null;
+}
+/* 이 계획으로 새 콜을 세울 수 있는가 — 콜 자리가 남았고, 계획의 리더가 다른 콜에 묶여 있지 않다 */
+function svsCallFree(st,plan,now){
+ return !!svsNextCid(st)&&!plan.some(function(p){return svsInCall(st,p.id,now);});
+}
+/* 콜을 세운다 — 이름표를 붙이고, 고른 목록 · 착탄 순서를 비운다(다음 콜은 처음부터 고른다) */
+function svsCallPush(st,cl){
+ cl.cid=svsNextCid(st);
+ st.calls.push(cl);
+ st.pick=[];st.order="march";
+ return cl;
+}
+/* 콜을 끝낸다(이미 건 랠리는 그대로 둔다) */
+function svsCallDrop(st,cid){
+ var cl=svsCallOf(st,cid);
+ if(!cl)return false;
+ st.calls=st.calls.filter(function(c){return c!==cl;});
+ return true;
+}
+/* 상대 랠리 rid 가 든 연집의 마지막 도착(상대 랠리 id). 상대 랠리가 아니면 그대로 돌려준다 */
+function svsWaveLast(st,rid){
+ var ch=svsChain(st), x=ch.by[rid];
+ if(!x||x.side!=="en")return rid;
+ var w=ch.waves[x.wave];
+ return w.items[w.items.length-1].id;
+}
+/* 카운터 콜을 그 상대 연집의 지금 마지막 도착 뒤로 옮긴다 — 상대가 연집에 랠리를 더 걸었을 때.
+   아직 아무도 열지 않은 콜만 옮긴다(이미 연 랠리는 못 옮긴다 — 그때는 false). 옮겼으면 true */
+function svsCallRekey(st,cid){
+ var cl=svsCallOf(st,cid);
+ if(!cl||cl.kind!=="counter"||!cl.vs||!svsRally(st,cl.vs))return false;
+ var last=svsWaveLast(st,cl.vs);
+ if(last===cl.vs)return false;
+ var opened=cl.items.some(function(it){
+  return it.delta!=null||st.rallies.some(function(r){return r.city===it.id&&r.goal===it.goal;});});
+ if(opened)return false;
+ var en=svsRally(st,last), target=svsCounterLand(st,en);
+ svsCallNudge(st,(target-cl.land)/SVS_MS,cl);
+ cl.vs=last;
+ return true;
+}
+/* 아직 아무도 열지 않은 카운터 콜을 전부 다시 맞춘다 — 상대가 랠리를 건 직후에 부른다. 옮긴 콜의 이름표 목록 */
+function svsRekeyAll(st){
+ return st.calls.filter(function(cl){return svsCallRekey(st,cl);}).map(function(cl){return cl.cid;});
+}
+/* 대기 콜 — 고른 리더와 착탄 순서를 세워 둔다. 고른 목록은 비운다(대기 콜이 그 리더들을 들고 있다) */
+function svsWaitSet(st){
+ var plan=svsSyncPlan(st,st.pick,st.stagger);
+ if(!plan.length)return null;
+ st.wait={ids:plan.map(function(p){return p.id;}),order:st.order==="manual"?"manual":"march"};
+ st.pick=[];st.order="march";
+ return st.wait;
+}
+function svsWaitClear(st){var had=!!st.wait;st.wait=null;return had;}
+/* 상대 랠리 rid 가 걸리면 대기 콜을 카운터 콜로 바꾼다 — 그 연집의 마지막 도착 뒤를 겨눈다.
+   못 걸면(누가 3초 안에 열어야 하거나 · 다른 콜에 묶였으면) null 이고 대기 콜은 그대로 남는다. 고른 목록은 건드리지 않는다 */
+function svsWaitFire(st,rid,now){
+ var en=st.wait?svsRally(st,rid):null;
+ if(!en||en.side!=="en")return null;
+ var last=svsRally(st,svsWaveLast(st,rid)), pick=st.pick, order=st.order;
+ st.pick=st.wait.ids.slice(); st.order=st.wait.order;
+ var cl=svsCallStart(st,svsCounterLand(st,last),now,{kind:"counter",vs:last.id});
+ st.pick=pick; st.order=order;
+ if(cl)st.wait=null;
+ return cl;
 }
 /* 계획에서 가장 먼저 집결을 여는 리더(off 가 0 인 첫 리더) — 행군 순이면 맨 앞 리더다 */
 function svsSyncFirst(plan){
@@ -3038,18 +3223,17 @@ function svsTooSoon(slots,now){
 function svsEarliest(now,marches,gap,gather){return svsFirstLand(now,marches,SVS_MIN_OPEN,gap,gather);}
 
 /* 고른 리더(st.pick)로 콜을 건다 — 첫 도착 land0 은 정해서 넘긴다(지금 · 시각 지정 · 카운터).
-   o = {kind, vs}. 콜이 진행 중이거나 · 고른 리더가 없거나 · 누가 SVS_MIN_OPEN 초 안에 열어야 하면 null.
+   o = {kind, vs}. 콜 자리가 없거나 · 고른 리더가 다른 콜에 묶였거나 · 고른 리더가 없거나 · 누가 SVS_MIN_OPEN 초 안에 열어야 하면 null.
    첫 리더를 지금 여는 동시 도착(svsSyncStart)과 달리 아무 랠리도 시작하지 않는다 — 리더가 열면 「열었음」을 누른다. */
 function svsCallStart(st,land0,now,o){
  o=o||{};
  var plan=svsSyncPlan(st,st.pick,st.stagger);
- if(st.sync||!plan.length||typeof land0!=="number"||!isFinite(land0))return null;
+ if(!plan.length||typeof land0!=="number"||!isFinite(land0)||!svsCallFree(st,plan,now))return null;
  var slots=svsCallSlots(land0,plan.map(function(p){return p.march;}),st.stagger||0);
  if(svsTooSoon(slots,now))return null;
  var en=o.vs?svsRally(st,o.vs):null;
- st.sync={land:land0,stagger:st.stagger||0,kind:o.kind==="now"||o.kind==="counter"?o.kind:"at",vs:en?en.id:null,
-          items:plan.map(function(p,j){return {id:p.id,goal:slots[j].land,delta:null};})};
- return st.sync;
+ return svsCallPush(st,{land:land0,stagger:st.stagger||0,kind:o.kind==="now"||o.kind==="counter"?o.kind:"at",vs:en?en.id:null,
+          items:plan.map(function(p,j){return {id:p.id,goal:slots[j].land,delta:null};})});
 }
 /* 고른 리더로 지금 콜을 걸면 첫 도착이 언제인가 */
 function svsCallNowLand(st,now){
@@ -3058,21 +3242,21 @@ function svsCallNowLand(st,now){
 }
 /* 카운터 콜의 첫 도착 — 상대 도착 + 다음 카운터 자리(간격 + 연집 간격 × 이미 건 카운터 수) */
 function svsCounterLand(st,en){return svsLand(en)+svsAimOff(st,en)*SVS_MS;}
-/* 콜 전체를 dt 초 민다 — 목표 도착이 전부 같이 움직인다. 이미 연 리더의 랠리는 그대로라 차이만 바뀐다 */
-function svsCallNudge(st,dt){
- if(!st.sync||!dt)return false;
+/* 콜 하나(cid · 없으면 첫 콜)를 dt 초 민다 — 목표 도착이 전부 같이 움직인다. 이미 연 리더의 랠리는 그대로라 차이만 바뀐다 */
+function svsCallNudge(st,dt,cid){
+ var cl=svsCallOf(st,cid);
+ if(!cl||!dt)return false;
  var d=dt*SVS_MS;
- st.sync.items.forEach(function(it){
+ cl.items.forEach(function(it){
   st.rallies.forEach(function(r){if(r.city===it.id&&r.goal===it.goal)r.goal+=d;});
   it.goal+=d;
   if(it.delta!=null)it.delta-=dt;
  });
- st.sync.land+=d;
+ cl.land+=d;
  return true;
 }
 /* 착탄 순서 바꾸기 — id 를 d 칸(−1 위 · +1 아래) 옮긴다. 처음 바꾸면 지금 보이는 순서(행군 순)를 그대로 받아 manual 로 바뀐다 */
 function svsPickMove(st,id,d){
- if(st.sync)return false;
  var ids=svsSyncPlan(st,st.pick,st.stagger).map(function(p){return p.id;}), i=ids.indexOf(id), j=i+d;
  if(i<0||j<0||j>=ids.length)return false;
  ids[i]=ids[j];ids[j]=id;
@@ -3111,15 +3295,17 @@ function svsAtLand(now,sod,clock){
  return t-(clock||0)*SVS_MS;
 }
 
-/* 마지막 도착 목표 시각 */
-function svsSyncEnd(st){
- return st.sync.items.reduce(function(t,it){return Math.max(t,it.goal);},st.sync.land);
+/* 그 콜(cid · 없으면 첫 콜)의 마지막 도착 목표 시각. 콜이 없으면 null */
+function svsSyncEnd(st,cid){
+ var cl=svsCallOf(st,cid);
+ return cl?cl.items.reduce(function(t,it){return Math.max(t,it.goal);},cl.land):null;
 }
-/* 진행 중인 동시 도착의 줄 — 카운터 줄과 같은 모양이다 */
-function svsSyncRows(st,now){
- if(!st.sync)return [];
+/* 진행 중인 콜(cid · 없으면 첫 콜)의 줄 — 카운터 줄과 같은 모양이다 */
+function svsSyncRows(st,now,cid){
+ var cl=svsCallOf(st,cid);
+ if(!cl)return [];
  var rows=[];
- st.sync.items.forEach(function(it){
+ cl.items.forEach(function(it){
   var c=svsCity(st,it.id);
   if(!c)return;
   var goal=it.goal, m=svsMarch(st,c);
@@ -3208,7 +3394,7 @@ function svsClean(d){
  st.buff=Math.round(num(d.buff,0,SVS_BUFF_MAX,SVS_BUFF_DEF));
  st.pets=d.pets===true;
  st.gap=tenth(num(d.gap,0,SVS_GAP_MAX,SVS_GAP));
- st.stagger=tenth(num(d.stagger,0,SVS_STAGGER_MAX,0));
+ st.stagger=tenth(num(d.stagger,0,SVS_STAGGER_MAX,SVS_STAGGER_DEF));   // 필드가 없는 옛 저장값만 기본값 — 저장된 0 은 0 그대로다
  st.order=d.order==="manual"?"manual":"march";
  st.leadIn=Math.round(num(d.leadIn,SVS_MIN_OPEN,SVS_LEADIN_MAX,SVS_LEADIN));
  st.clock=tenth(num(d.clock,-SVS_CLOCK_MAX,SVS_CLOCK_MAX,0));
@@ -3249,16 +3435,28 @@ function svsClean(d){
  st.hold=ours(d.hold)?d.hold:null;
  var free=function(id){return ours(id)&&id!==st.hold;};   // 수성 중인 리더는 고른 목록 · 동시 도착에 못 든다
  st.pick=(Array.isArray(d.pick)?d.pick:[]).filter(function(id,i,a){return free(id)&&a.indexOf(id)===i;});
- if(d.sync&&typeof d.sync==="object"&&typeof d.sync.land==="number"&&isFinite(d.sync.land)&&Array.isArray(d.sync.items)){
-  var seen=Object.create(null),items=[];
-  d.sync.items.forEach(function(it){
+ // 콜 — 옛 저장값(2026-12-08 까지)은 콜 하나를 sync 에 들고 있었다. 그것을 A 콜로 옮긴다
+ var seen=Object.create(null), cids=Object.create(null), late=[];
+ (Array.isArray(d.calls)?d.calls:d.sync?[d.sync]:[]).forEach(function(cs){
+  if(!cs||typeof cs!=="object"||typeof cs.land!=="number"||!isFinite(cs.land)||!Array.isArray(cs.items)||st.calls.length>=SVS_CIDS.length)return;
+  var items=[];
+  cs.items.forEach(function(it){   // 한 리더는 한 콜에만 — 앞 콜이 먼저 가져간다
    if(!it||typeof it!=="object"||!free(it.id)||seen[it.id]||typeof it.goal!=="number"||!isFinite(it.goal))return;
    seen[it.id]=true;
    items.push({id:it.id,goal:it.goal,delta:typeof it.delta==="number"&&isFinite(it.delta)?it.delta:null});
   });
-  var kind=["now","at","counter"].indexOf(d.sync.kind)>=0?d.sync.kind:"first";
-  if(items.length)st.sync={land:d.sync.land,stagger:tenth(num(d.sync.stagger,0,SVS_STAGGER_MAX,0)),
-   kind:kind,vs:typeof d.sync.vs==="string"&&rids[d.sync.vs]?d.sync.vs:null,items:items};
+  if(!items.length)return;
+  var kind=["now","at","counter"].indexOf(cs.kind)>=0?cs.kind:"first";
+  var cl={cid:null,land:cs.land,stagger:tenth(num(cs.stagger,0,SVS_STAGGER_MAX,0)),
+   kind:kind,vs:typeof cs.vs==="string"&&rids[cs.vs]?cs.vs:null,items:items};
+  if(typeof cs.cid==="string"&&cs.cid.length===1&&SVS_CIDS.indexOf(cs.cid)>=0&&!cids[cs.cid]){cl.cid=cs.cid;cids[cl.cid]=true;}
+  else late.push(cl);
+  st.calls.push(cl);
+ });
+ late.forEach(function(cl){cl.cid=svsNextCid(st);});   // 이름표가 없거나 겹친 콜(옛 sync 포함)은 남는 앞 글자를 받는다
+ if(d.wait&&typeof d.wait==="object"&&Array.isArray(d.wait.ids)){
+  var wids=d.wait.ids.filter(function(id,i,a){return free(id)&&a.indexOf(id)===i;});
+  if(wids.length)st.wait={ids:wids,order:d.wait.order==="manual"?"manual":"march"};
  }
  (Array.isArray(d.log)?d.log:[]).slice(0,SVS_LOG_MAX).forEach(function(g){
   if(!g||typeof g!=="object"||typeof g.land!=="number"||!isFinite(g.land))return;
@@ -4355,11 +4553,12 @@ function rebuildSelects(){
 /* =============================================================================
    svs-render.js — SvS 탭의 DOM 계층. 계산은 svs-engine.js 가 한다.
    -----------------------------------------------------------------------------
-   그리는 곳은 다섯이다 — 지도(#svMap) · 선택 패널(#svSel) · 트래커(#svLive) · 카운터 가능 표(#svMx) · 명단(#svRoster).
-   다섯 다 "상태가 바뀌었을 때만" 통째로 다시 그리고, 흐르는 시간(카운트다운 · 지도의 점)은
-   svsTick() 이 data-cd / data-st / data-mr 가 붙은 노드의 글자와 속성만 고친다.
+   탭이 셋이다 — 🗺 배치(지도 · 선택 패널 · 리더 명단 · 카운터 가능 표) · ⚔ 전투 · ⚙ 설정.
+   전투 탭: 트리거 줄(#svTrig) · 캐슬 도착 타임라인(#svLive) · 우리 리더(#svFree) · 다음 할 일(#svNx) · 전체화면(#svFs).
+   조각들은 "상태가 바뀌었을 때만" 통째로 다시 그리고, 흐르는 시간(카운트다운 · 단계 · 지도의 점)은
+   svsTick() 이 data-cd / data-cp / data-ph / data-mr 가 붙은 노드의 글자와 속성만 고친다.
    매 틱마다 통째로 갈아끼우면 누르려던 버튼이 사라져 클릭이 삼켜진다.
-   탭 전환은 gear-render.js 의 gearShowTab() 이 하고, 이 탭이 열릴 때 svsShow() 를 부른다.
+   탭 전환(편성 · 장비 · SvS)은 gear-render.js 의 gearShowTab() 이 하고, 이 탭이 열릴 때 svsShow() 를 부른다.
 ============================================================================= */
 
 /* ── 화면 상태 ─────────────────────────────────────────────────────────
@@ -4393,11 +4592,21 @@ function svsGT(ms){return svsUtc(ms+(SVS.clock||0)*SVS_MS);}
 /* ── 랠리 콜 화면 상태 ── 저장하지 않는다 */
 var SVS_AT = "";            // 시각 지정 입력칸의 글자 — 트래커를 다시 그려도 남게 둔다
 var SVS_CALLMSG = null;     // {r: 카운터 콜이면 상대 랠리 id · 아니면 "", html} 콜이 막혔을 때의 안내
-var SVS_CHAT = "";          // 마지막으로 만든 채팅용 문장
+var SVS_CHAT = null;        // {cid, text} 마지막으로 만든 채팅용 문장 — 그 콜 묶음 안에 보인다
 var SVS_MUTE = false;       // 소리 끔 — 기기 설정이라 SVS_SOUND_LS 에 따로 둔다
 var SVS_CUE_AT = 0;         // 소리 신호를 마지막으로 본 시각 — 이 사이에 지난 신호만 낸다(시계를 크게 밀었을 때 몰아서 울리지 않게)
 var SVS_AC = null;          // AudioContext
 var SVS_CUE_LOG = [];       // 낸 소리 신호 — 화면 검사용 기록(최근 것만)
+
+/* ── 탭 · 전투 화면 상태 ── 저장하지 않는다 */
+var SVS_TAB = "setup";      // setup 배치 · fight 전투 · set 설정
+var SVS_FS = null;          // 전체화면 카운트다운 — null 닫힘 · "" 다음 할 일의 콜 · 콜 id
+var SVS_OPEN = {};          // 펼친 타임라인 묶음(⋯) — 키는 svsGroup 의 key
+var SVS_COMPOSE = false;    // 「＋ 새 콜」 을 펼쳤다
+var SVS_NXK = "";           // 다음 할 일의 열쇠 — 틱이 이것이 바뀌면 다시 그린다
+var SVS_FLASH = "";         // 타임라인 머리의 한 줄 안내(콜을 옮김 · 대기 콜이 섬 …)
+var SVS_ADOPEN = false;     // 즉석 상대 랠리 폼을 펼쳤다
+var SVS_FREEOPEN = false;   // 「우리 리더」 접기를 펼쳤다
 
 /* ── 이름 · 자리 표기 ──────────────────────────────────────────────────── */
 function svsNm(c){return c.name||("#"+String(c.id||"").slice(1));}
@@ -4480,28 +4689,34 @@ function svsCellPick(id,v){
   :L("옮겼습니다 — 행군 "+svsAutoNm(x,y,svsCityPets(SVS,c))+".","Moved — march "+svsAutoNm(x,y,svsCityPets(SVS,c))+"."));
  return true;
 }
-/* 행군 기준 — 펫 버프 토글과 표 · 추정의 가정. 입력칸이 없어 언제든 다시 그린다 */
-/* 전체 펫 토글 — 랠리 리더가 모두 켬 / 모두 끔 / 섞임(켠 수 / 리더 수)을 보여 준다.
+/* 전체 펫 토글 — 랠리 리더가 모두 켬 / 모두 끔 / 섞임(켠 수 / 리더 수)을 보여 준다(「배치」 탭 명단 머리).
    누르면 모두 켬이면 모두 끄고, 아니면(모두 끔 · 섞임) 모두 켠다. 새로 놓는 도시는 마지막 전체 설정을 따른다.
    리더마다 따로 바꾸는 것은 명단 · 고른 도시의 🐾 버튼이고, 다음 전체 토글이 그것을 덮어쓴다. */
-function svsBasisHtml(){
- var n=0, mx=svsPetMix(SVS), p=mx.state==="on", mixed=mx.state==="mixed";
- for(var r=1;r<=SVS_TBL.off.length;r++)n+=svsRingCells(r).length;
+function svsPetAllHtml(){
+ var mx=svsPetMix(SVS), p=mx.state==="on", mixed=mx.state==="mixed";
  var lb=mixed?L("펫 버프 섞임 ("+mx.on+"/"+mx.n+" 켬)","Pet buff mixed ("+mx.on+"/"+mx.n+" on)")
    :mx.n?(p?L("펫 버프 모두 켬","Pet buff on for all"):L("펫 버프 모두 끔","Pet buff off for all"))
    :(p?L("펫 버프 켬","Pet buff on"):L("펫 버프 끔","Pet buff off"));
+ return '<button type="button" class="chip svpet'+(p?" on":mixed?" mix":"")+'" data-act="pets" aria-pressed="'+(mixed?"mixed":p?"true":"false")+'" title="'+
+  svsEsc(p?L("누르면 모든 리더의 펫을 끕니다","Turns pets off for every lead"):L("누르면 모든 리더의 펫을 켭니다","Turns pets on for every lead"))+'">🐾 '+lb+"</button>";
+}
+/* 행군 기준 — 표 · 추정의 가정과 펫 규칙(「설정」 탭). 입력칸이 없어 언제든 다시 그린다 */
+function svsBasisHtml(){
+ var n=0, mx=svsPetMix(SVS), p=mx.state==="on", mixed=mx.state==="mixed";
+ for(var r=1;r<=SVS_TBL.off.length;r++)n+=svsRingCells(r).length;
  var tb=mixed?L("모든 행군 보너스 최대 — 펫 켠 리더는 펫 최대(속도 "+SVS_TBL_BUFF.on+"%), 끈 리더는 속도 "+SVS_TBL_BUFF.off+"%",
       "every march bonus maxed — leads with pets on also have maxed pets (speed "+SVS_TBL_BUFF.on+"%), leads with pets off speed "+SVS_TBL_BUFF.off+"%")
    :L("모든 행군 보너스 최대"+(p?" + 펫 최대":"")+" (속도 "+SVS_TBL_BUFF[p?"on":"off"]+"%)","every march bonus maxed"+(p?" plus maxed pets":"")+" (speed "+SVS_TBL_BUFF[p?"on":"off"]+"%)");
  var eb=mixed?L("켠 리더 "+svsBuffNm(true)+" · 끈 리더 "+svsBuffNm(false),"pets on: "+svsBuffNm(true)+" · pets off: "+svsBuffNm(false)):svsBuffNm(p);
- return '<button type="button" class="chip svpet'+(p?" on":mixed?" mix":"")+'" data-act="pets" aria-pressed="'+(mixed?"mixed":p?"true":"false")+'" title="'+
-  svsEsc(p?L("누르면 모든 리더의 펫을 끕니다","Turns pets off for every lead"):L("누르면 모든 리더의 펫을 켭니다","Turns pets on for every lead"))+'">🐾 '+lb+"</button>"+
-  '<span class="note" data-k="basis">'+L("행군 기준 — 캐슬에 붙은 "+SVS_TBL.off.length+"줄("+n+"칸)은 <b>칸별 표</b>: "+tb+". 그 밖은 <b>추정</b>("+eb+"). 실측을 넣으면 둘 다 덮습니다.",
+ return '<span class="note" data-k="basis">'+L("행군 기준 — 캐슬에 붙은 "+SVS_TBL.off.length+"줄("+n+"칸)은 <b>칸별 표</b>: "+tb+". 그 밖은 <b>추정</b>("+eb+"). 실측을 넣으면 둘 다 덮습니다.",
    "March basis — the "+SVS_TBL.off.length+" rows next to the castle ("+n+" cells) use the <b>cell table</b>: "+tb+". Other cells use the <b>estimate</b> ("+eb+"). An entered value overrides both.")+"</span>"+
-  '<span class="note" data-k="petrule">'+L("🐾 전체 버튼은 <b>모든 리더를 한 번에</b> 켜고 끕니다(섞임이면 모두 켬). 리더마다는 명단 · 고른 도시의 🐾 로 따로 바꾸고(<b>*</b> = 따로 정함), 다음 전체 버튼이 그것을 덮어씁니다. 새로 놓는 도시 · 지도 빈 칸의 숫자는 마지막 전체 설정(<b>"+(SVS.pets?"켬":"끔")+"</b>)을 따릅니다.",
-   "The 🐾 all button turns pets on or off <b>for every lead at once</b> (mixed → all on). Change one lead with its 🐾 in the roster or the selected city (<b>*</b> = set for that lead); the next all-button press overrides it. New cities and the numbers on empty cells follow the last all setting (<b>"+(SVS.pets?"on":"off")+"</b>).")+"</span>";
+  '<span class="note" data-k="petrule">'+L("🐾 전체 버튼(「배치」 탭 명단 머리)은 <b>모든 리더를 한 번에</b> 켜고 끕니다(섞임이면 모두 켬). 리더마다는 명단 · 고른 도시의 🐾 로 따로 바꾸고(<b>*</b> = 따로 정함), 다음 전체 버튼이 그것을 덮어씁니다. 새로 놓는 도시 · 지도 빈 칸의 숫자는 마지막 전체 설정(<b>"+(SVS.pets?"켬":"끔")+"</b>)을 따릅니다.",
+   "The 🐾 all button (top of the Layout roster) turns pets on or off <b>for every lead at once</b> (mixed → all on). Change one lead with its 🐾 in the roster or the selected city (<b>*</b> = set for that lead); the next all-button press overrides it. New cities and the numbers on empty cells follow the last all setting (<b>"+(SVS.pets?"on":"off")+"</b>).")+"</span>";
 }
-function svsDrawBasis(){var e=svEl("svBasis"); if(e)svsKeepFocus(e,function(){e.innerHTML=svsBasisHtml();});}
+function svsDrawBasis(){
+ var e=svEl("svBasis"); if(e)e.innerHTML=svsBasisHtml();
+ var a=svEl("svPetAll"); if(a)svsKeepFocus(a,function(){a.innerHTML=svsPetAllHtml();});
+}
 function svsCityTip(c){
  return svsNm(c)+(c.tag?" ["+c.tag+"]":"")+" · "+svsSideNm(c.side)+(c.lead?" · "+L("랠리 리더","rally lead"):"")+
   (SVS.hold===c.id?" · "+L("수성 중","garrison"):"")+" · "+svsPosNm(c.x,c.y)+" · "+svsMarchNm(c);
@@ -4529,22 +4744,30 @@ function svsIsArmed(k){return !!(SVS_ARMED&&SVS_ARMED.k===k&&svsNow()-SVS_ARMED.
 function svsStatic(){
  var set=function(id,html){var e=svEl(id); if(e)e.innerHTML=html;};
  ["svIoMsg","svAdMsg"].forEach(function(id){var im=svEl(id); if(im){im.textContent="";im.innerHTML="";}});   // 지나간 안내는 언어를 바꾸면 지운다
- SVS_MSG="";
+ SVS_MSG="";SVS_FLASH="";
  set("tabSvs",L("🏰 SvS","🏰 SvS"));
- set("svIntro",L("<b>SvS 캐슬 전투 지도 · 랠리 트래커</b> — 지도에 우리와 상대의 랠리 리더를 놓아 두고, 전투 중에 상대가 랠리를 걸면 그 리더를 누릅니다. <b>집결 5분 + 행군 시간</b>으로 캐슬 도착까지 남은 시간을 세고, 우리 리더마다 <b>카운터가 맞으려면 집결을 언제 시작해야 하는지</b>를 보여 줍니다. 랠리가 이어질 때는 <b>캐슬 도착 순서</b>가 연집 · 카운터 · 역카운터를 도착 순으로 세워, 상대 도착 뒤에 우리 랠리가 없는 자리를 짚어 줍니다.",
-   "<b>SvS castle map and rally tracker</b> — place your and the enemy’s rally leads on the map, then tap a lead when the enemy starts a rally. It counts down to castle arrival from <b>5 minutes of gathering plus march time</b>, and shows <b>when each of your leads must start gathering for the counter to land</b>. When rallies stack up, the <b>castle landing order</b> lines up chains, counters and re-counters by landing time and flags an enemy landing with no rally of ours behind it."));
+ set("svTabSu",L("🗺 배치","🗺 Layout"));
+ set("svTabFt",L("⚔ 전투","⚔ Battle"));      // 옆의 #svTabN(진행 중 개수)은 svsDrawBar 가 채운다
+ var st=svEl("svTabSt");
+ if(st&&st.setAttribute){st.setAttribute("aria-label",L("설정","Settings"));st.setAttribute("title",L("설정 · 내보내기 · 한계","Settings · export · limits"));}
+ set("svIntro",L("<b>SvS 캐슬 전투 지도 · 랠리 콜</b> — 「배치」에서 우리와 상대의 랠리 리더를 지도에 놓고, 「전투」에서 상대가 랠리를 걸면 그 리더의 빨간 버튼을 누릅니다. <b>집결 5분 + 행군 시간</b>으로 캐슬 도착을 세우고, 우리 리더마다 <b>집결을 여는 시각</b>을 콜로 정해 카운트다운합니다. 타임라인은 상대 · 우리 랠리를 캐슬 도착 순으로 세워 연집 · 카운터 · 역카운터를 보여 줍니다.",
+   "<b>SvS castle map and rally calls</b> — place your and the enemy’s rally leads in Layout, then in Battle tap the enemy lead’s red button when they start a rally. It lands each rally from <b>5 minutes of gathering plus march time</b>, and a call sets <b>when each of your leads opens</b>, with a countdown. The timeline lines up enemy and our rallies by castle landing to show chains, counters and re-counters."));
  set("svLbMap",L("지도 — 캐슬과 둘레의 도시 자리","Map — the castle and the city cells around it"));
+ set("svLbMapF",L("지도","Map"));
  set("svZf",L("맞춤","Fit"));
- set("svLbLive",L("랠리 트래커","Rally tracker"));
  set("svAdGo",L("＋ 즉석 상대 랠리","＋ Quick enemy rally"));
  set("svLbMx",L("카운터 가능 표 — 상대가 랠리를 건 뒤 몇 초에 집결해야 하는가","Counter table — how many seconds after the enemy starts we must start"));
- set("svLbRoster",L("도시 명단 · 행군 시간 — 게임에서 본 값을 「실측」에 넣으면 추정을 덮습니다","Cities and march times — a value typed under “Entered” replaces the estimate"));
+ set("svLbRoster",L("리더 · 행군 시간 — 게임에서 본 값을 「실측」에 넣으면 표 · 추정을 덮습니다","Leads and march times — a value typed under “Entered” replaces the table or estimate"));
  set("svLbName",L("전투 이름 (선택)","Battle name (optional)"));
  set("svLbGap",L("카운터 간격 — 상대 도착 몇 초 뒤에 도착시킬지","Counter gap — seconds after the enemy lands"));
- set("svLbStag",L("연집 간격 — 우리 랠리의 도착 목표를 띄우는 간격. 동시 도착과, 같은 상대 랠리를 받는 둘째 카운터부터 적용 (초 · 0 = 같은 순간)",
-   "Chain interval — spacing between the landing targets of our rallies. Applies to sync landings and to the second counter onward on one enemy rally (s · 0 = same instant)"));
+ set("svLbStag",L("연집 간격 — 한 콜 안에서 우리 랠리의 도착을 띄우는 간격, 같은 상대 랠리를 받는 둘째 카운터부터도 적용 (초 · 0 = 같은 순간 · 기본 "+SVS_STAGGER_DEF+")",
+   "Chain interval — spacing between our landings inside one call, also for the second counter onward on one enemy rally (s · 0 = same instant · default "+SVS_STAGGER_DEF+")"));
  set("svLbBuff",L("행군 속도 버프 % — 칸별 표 밖 칸의 추정에만 쓰임(펫을 켜면 +"+SVS_PET_BUFF+"%)","March speed buff % — only for estimates outside the cell table (+"+SVS_PET_BUFF+"% with pets on)"));
  set("svLbClock",L("시계 보정 — 게임 서버 시각 − 이 기기 시각 (±초)","Clock offset — game server time minus this device’s time (±s)"));
+ set("svLbLeadIn",L("「지금 콜」 준비 시간 — 첫 리더가 집결을 열기까지 (초)","“Call now” lead-in — until the first lead opens (s)"));
+ set("svCavSum",L("📋 계산 방식과 한계","📋 How it is calculated, and its limits"));
+ set("svTermsSum",L("📖 낱말 — 연집 · 카운터 · 콜","📖 Terms — chain · counter · call"));
+ set("svBasisSum",L("🐾 행군 기준 · 펫 규칙","🐾 March basis · pet rules"));
  set("svExport",L("JSON 내보내기","Export JSON"));
  set("svImport",L("JSON 붙여넣기","Paste JSON"));
  set("svApply",L("적용","Apply"));
@@ -4555,27 +4778,37 @@ function svsStatic(){
  var lab=function(id,t){var e=svEl(id); if(e&&e.setAttribute)e.setAttribute("aria-label",t);};
  lab("svZo",L("지도 축소","Zoom out")); lab("svZi",L("지도 확대","Zoom in"));
  lab("svAdName",L("즉석 랠리 이름","Quick rally name")); lab("svAdM",L("즉석 랠리 행군 시간(초)","Quick rally march time (s)"));
- var md=svEl("svMode");
- if(md&&md.querySelectorAll)[].forEach.call(md.querySelectorAll("button"),function(b){
-  b.innerHTML={edit:L("✏️ 배치","✏️ Layout"),live:L("⚔️ 전투","⚔️ Battle")}[b.dataset.v]||"";});
+ lab("svTabs",L("SvS 화면","SvS views"));
+ lab("svFs",L("전체화면 카운트다운","Full-screen countdown"));
  set("svLegend",
   '<span class="mstag"><i class="svk us"></i>'+L("우리","Ours")+'</span>'+
   '<span class="mstag"><i class="svk en"></i>'+L("상대","Enemy")+'</span>'+
   '<span class="mstag">★ '+L("랠리 리더","Rally lead")+'</span>'+
   '<span class="mstag"><i class="svk ln"></i>'+L("점선 = 집결 중 · 실선 = 행군 중","dashed = gathering · solid = marching")+'</span>');
 }
-function svsSetMode(m){
- SVS_MODE=m==="live"?"live":"edit";
+/* 탭 — 배치 · 전투 · 설정. 지도는 하나뿐이라 배치 탭과 전투 탭(넓은 화면의 왼쪽 열) 사이를 옮겨 다닌다.
+   전투 탭에서는 지도의 리더를 누르면 그 리더의 랠리가 지금 시작된 것으로 적힌다(SVS_MODE = live). */
+function svsSetTab(t){
+ SVS_TAB=t==="fight"||t==="set"?t:"setup";
+ SVS_MODE=SVS_TAB==="fight"?"live":"edit";
  if(SVS_MODE==="live"){SVS_SEL=null;SVS_MOVE=null;}
- var md=svEl("svMode");
- if(md&&md.querySelectorAll)[].forEach.call(md.querySelectorAll("button"),function(b){
-  b.classList.toggle("on",b.dataset.v===SVS_MODE);});
- var mp=svEl("svMap"); if(mp)mp.classList.toggle("live",SVS_MODE==="live");
+ var tb=svEl("svTabs");
+ if(tb&&tb.querySelectorAll)[].forEach.call(tb.querySelectorAll("button"),function(b){
+  var on=b.getAttribute("data-tab")===SVS_TAB;
+  b.classList.toggle("on",on); b.setAttribute("aria-pressed",String(on));});
+ [["svPSetup","setup"],["svPFight","fight"],["svPSet","set"]].forEach(function(p){var e=svEl(p[0]); if(e)e.hidden=SVS_TAB!==p[1];});
+ var tabEl=svEl("tab-svs"); if(tabEl)tabEl.classList.toggle("svfight",SVS_TAB==="fight");
+ var w=svEl("svWrap"), host=svEl(SVS_TAB==="fight"?"svMapF":"svMapS");
+ if(w&&host&&host.appendChild&&w.parentNode!==host)host.appendChild(w);
+ var mp=svEl("svMap");
+ if(mp){mp.classList.toggle("live",SVS_MODE==="live"); if(mp.style)mp.style.width=SVS_MODE==="live"?"100%":((SVS_ZOOM||1)*100)+"%";}
 }
+function svsSetMode(m){svsSetTab(m==="live"?"fight":"setup");}   // 옛 이름 — 배치 = setup · 전투 = fight
 /* 입력칸에 상태를 되쓴다 — 불러오기 · 붙여넣기 · 초기화 뒤 */
 function svsFillInputs(){
  var put=function(id,v){var e=svEl(id); if(e)e.value=v;};
  put("svName",SVS.name); put("svGap",String(SVS.gap)); put("svStag",String(SVS.stagger)); put("svBuff",String(SVS.buff)); put("svClock",String(SVS.clock));
+ put("svLeadIn",String(SVS.leadIn));
 }
 
 /* ── 지도 ──────────────────────────────────────────────────────────────
@@ -4722,24 +4955,28 @@ function svsSelHtml(){
 }
 function svsDrawSel(){var e=svEl("svSel"); if(e)svsKeepFocus(e,function(){e.innerHTML=svsSelHtml();});}
 
-/* ── 명단 ──────────────────────────────────────────────────────────────── */
+/* ── 리더 명단 — 한 표에 칸 · 🐾 · 행군 · 🛡 수성 ──────────────────────────
+   행군 칸은 실측 입력이다(비우면 표 · 추정 — placeholder 가 그 값). 오른쪽 글자가 지금 쓰는 값과 출처다. */
 function svsRosterHtml(){
  if(!SVS.cities.length)return '<p class="note">'+L("아직 놓은 도시가 없습니다. 지도의 빈 칸을 눌러 랠리 리더부터 놓으세요.","No cities yet. Tap an empty cell on the map and start with the rally leads.")+"</p>";
  var ord=SVS.cities.slice().sort(function(p,q){
   return (p.side===q.side?0:p.side==="us"?-1:1)||((q.lead?1:0)-(p.lead?1:0))||(svsMarch(SVS,p)-svsMarch(SVS,q));});
- return '<div class="xscroll"><table class="svtb"><thead><tr><th>'+L("이름","Name")+"</th><th>"+L("🐾 펫","🐾 Pets")+"</th><th>"+L("실측(초)","Entered (s)")+"</th><th>"+L("쓰는 값","In use")+
-  "</th><th>"+L("표 · 추정","Table · est.")+"</th><th>"+L("자리 (칸 고르기)","Cell (pick)")+"</th><th></th></tr></thead><tbody>"+
+ return '<div class="xscroll"><table class="svtb svldr"><thead><tr><th></th><th>'+L("이름","Name")+"</th><th>"+L("칸","Cell")+"</th><th>🐾</th><th>"+L("행군 (실측 · 쓰는 값)","March (entered · in use)")+
+  "</th><th>"+L("🛡 수성","🛡 Garrison")+"</th></tr></thead><tbody>"+
   ord.map(function(c){
-   return '<tr><td><span class="tag '+(c.side==="en"?"t-bad":"t-ok")+'">'+svsSideNm(c.side)+"</span> "+
-    "<b>"+(c.lead?"★ ":"")+svsEsc(svsNm(c))+"</b>"+(c.tag?' <span class="note">['+svsEsc(c.tag)+"]</span>":"")+"</td>"+
+   var pt=svsCityPets(SVS,c), src=c.march!=null?L("실측","entered"):svsSrcNm(svsAutoSrc(c.x,c.y)), hold=SVS.hold===c.id;
+   return '<tr'+(hold?' class="hold"':"")+'><td><span class="svside2 '+c.side+'" title="'+svsEsc(svsSideNm(c.side))+'">'+(c.side==="en"?L("상","E"):L("우","O"))+"</span></td>"+
+    '<td><button type="button" class="svnmb" data-act="rsel" data-id="'+c.id+'" title="'+svsEsc(L("지도에서 고르기","Select on map"))+'"><b>'+(c.lead?"★ ":"")+svsEsc(svsNm(c))+"</b>"+(c.tag?' <span class="note">['+svsEsc(c.tag)+"]</span>":"")+"</button></td>"+
+    "<td>"+svsCellSel(c,'data-cell="'+c.id+'"',L(svsNm(c)+" 칸 고르기",svsNm(c)+" cell"))+"</td>"+
     "<td>"+svsCityPetBtn(c)+"</td>"+
-    '<td><input type="number" class="svsec" data-m="'+c.id+'" min="1" max="'+SVS_MARCH_MAX+'" value="'+(c.march!=null?c.march:"")+
-     '" placeholder="'+svsAuto(SVS,c.x,c.y,svsCityPets(SVS,c))+'" aria-label="'+svsEsc(L(svsNm(c)+" 행군 시간(초) 실측",svsNm(c)+" entered march time (s)"))+'"></td>'+
-    '<td><b data-use="'+c.id+'">'+svsSec(svsMarch(SVS,c))+"</b></td>"+
-    '<td data-auto="'+c.id+'">'+svsSec(svsAuto(SVS,c.x,c.y,svsCityPets(SVS,c)))+" "+svsSrcNm(svsAutoSrc(c.x,c.y))+"</td><td>"+
-     svsCellSel(c,'data-cell="'+c.id+'"',L(svsNm(c)+" 칸 고르기",svsNm(c)+" cell"))+"</td>"+
-    '<td><button type="button" class="chip" data-act="rsel" data-id="'+c.id+'">'+L("지도에서 고르기","Select on map")+"</button></td></tr>";
-  }).join("")+"</tbody></table></div>";
+    '<td class="svmvc"><input type="number" class="svsec" data-m="'+c.id+'" min="1" max="'+SVS_MARCH_MAX+'" value="'+(c.march!=null?c.march:"")+
+     '" placeholder="'+svsAuto(SVS,c.x,c.y,pt)+'" aria-label="'+svsEsc(L(svsNm(c)+" 행군 시간(초) 실측",svsNm(c)+" entered march time (s)"))+'">'+
+     ' <b data-use="'+c.id+'">'+svsSec(svsMarch(SVS,c))+'</b> <span class="note" data-src="'+c.id+'">'+src+"</span></td>"+
+    "<td>"+(c.side==="us"&&c.lead?'<button type="button" class="chip svhd'+(hold?" on":"")+'" data-act="hold" data-id="'+c.id+'" aria-pressed="'+hold+'" aria-label="'+
+      svsEsc(L(svsNm(c)+" 수성 중 표시",svsNm(c)+" garrison mark"))+'">🛡'+(hold?" "+L("수성","garrison"):"")+"</button>":"")+"</td></tr>";
+  }).join("")+"</tbody></table></div>"+
+  (SVS.hold?'<p class="note" data-k="holdnote">'+L("🛡 수성 중인 리더는 콜 · 카운터 표 · 랠리 걸기에서 빠집니다(이미 연 랠리는 그대로). 성에 들어가 있는 리더라고 보고 손으로 켜고 끕니다 — 한 명만.",
+   "🛡 The garrison lead is left out of calls, the counter table and starting rallies (a rally already opened stays). Set by hand for the lead sitting in the castle — one lead only.")+"</p>":"");
 }
 function svsDrawRoster(){var e=svEl("svRoster"); if(e)svsKeepFocus(e,function(){e.innerHTML=svsRosterHtml();});}
 
@@ -4785,190 +5022,33 @@ function svsMxHtml(){
 }
 function svsDrawMx(){var e=svEl("svMx"); if(e)e.innerHTML=svsMxHtml();}
 
-/* ── 트래커 ────────────────────────────────────────────────────────────
-   구조만 그린다. 숫자는 data-cd 노드에 한 번 채워 두고 그 뒤로는 svsTick 이 고친다. */
-function svsCdText(kind,rid,cid,now){
- var r,rows,i;
+/* ── 전투 화면 (2026-12-09 개편) ─────────────────────────────────────────
+   전투 탭은 네 덩어리다 — 상대 트리거 한 줄(#svTrig) · 캐슬 도착 타임라인(#svLive) · 우리 리더 상태(#svFree) · 다음 할 일(#svNx).
+   전체화면 카운트다운(#svFs)은 그 위에 덮는다. 구조만 그리고, 숫자는 data-cd 노드에 한 번 채워 두면 svsTick 이 고친다.
+   타임라인은 랠리 · 콜 줄을 캐슬 도착 시각 순으로 세우고, 같은 편이 이어지는 것을 한 묶음으로 접는다.
+   묶음의 이름(카운터 · 역카운터 · 역역카운터)은 도착 순서로만 붙인다(svsChain 과 같은 잣대). */
+function svsCdText(kind,a,b,now){
+ var r;
  if(kind==="clock")return svsGT(now);
  if(kind==="nowl"){var nl=svsCallNowLand(SVS,now);return nl==null?"":svsGT(nl);}
- if(kind==="cc")return svsCcText(svsCallPh(cid,now));
- if(kind==="dep"||kind==="land"){
-  r=svsRally(SVS,rid);
+ if(kind==="cc")return svsCcText(svsCallPh(a,b,now));
+ if(kind==="nextl"){var t=svsNextLand(now);return t==null?"":svsCd((t-now)/SVS_MS);}
+ if(kind==="dep"||kind==="land"||kind==="ph"){
+  r=svsRally(SVS,a);
   if(!r)return "";
-  var t=((kind==="dep"?svsDepart(r):svsLand(r))-now)/SVS_MS;
-  return t>0?svsCd(t):kind==="dep"?L("출발함","Departed"):L("도착","Landed");
- }
- if(kind==="cw"||kind==="ci"||kind==="cf"){
-  r=svsRally(SVS,rid);
-  rows=r?svsCounter(SVS,r,now):[];
- }else rows=svsSyncRows(SVS,now);
- for(i=0;i<rows.length;i++)if(rows[i].id===cid){
-  var w=rows[i];
-  if(kind==="cw"||kind==="sw")return w.state==="go"?L("지금!","NOW"):w.state==="late"?L("지남","Passed"):svsCd(w.wait);
-  if(kind==="cf"){   // 접힌 리더의 칩 — 1초 단위로만 움직인다(칩 여럿이 0.1초마다 깜빡이면 줄이 시끄럽다)
-   if(w.state==="busy")return L("랠리 중","in a rally");
-   var v=Math.round(w.ifNow);
-   return (v<0?"−":"+")+Math.abs(v)+L("초","s");
+  if(kind==="ph"){
+   var p=svsPhase(r,now);
+   return p==="gather"?L("출발 ","departs ")+svsCd((svsDepart(r)-now)/SVS_MS):p==="march"?L("도착 ","lands ")+svsCd((svsLand(r)-now)/SVS_MS):L("도착함","landed");
   }
-  return svsSigned(w.ifNow)+L("초","s");
+  var tt=((kind==="dep"?svsDepart(r):svsLand(r))-now)/SVS_MS;
+  return tt>0?svsCd(tt):kind==="dep"?L("출발함","Departed"):L("도착","Landed");
  }
  return "";
 }
-function svsCdNode(kind,rid,cid,now,cls){
- return '<b'+(cls?' class="'+cls+'"':"")+' data-cd="'+kind+":"+rid+(cid?":"+cid:"")+'">'+svsCdText(kind,rid,cid,now)+"</b>";
-}
-/* 카운터 · 동시 도착의 한 줄. k = "c"(카운터) | "s"(동시 도착).
-   표가 아니라 줄 목록이다 — 좁은 화면에서 표는 옆으로 굴러가서 정작 「집결 시작까지」가 화면 밖으로 나간다. */
-function svsPlanRow(k,rid,w,now,ref){
- var wk=k==="c"?"cw":"sw", ik=k==="c"?"ci":"si", open=w.state!=="done"&&w.state!=="busy";
- var sub=L("행군 "+w.march+"초","march "+w.march+"s");
- if(open)sub+=" · "+L("지금 집결하면 ","start now → ")+ref+" "+svsCdNode(ik,rid,w.id,now);
- var mid=open?'<div class="svwhen"><span>'+L("집결 시작까지","Start in")+"</span>"+svsCdNode(wk,rid,w.id,now,"svw")+"</div>"
-  :w.state==="done"?'<div class="svwhen"><span>'+ref+'</span><b class="svw">'+svsSigned(w.delta)+L("초","s")+"</b></div>":"";
- var last=w.state==="done"?'<span class="tag t-ok">'+L("집결함","Started")+"</span>"
-  :w.state==="busy"?'<span class="tag t-off">'+L("다른 랠리 중","In another rally")+"</span>"
-  :'<button type="button" class="chip svdo" data-act="'+(k==="c"?"cdone":"sdone")+'" data-r="'+rid+'" data-id="'+w.id+'">'+L("집결함","Started")+"</button>";
- return '<li class="svrow" data-st="'+w.state+'" data-cs="'+k+":"+rid+":"+w.id+'"><div class="svwho"><b>'+svsEsc(svsNm(w))+"</b><span>"+sub+'</span></div><div class="svact">'+mid+last+"</div></li>";   // 숫자와 버튼은 한 덩어리로 줄을 바꾼다 — 버튼만 혼자 아랫줄로 떨어지지 않게
-}
-/* 접는 줄 — 이 랠리에 간격을 맞출 길이 없는 리더를 한 줄에 모은다(svsCounter 의 fold).
-   줄마다 한 칸씩 차지하면 카드 여섯 장에 「다른 랠리 중」만 스물 몇 줄이 깔려서, 정작 눌러야 할 줄이 묻힌다.
-   칩을 누르면 그 리더가 지금 집결한 것으로 적는다(늦게라도 보낼 때). 랠리 중인 리더의 칩은 잠겨 있고,
-   그 랠리가 도착하면 열린다 — 위의 리더 버튼(data-bz)이 열릴 때 트래커를 다시 그리므로 여기서 따로 할 일은 없다.
-   집결한 리더는 그 자리에서 ✓ 표시(버튼이 아니다)로 바뀐다 — 이어 누른 손가락이 닿아도 아무 일도 없다. */
-function svsFoldHtml(rid,rows,now,all){
- var n=rows.length;
- if(!n)return "";
- return '<li class="svfold"><span class="svfl">'+
-  (!all?L("그 밖 <b>"+n+"명</b>","<b>"+n+" more</b>")
-   :n>1?L("우리 리더 <b>"+n+"명 모두</b>","<b>All "+n+"</b> of our leads"):L("우리 리더 <b>1명</b>","Our <b>one</b> lead"))+
-  L(" — 간격을 못 맞춥니다. 이름을 누르면 지금 집결한 것으로 적습니다(숫자 = 그때 상대 도착 몇 초 뒤에 도착하는가 · 「랠리 중」 = 그 랠리가 도착할 때까지 잠김).",
-    " — cannot make the gap. Tap a name to record a start now (number = how many seconds after the enemy lands it would land · “in a rally” = locked until that rally lands).")+"</span>"+
-  rows.map(function(w){
-   if(w.state==="done")return '<span class="chip svlate ok" data-fd="'+w.id+'">✓ '+svsEsc(svsNm(w))+" <b>"+svsSigned(w.delta)+L("초","s")+"</b></span>";
-   return '<button type="button" class="chip svlate" data-act="cdone" data-r="'+rid+'" data-id="'+w.id+'"'+
-    (w.state==="busy"?" disabled":"")+">"+svsEsc(svsNm(w))+" "+svsCdNode("cf",rid,w.id,now)+"</button>";}).join("")+"</li>";
-}
-/* 랠리 카드의 연쇄 표시 — 도착 순서에서 이 랠리가 어디에 서 있는가(svsChain 의 한 칸).
-   상대 카드: 연집 몇 번째 · 역카운터인가 · 이 도착을 받는 우리 랠리가 있는가(없으면 빨간 표시 — 받을 랠리를 열어야 하는 자리다)
-   우리 카드: 연집 몇 번째 · 카운터인가 · 이 도착을 받는 상대 랠리(역카운터)가 들어와 있는가
-   랠리를 걸거나 · 취소하거나 · 보정한 순간과, 랠리가 기록으로 내려가는 순간에만 바뀐다(틱은 건드리지 않는다). */
-function svsLinkHtml(x){
- if(!x)return "";
- var en=x.side==="en", t=[], tag=function(cls,k,s){t.push('<span class="tag '+cls+'" data-k="'+k+'">'+s+"</span>");};
- var nm=function(q){return svsEsc(svsRallyNm(q));}, sec=function(v){return svsSigned(v)+L("초","s");};
- if(x.of>1)tag("t-off","wave",L("연집 "+x.pos+"/"+x.of,"chain "+x.pos+"/"+x.of));
- if(x.role==="recounter")tag("t-off","role",L("역카운터 · 우리 도착 "+sec(x.since),"re-counter · "+sec(x.since)+" after ours"));
- if(x.role==="counter")tag("t-off","role",L("카운터 · 상대 도착 "+sec(x.since),"counter · "+sec(x.since)+" after theirs"));
- if(en)x.next?tag("t-ok","cover",L("받는 우리 랠리 · "+nm(x.next)+" "+sec(x.nextGap),"covered · "+nm(x.next)+" "+sec(x.nextGap)))
-  :tag("t-bad","nocover",L("받는 우리 랠리 없음","no rally of ours behind it"));
- else if(x.next)tag("t-bad","hit",L("역카운터 들어옴 · "+nm(x.next)+" "+sec(x.nextGap),"re-countered · "+nm(x.next)+" "+sec(x.nextGap)));
- return t.length?'<div class="svlk">'+t.join("")+"</div>":"";
-}
-function svsRallyCard(r,now,x){
- var ph=svsPhase(r,now), en=r.side==="en";
- var h='<div class="svr '+r.side+'" data-ph="'+r.id+'" data-phase="'+ph+'"><header><b>'+(en?"🔴 ":"🔵 ")+svsEsc(svsRallyNm(r))+"</b>"+
-  (r.tag?'<span class="tag t-off">'+svsEsc(r.tag)+"</span>":"")+
-  '<span class="tag '+(en?"t-bad":"t-ok")+'">'+svsSideNm(r.side)+"</span>"+
-  '<span class="note" data-pl="'+r.id+'">'+svsPhaseNm(ph)+"</span>"+
-  '<button type="button" class="chip" data-act="cancel" data-r="'+r.id+'">'+L("✕ 취소","✕ Cancel")+"</button></header>"+
-  svsLinkHtml(x)+
-  '<div class="svnum"><div><span>'+L("출발까지 (집결)","Departs in (gathering)")+"</span>"+svsCdNode("dep",r.id,"",now)+"</div>"+
-  "<div><span>"+L("캐슬 도착까지","Reaches the castle in")+"</span>"+svsCdNode("land",r.id,"",now)+"</div>"+
-  "<div><span>"+L("도착 시각 (UTC)","Lands at (UTC)")+'</span><b class="sm">'+svsGT(svsLand(r))+"</b></div>";
- var d=svsDelta(r);
- if(d!=null)h+="<div><span>"+(r.vsLand!=null?L("상대 도착 대비","vs enemy landing"):L("목표 도착 대비","vs target landing"))+
-  '</span><b class="sm">'+svsSigned(d)+L("초","s")+"</b></div>";
- h+="</div>"+
-  '<div class="svadj"><span>'+L("시작 보정","Start")+"</span>"+
-  [-5,-1,1,5].map(function(v){return '<button type="button" class="chip" data-act="t0" data-r="'+r.id+'" data-v="'+v+'">'+(v>0?"+":"−")+Math.abs(v)+"</button>";}).join("")+
-  '<span class="svgap"></span><span>'+L("행군 보정","March")+"</span>"+
-  '<button type="button" class="chip" data-act="mm" data-r="'+r.id+'" data-v="-1">−1</button><b>'+svsSec(r.march)+
-  '</b><button type="button" class="chip" data-act="mm" data-r="'+r.id+'" data-v="1">+1</button>'+
-  '<span class="note">'+L("늦게 눌렀으면 시작을 −로","tapped late → move Start back")+" · "+
-   (r.city&&svsCity(SVS,r.city)?L("행군 보정은 이 리더의 다음 랠리에도 남습니다","a March fix stays for this lead’s next rally")
-    :L("행군 보정은 이 랠리에만 적용됩니다(지도에 없는 리더)","a March fix applies to this rally only (lead not on the map)"))+"</span></div>";
- if(en){
-  var rows=svsCounter(SVS,r,now), open=rows.filter(function(w){return !w.fold;}), rest=rows.filter(function(w){return w.fold;});
-  // 이 랠리를 겨눈 우리 랠리가 이미 있으면, 남은 줄은 다음 자리(간격 + 연집 간격 × 이미 건 수)를 겨눈다 — 연집 간격이 0 이면 같은 순간이라 문구가 그대로다.
-  // 「연집 N번째」라고 적지 않는다: 자리는 상대 도착 기준이라, 앞 카운터를 늦게 눌렀으면 이 자리의 랠리가 먼저 도착할 수 있다(독립 검증 F1)
-  var aimed=svsAimed(SVS,r), nth=aimed&&SVS.stagger?aimed+1:0, off=svsAimOff(SVS,r);
-  h+='<p class="jlab">'+L("카운터","Counter")+(nth?" · "+L(nth+"번째 자리","slot #"+nth):"")+
-   " <span>"+L("상대 도착 "+off+"초 뒤에 우리 랠리가 도착하려면","for our rally to land "+off+"s after theirs")+
-   (nth?L(" (간격 "+SVS.gap+"초 + 연집 간격 "+SVS.stagger+"초 × "+aimed+")"," (gap "+SVS.gap+"s + chain interval "+SVS.stagger+"s × "+aimed+")"):"")+"</span></p>";
-  h+=svsCounterCallHtml(r,now);
-  h+=rows.length
-   ?'<ul class="svplan">'+open.map(function(w){return svsPlanRow("c",r.id,w,now,L("상대 도착","enemy landing"));}).join("")+
-     svsFoldHtml(r.id,rest,now,!open.length)+"</ul>"
-   :'<p class="note">'+(svsLeads(SVS,"us").length
-     ?L("수성 중으로 표시한 리더를 빼면 받을 우리 랠리 리더가 없습니다.","Apart from the lead marked as garrison, no rally lead of ours can take this.")
-     :L("지도에 우리 랠리 리더가 없습니다. 「배치」에서 놓으면 여기에 집결 시각이 나옵니다.","No rally lead of ours is on the map. Place one in Layout and its start time appears here."))+"</p>";
- }
- return h+"</div>";
+function svsCdNode(kind,a,b,now,cls){
+ return '<b'+(cls?' class="'+cls+'"':"")+' data-cd="'+kind+":"+a+(b?":"+b:"")+'">'+svsCdText(kind,a,b,now)+"</b>";
 }
 function svsPhaseNm(ph){return {gather:L("집결 중","Gathering"),march:L("행군 중","Marching"),landed:L("도착함","Landed")}[ph];}
-function svsTrigRow(side,now){
- var ls=svsLeads(SVS,side);
- if(!ls.length)return '<p class="note">'+(side==="en"
-  ?L("지도에 상대 랠리 리더가 없습니다. 「배치」에서 놓거나 아래 즉석 랠리를 쓰세요.","No enemy rally lead on the map. Place one in Layout, or use the quick rally below.")
-  :L("지도에 우리 랠리 리더가 없습니다.","No rally lead of ours on the map."))+"</p>";
- return '<div class="svtrig">'+ls.map(function(c){
-  var busy=svsBusy(SVS,c.id,now);
-  // 수성 중인 리더의 버튼은 잠겨 있고 data-bz 가 없다 — 틱이 "랠리가 끝났으니 열어라" 로 읽지 않게(표시는 손으로만 푼다)
-  if(SVS.hold===c.id)return '<button type="button" class="svgo '+side+'" data-act="trig" data-id="'+c.id+'" disabled>🛡 '+svsEsc(svsNm(c))+"<i>"+L("수성 중","garrison")+"</i></button>";
-  return '<button type="button" class="svgo '+side+'" data-act="trig" data-id="'+c.id+'" data-bz="'+c.id+'"'+(busy?" disabled":"")+">"+
-   (side==="en"?"🔴 ":"🔵 ")+svsEsc(svsNm(c))+"<i>"+svsSec(svsMarch(SVS,c))+(c.march!=null?"":" "+svsSrcNm(svsAutoSrc(c.x,c.y))+(svsCityPets(SVS,c)?" 🐾":""))+"</i></button>";}).join("")+"</div>";
-}
-/* 수성 중인 우리 리더 — 한 명만 고른다(다시 누르면 푼다). 그 리더는 랠리를 열지 않는 것으로 보고 후보에서 뺀다.
-   성이 넘어가도 저절로 바뀌지 않는다 — 누가 성에 들어가 있는지는 콜하는 사람만 안다. */
-function svsHoldHtml(){
- var ls=svsLeads(SVS,"us");
- if(!ls.length)return "";
- return '<div class="svhold"><span>'+L("🛡 수성 중인 우리 리더","🛡 Our garrison lead")+"</span>"+ls.map(function(c){
-   var on=SVS.hold===c.id;
-   return '<button type="button" class="chip svhd'+(on?" on":"")+'" data-act="hold" data-id="'+c.id+'" aria-pressed="'+on+'">'+(on?"🛡 ":"")+svsEsc(svsNm(c))+"</button>";}).join("")+
-  '<span class="note">'+L("표시한 리더는 랠리를 열지 않는 것으로 보고 카운터 줄 · 동시 도착(진행 중이면 그 줄도) · 카운터 가능 표에서 뺍니다. 이미 「집결함」인 카운터 줄과 진행 중인 랠리는 그대로 둡니다. 다시 누르면 풉니다.",
-    "A marked lead is treated as not starting rallies and is left out of the counter rows, the sync landing (its row too, if one is running) and the counter table. Counter rows already marked Started and rallies in progress stay. Tap again to clear.")+"</span></div>";
-}
-/* 캐슬 도착 순서 — 랠리가 둘 이상일 때 도착이 이른 순으로 한 줄씩. 연집 · 카운터 · 역카운터는 이 순서로 붙인 이름이다(svsChain).
-   남은 시간은 틱이 고치고(data-cd), 나머지 글자는 랠리가 바뀔 때만 다시 그린다.
-   맨 뒤 도착이 상대면 그 뒤를 받는 우리 랠리가 없다는 뜻이다 — 이 전략에서 가장 먼저 봐야 하는 자리라 따로 적는다. */
-function svsOrdNum(v){return (Math.round(v*10)/10).toFixed(1);}
-function svsOrderHtml(ch,now){
- if(ch.items.length<2)return "";
- var nm=function(q){return "<b>"+svsEsc(svsRallyNm(q))+"</b>";};
- var h='<p class="jlab">'+L("⏱ 캐슬 도착 순서","⏱ Castle landing order")+" <span>"+
-  L("이른 순 · +N초 = 바로 앞 도착과의 차이","earliest first · +Ns = gap from the landing just before")+'</span></p><ol class="svord">';
- ch.items.forEach(function(x){
-  var r=svsRally(SVS,x.id), bits=[];
-  if(x.since!=null)bits.push("<b>"+svsSigned(x.since)+L("초","s")+"</b>");
-  if(x.role==="counter")bits.push(L("카운터","counter"));
-  if(x.role==="recounter")bits.push(L("역카운터","re-counter"));
-  if(x.of>1)bits.push(L("연집 "+x.pos+"/"+x.of,"chain "+x.pos+"/"+x.of));
-  h+='<li class="svo '+x.side+'" data-od="'+x.id+'" data-phase="'+(r?svsPhase(r,now):"landed")+'">'+svsCdNode("land",x.id,"",now,"svot")+
-   '<span class="svon">'+(x.side==="en"?"🔴 ":"🔵 ")+nm(x)+'</span><span class="svoi">'+bits.join(" · ")+"</span></li>";
- });
- h+="</ol>";
- if(ch.bare){
-  var n=ch.bare.items.length, who=ch.bare.items.map(nm).join(" · ");
-  h+='<p class="note svtail" data-k="tail">⚠️ '+(n>1
-   ?L("맨 뒤 도착 <b>"+n+"건</b>이 상대("+who+")입니다 — 그 뒤에 도착하는 우리 랠리가 없습니다.","The last <b>"+n+"</b> landings are the enemy’s ("+who+") — no rally of ours lands after them.")
-   :L("맨 뒤 도착이 상대("+who+")입니다 — 그 뒤에 도착하는 우리 랠리가 없습니다.","The last landing is the enemy’s ("+who+") — no rally of ours lands after it."))+"</p>";
- }
- if(ch.covered)h+='<p class="cap" data-k="gaps">'+L("상대 도착 뒤 우리 랠리가 도착하기까지 — 합계 <b>"+svsOrdNum(ch.sumLast)+"초</b>","From an enemy landing to our next landing — <b>"+svsOrdNum(ch.sumLast)+"s</b> in total")+
-  (ch.multi?L(" (연집은 마지막 도착부터 센 값 · 첫 도착부터 세면 <b>"+svsOrdNum(ch.sumFirst)+"초</b>)"," (counted from the last landing of a chain · <b>"+svsOrdNum(ch.sumFirst)+"s</b> from its first)"):"")+
-  (ch.bare?L(" · 맨 뒤 상대 도착은 받는 랠리가 없어 뺐습니다."," · the trailing enemy landings have no cover and are not counted."):".")+"</p>";
- return h+'<p class="cap" data-k="terms">'+L("<b>연집</b> = 같은 편 도착이 사이에 반대편 도착 없이 이어지는 묶음 · <b>카운터</b> = 상대 도착 바로 다음의 우리 도착 · <b>역카운터</b> = 우리 도착 바로 다음의 상대 도착. 도착 시각만 본 순서입니다 — 어느 랠리가 이기는지는 계산하지 않습니다.",
-   "<b>chain</b> = landings of one side with none of the other side in between · <b>counter</b> = our landing right after an enemy one · <b>re-counter</b> = an enemy landing right after ours. This is landing times only — it does not work out which rally wins.")+"</p>";
-}
-/* 카운터 콜 — 상대 카드에서 고른 리더로 콜을 건다. 첫 도착 = 상대 도착 + 다음 카운터 자리(간격 + 연집 간격 × 이미 건 카운터 수).
-   누가 SVS_MIN_OPEN 초 안에 열어야 하면 막고, 그 카드 안에 가장 이른 시각을 제안한다. */
-function svsCounterCallHtml(r,now){
- var plan=svsSyncPlan(SVS,SVS.pick,SVS.stagger), m=SVS_CALLMSG&&SVS_CALLMSG.r===r.id?SVS_CALLMSG.html:"";
- if(SVS.sync||!plan.length)return m;
- return '<div class="gio svccall"><button type="button" class="chip svadd" data-act="ccall" data-r="'+r.id+'">'+
-  L("📣 고른 리더 "+plan.length+"명으로 카운터 콜","📣 Counter call with the "+plan.length+" picked")+"</button>"+
-  '<span class="note">'+L("첫 도착 = 상대 도착 +"+svsAimOff(SVS,r)+"초 · 착탄 순서는 아래 「동시 도착 · 랠리 콜」의 순서","first landing = enemy landing +"+svsAimOff(SVS,r)+"s · landing order as set under “Sync landing · rally call” below")+"</span></div>"+m;
-}
 function svsKindNm(k){
  return {now:L("지금 콜","Now call"),at:L("시각 지정 콜","Timed call"),counter:L("카운터 콜","Counter call")}[k]||L("동시 도착","Sync landing");
 }
@@ -4977,102 +5057,243 @@ function svsCallPhNm(ph){
   open:L("지금 집결을 여세요","Open your rally now"),fill:L("집결 중 · 출발까지","Filling · departs in"),
   march:L("행군 중 · 도착까지","Marching · lands in"),landed:L("도착","Landed")}[ph]||"";
 }
-/* 리더 하나의 지금 단계 — 콜의 줄과 그 리더가 실제로 연 랠리로 낸다 */
-function svsCallPh(id,now){
- var rows=svsSyncRows(SVS,now);
+/* 콜 cid 의 리더 id 의 지금 단계 — 콜의 줄과 그 리더가 실제로 연 랠리로 낸다 */
+function svsCallPh(cid,id,now){
+ var rows=svsSyncRows(SVS,now,cid);
  for(var i=0;i<rows.length;i++)if(rows[i].id===id)return svsCallPhase(rows[i],rows[i].done?svsRally(SVS,rows[i].done):null,now);
  return {ph:"landed",t:0};
 }
 /* 남은 시간은 올림한다 — 0:00 이 되는 순간이 집결을 여는 순간이다 */
 function svsCcText(p){return p.ph==="landed"?L("도착","Landed"):p.ph==="open"?L("지금!","NOW"):svsMs(p.t);}
-/* 진행 중인 콜의 리더 카운트다운 — 착탄 순서대로 리더마다 한 칸. 단계와 숫자는 틱이 고친다(data-cp · data-cpl · data-cd) */
-function svsCallBoard(run,rows,now){
- var h='<div class="svcall"><div class="svchd"><b>📣 '+svsKindNm(run.kind)+"</b><span>"+L("게임 시각","Game time")+" "+svsCdNode("clock","","",now,"svclk")+" UTC"+
-  (SVS.clock?" · "+L("시계 보정 ","clock offset ")+svsSigned(SVS.clock)+L("초","s"):"")+"</span>"+
-  '<button type="button" class="chip svmute" data-act="mute" aria-pressed="'+(!SVS_MUTE)+'">'+(SVS_MUTE?L("🔇 소리 끔","🔇 Sound off"):L("🔊 소리 켬","🔊 Sound on"))+"</button></div>";
- if(run.kind==="counter"){
-  var en=run.vs?svsRally(SVS,run.vs):null;
-  h+='<p class="note" data-k="vs">'+(en?L("받는 상대 랠리 <b>"+svsEsc(svsRallyNm(en))+"</b> · 도착 "+svsGT(svsLand(en))+" UTC","Countering <b>"+svsEsc(svsRallyNm(en))+"</b> · lands "+svsGT(svsLand(en))+" UTC")
-   :L("받는 상대 랠리는 기록으로 내려갔습니다.","The enemy rally being countered has moved to the log."))+"</p>";
- }
- h+='<div class="svccs">'+rows.map(function(w,i){
-  var r=w.done?svsRally(SVS,w.done):null, p=svsCallPhase(w,r,now);
-  return '<div class="svcc" data-cc="'+w.id+'" data-cp="'+p.ph+'"><div class="svcct"><span class="svcci">'+(i+1)+"</span><b>"+svsEsc(svsNm(w))+"</b></div>"+
-   '<span class="svcpl" data-cpl="'+w.id+'">'+svsCallPhNm(p.ph)+"</span>"+
-   '<b class="svccd" data-cd="cc::'+w.id+'">'+svsCcText(p)+"</b>"+
-   '<span class="svccx">'+L("집결 ","open ")+"<b>"+svsGT(w.start)+"</b> · "+L("행군 ","march ")+w.march+L("초","s")+(w.pets?" 🐾":"")+" · "+L("도착 ","lands ")+svsGT(w.goal)+"</span>"+
-   (w.state==="done"?'<span class="tag t-ok">'+L("열었음 ✓","Opened ✓")+"</span>"
-    :'<button type="button" class="chip svdo" data-act="sdone" data-id="'+w.id+'"'+(w.state==="busy"?" disabled":"")+">"+
-     (w.state==="busy"?L("다른 랠리 중","In another rally"):L("열었음","Opened"))+"</button>")+"</div>";}).join("")+"</div>";
- return h+'<p class="cap">'+L("숫자는 남은 시간을 <b>올림</b>한 값입니다 — <b>0:00 이 되는 순간 집결을 엽니다.</b> 연 리더는 「열었음」을 누르세요(누르지 않으면 "+SVS_OPEN_GRACE+"초 동안 깜빡입니다). 소리: 30초 전 · 10초 전 · 5~1초 틱 · 0초 · 도착.",
-   "Times are rounded <b>up</b> — <b>open the rally the moment it reads 0:00.</b> Tap “Opened” once a lead has opened (otherwise it blinks for "+SVS_OPEN_GRACE+"s). Sounds: 30s · 10s · a tick each second from 5 to 1 · 0 · landing.")+"</p></div>";
+/* 아직 안 연 줄 — 모든 콜에서 집결 시작이 이른 순. 다음 할 일 · 전체화면 · 소리 · 「지금 열 콜」이 이것을 읽는다.
+   「지금!」 유예가 지나도 안 누른 줄은 연 것으로 본다(집결 중으로 넘어간다 · 「열었음」 버튼은 묶음에 남는다). */
+function svsQueue(now){
+ var q=[];
+ SVS.calls.forEach(function(cl){
+  svsSyncRows(SVS,now,cl.cid).forEach(function(w,i){
+   if(w.state==="done"||w.state==="busy")return;
+   var p=svsCallPhase(w,null,now);
+   if(p.ph==="wait"||p.ph==="soon"||p.ph==="ready"||p.ph==="open")q.push({cid:cl.cid,w:w,ph:p,pos:i+1,of:cl.items.length});
+  });
+ });
+ return q.sort(function(p,q2){return p.w.start-q2.w.start;});
 }
-/* 채팅에 붙여 넣을 문장 — 착탄 순서 · 리더마다 집결 시각 · 행군. 시각은 게임 시각(UTC) */
-function svsChatText(now){
- var run=SVS.sync; if(!run)return "";
- var rows=svsSyncRows(SVS,now);
- return ["📣 "+svsKindNm(run.kind)+" — "+L("첫 도착 ","first landing ")+svsGT(run.land)+" UTC"+(run.stagger?" · "+L("간격 "+run.stagger+"초","gap "+run.stagger+"s"):"")]
-  .concat(rows.map(function(w,i){
-   return (i+1)+". "+(svsNm(w))+(w.tag?" ["+w.tag+"]":"")+(w.pets?" 🐾":"")+" — "+L("집결 ","open ")+svsGT(w.start)+" · "+L("행군 "+w.march+"초","march "+w.march+"s")+" → "+L("도착 ","land ")+svsGT(w.goal);}))
-  .concat([L("(게임 시각 UTC · 집결 "+(SVS_GATHER/60)+"분"+(rows.some(function(w){return w.pets;})?" · 🐾 = 펫 버프 켬":"")+")",
-    "(game time UTC · "+(SVS_GATHER/60)+" min gather"+(rows.some(function(w){return w.pets;})?" · 🐾 = pet buff on":"")+")")]).join("\n");
+function svsNxKey(now){var q=svsQueue(now);return q.length?q[0].cid+":"+q[0].w.id+":"+q.length:"";}
+/* 다음 캐슬 도착(살아 있는 랠리 · 아직 안 연 콜 줄) */
+function svsNextLand(now){
+ var t=null, f=function(v){if(v>now&&(t==null||v<t))t=v;};
+ SVS.rallies.forEach(function(r){f(svsLand(r));});
+ SVS.calls.forEach(function(cl){cl.items.forEach(function(it){if(it.delta==null)f(it.goal);});});
+ return t;
 }
-function svsSyncHtml(now){
- var us=svsCallable(SVS), run=SVS.sync, stg=run?run.stagger:SVS.stagger;   // 진행 중이면 그때 박은 간격을 읽는다 · 수성 중인 리더는 후보가 아니다
- var h='<p class="jlab">'+L("🎯 동시 도착 · 랠리 콜","🎯 Sync landing · rally call")+" <span>"+
-  L("고른 우리 리더가 "+(stg?stg+"초 간격으로":"같은 순간에")+" 도착하도록 집결 순서를 계산","works out the gathering order so the picked leads land "+(stg?stg+"s apart":"at the same instant"))+"</span></p>";
- if(run){   // 진행 중인 것이 먼저다 — 리더가 줄어도 남은 줄과 [끝내기] 는 보여야 한다
-  var rows=svsSyncRows(SVS,now);
-  return h+svsCallBoard(run,rows,now)+'<ul class="svplan">'+rows.map(function(w){return svsPlanRow("s","",w,now,L("목표","target"));}).join("")+"</ul>"+
-   '<p class="cap">'+L("첫 도착 목표 "+svsGT(run.land)+" UTC — 행군을 보정하면 목표는 그대로이고 집결 시각이 다시 계산됩니다.",
-     "First landing target "+svsGT(run.land)+" UTC — fixing a march keeps the target and recomputes the start times.")+
-   (SVS.stagger!==run.stagger?" "+L("설정의 연집 간격("+SVS.stagger+"초)은 다음 동시 도착부터 적용됩니다 — 지금 것은 "+run.stagger+"초 그대로입니다.",
-     "The chain interval in Settings ("+SVS.stagger+"s) applies from the next sync landing — this one keeps "+run.stagger+"s."):"")+"</p>"+
-   '<div class="svadj svcn"><span>'+L("콜 전체 밀기","Shift the whole call")+"</span>"+
-   [-5,-1,1,5].map(function(v){return '<button type="button" class="chip" data-act="cnudge" data-v="'+v+'">'+(v>0?"+":"−")+Math.abs(v)+L("초","s")+"</button>";}).join("")+
-   '<span class="note">'+L("모든 리더의 목표 도착이 같이 움직입니다. 이미 연 리더의 랠리는 그대로라 「목표 대비」 차이만 바뀝니다.","Every lead’s target landing moves together. Rallies already opened stay put, so only their difference from the target changes.")+"</span></div>"+
-   '<div class="gio"><button type="button" class="chip" data-act="chat">'+L("💬 채팅용 복사","💬 Copy for chat")+"</button>"+
-   '<button type="button" class="chip" data-act="syncend">'+L("동시 도착 끝내기","End sync landing")+"</button>"+
-   (SVS_CHAT?'<span class="note" data-k="chatmsg">'+L("복사했습니다 — 아래 글자를 그대로 붙여 넣어도 됩니다.","Copied — you can also paste the text below as is.")+"</span>":"")+"</div>"+
-   (SVS_CHAT?'<textarea class="svchat" readonly rows="'+(SVS_CHAT.split("\n").length)+'" aria-label="'+svsEsc(L("채팅용 문장","Text for chat"))+'">'+svsEsc(SVS_CHAT)+"</textarea>":"");
+/* 콜이 겨눈 상대 — 「→ 렉스」. 카운터 콜이 아니면 콜의 종류 */
+function svsCallTgt(cl){
+ var en=cl&&cl.vs?svsRally(SVS,cl.vs):null;
+ if(!cl)return "";
+ if(cl.kind==="counter")return en?"→ "+svsEsc(svsRallyNm(en))+" "+svsSigned((cl.land-svsLand(en))/SVS_MS)+L("초","s"):"→ "+L("(기록으로 내려간 상대)","(enemy rally in the log)");
+ return svsKindNm(cl.kind);
+}
+function svsOpened(cl,now){
+ var rows=svsSyncRows(SVS,now,cl.cid);
+ return {n:rows.filter(function(w){return w.state==="done";}).length,of:rows.length};
+}
+/* 묶음 이름 — d = 편이 바뀐 횟수(맨 앞 묶음이 0). 1 = 카운터 · 2 = 역카운터 · 3 = 역역카운터 … */
+function svsRoleNm(d){
+ if(d<1)return "";
+ var pre=L("역","re-"), k="";
+ for(var i=1;i<d;i++)k+=pre;
+ return k+L("카운터","counter");
+}
+/* 타임라인의 줄 — 살아 있는 랠리(콜에 든 것은 그 콜의 줄로) + 콜의 줄. 도착 순 · 같은 순간이면 상대가 먼저 */
+function svsTimeline(now){
+ var inCall=Object.create(null), ev=[];
+ SVS.calls.forEach(function(cl){
+  cl.items.forEach(function(it){
+   var live=SVS.rallies.filter(function(r){return r.city===it.id&&r.goal===it.goal;})[0]||null;
+   if(live)inCall[live.id]=cl.cid;
+   ev.push({k:"c:"+cl.cid,side:"us",cl:cl,it:it,r:live,land:live?svsLand(live):it.delta!=null?it.goal+it.delta*SVS_MS:it.goal});
+  });
+ });
+ SVS.rallies.forEach(function(r){
+  if(!inCall[r.id])ev.push({k:r.side==="en"?"en":"us",side:r.side,r:r,land:svsLand(r)});
+ });
+ ev.sort(function(p,q){return (p.land-q.land)||((p.side==="en"?0:1)-(q.side==="en"?0:1));});
+ var gs=[], d=-1, prevSide="";
+ ev.forEach(function(x){
+  var g=gs.length?gs[gs.length-1]:null;
+  if(!g||g.k!==x.k){
+   if(x.side!==prevSide){d++;prevSide=x.side;}
+   g={k:x.k,side:x.side,cl:x.cl||null,d:d,ev:[]};gs.push(g);
+  }
+  g.ev.push(x);
+ });
+ gs.forEach(function(g){
+  g.t=g.ev[0].land; g.end=g.ev[g.ev.length-1].land;
+  g.key=g.cl?"c:"+g.cl.cid:(g.side==="en"?"e:":"u:")+g.ev[0].r.id;
+ });
+ return gs;
+}
+/* 상대 묶음을 받는 것 — 그 묶음의 랠리를 겨눈 콜 · 없으면 다음 묶음(우리 편이면) */
+function svsCoverHtml(gs,i,now){
+ var g=gs[i], ids=g.ev.map(function(x){return x.r.id;}), out=[];
+ SVS.calls.forEach(function(cl){
+  if(cl.vs&&ids.indexOf(cl.vs)>=0){
+   var en=svsRally(SVS,cl.vs);
+   out.push('<span class="pill us" data-k="cover">'+L("콜 "+cl.cid+" 가 받음 · "+svsEsc(svsRallyNm(en))+" "+svsSigned((cl.land-svsLand(en))/SVS_MS)+"초",
+    "Call "+cl.cid+" takes it · "+svsEsc(svsRallyNm(en))+" "+svsSigned((cl.land-svsLand(en))/SVS_MS)+"s")+"</span>");
+  }
+ });
+ if(!out.length){
+  var nx=gs[i+1];
+  if(nx&&nx.side==="us")out.push('<span class="pill ok" data-k="cover">'+L("받는 우리 랠리 · ","Covered by ours · ")+
+   (nx.cl?L("콜 "+nx.cl.cid,"call "+nx.cl.cid):svsEsc(svsRallyNm(nx.ev[0].r)))+" "+svsSigned((nx.t-g.end)/SVS_MS)+L("초","s")+"</span>");
+  else out.push('<span class="pill bad" data-k="nocover">'+L("받는 우리 랠리 없음","No rally of ours behind it")+"</span>");
  }
- if(us.length<2)return h+'<p class="note">'+L("우리 랠리 리더가 둘 이상 있어야 합니다.","Needs at least two rally leads of ours.")+
-  (SVS.hold?" "+L("(수성 중으로 표시한 리더는 세지 않습니다)","(the lead marked as garrison does not count)"):"")+"</p>";
+ return '<div class="gf">'+out.join("")+"</div>";
+}
+function svsHm(ms){return svsGT(ms).slice(3);}   // 「36:38」 — 분:초만(시는 머리 시계에 있다)
+/* 묶음 안의 한 줄 */
+function svsMemHtml(g,x,now,act){
+ var c=x.it?svsCity(SVS,x.it.id):x.r&&x.r.city?svsCity(SVS,x.r.city):null;
+ var nm=x.it?(c?svsNm(c):"?"):svsRallyNm(x.r), march=x.r?x.r.march:c?svsMarch(SVS,c):0;
+ var pet=c&&c.side==="us"&&svsCityPets(SVS,c)?'<span class="pet" title="'+svsEsc(L("펫 버프 켬","pet buff on"))+'">🐾</span>':"";
+ var st="", hk="m:"+(x.it?g.cl.cid+":"+x.it.id:x.r.id), attr="";
+ if(x.it){
+  var w=null;
+  svsSyncRows(SVS,now,g.cl.cid).forEach(function(q){if(q.id===x.it.id)w=q;});
+  if(w){
+   var p=svsCallPhase(w,w.done?svsRally(SVS,w.done):null,now);
+   attr=' data-cc="'+g.cl.cid+":"+w.id+'" data-cp="'+p.ph+'"';
+   if(w.state==="done")st='<span class="ok">✓</span>'+(x.r?svsCdNode("ph",x.r.id,"",now,"cd"):L("도착","landed"));
+   else if(w.state==="busy")st='<span class="note">'+L("다른 랠리 중","in another rally")+"</span>";
+   else if(act||p.ph==="open"||p.ph==="fill")st=svsCdNode("cc",g.cl.cid,w.id,now,"cd")+
+    '<button type="button" class="btn sm go svdo" data-act="sdone" data-cid="'+g.cl.cid+'" data-id="'+w.id+'">'+L("열었음","Opened")+"</button>";
+   else st='<span class="note">'+L("열기 ","opens ")+svsGT(w.start)+"</span>";
+  }
+ }else{
+  st=svsCdNode("ph",x.r.id,"",now,"cd");
+  attr=' data-ph="'+x.r.id+'" data-phase="'+svsPhase(x.r,now)+'"';
+ }
+ return '<div class="svm" data-hk="'+hk+'"'+attr+'><span class="t">'+svsHm(x.land)+'</span><span class="nm"><span class="dot '+g.side+'"></span><b>'+svsEsc(nm)+"</b>"+pet+
+  '<span class="note">'+svsSec(march)+"</span></span><span class=\"st\">"+st+"</span></div>";
+}
+/* ⋯ 로 펼친 조정 — 랠리마다 시작 · 행군 보정 · 취소, 콜이면 밀기 · 채팅 · 끝, 상대 묶음이면 이 연집 카운터 콜 */
+function svsAdjHtml(g){
+ var h="";
+ g.ev.forEach(function(x){
+  if(!x.r)return;
+  var r=x.r;
+  h+='<div class="svadj" data-hk="a:'+r.id+'"><b>'+svsEsc(svsRallyNm(r))+"</b><span>"+L("시작","Start")+"</span>"+
+   [-5,-1,1,5].map(function(v){return '<button type="button" class="chip" data-act="t0" data-r="'+r.id+'" data-v="'+v+'">'+(v>0?"+":"−")+Math.abs(v)+"</button>";}).join("")+
+   "<span>"+L("행군","March")+'</span><button type="button" class="chip" data-act="mm" data-r="'+r.id+'" data-v="-1">−1</button><b>'+svsSec(r.march)+
+   '</b><button type="button" class="chip" data-act="mm" data-r="'+r.id+'" data-v="1">+1</button>'+
+   '<button type="button" class="chip" data-act="cancel" data-r="'+r.id+'">'+L("✕ 취소","✕ Cancel")+"</button></div>";
+ });
+ if(g.cl){
+  var cid=g.cl.cid;
+  h+='<div class="svadj"><span>'+L("콜 "+cid+" 밀기","Shift call "+cid)+"</span>"+
+   [-5,-1,1,5].map(function(v){return '<button type="button" class="chip" data-act="cnudge" data-cid="'+cid+'" data-v="'+v+'">'+(v>0?"+":"−")+Math.abs(v)+L("초","s")+"</button>";}).join("")+
+   '<button type="button" class="chip" data-act="chat" data-cid="'+cid+'">'+L("💬 채팅용 복사","💬 Copy for chat")+"</button>"+
+   '<button type="button" class="chip" data-act="callend" data-cid="'+cid+'">'+L("콜 끝내기","End call")+"</button></div>";
+ }
+ if(g.side==="en"){
+  var last=g.ev[g.ev.length-1].r;
+  h+='<div class="svadj"><button type="button" class="chip svadd" data-act="ccall" data-r="'+last.id+'">'+
+   L("📣 이 묶음 맨 뒤("+svsEsc(svsRallyNm(last))+") 카운터 콜","📣 Counter call after this group’s last ("+svsEsc(svsRallyNm(last))+")")+"</button>"+
+   '<span class="note">'+L("리더는 맨 아래 「＋ 새 콜」에서 고릅니다","pick leads under “＋ New call” at the bottom")+"</span></div>";
+ }
+ return '<div class="svadjs">'+h+"</div>";
+}
+function svsChatBox(cid){
+ if(!SVS_CHAT||SVS_CHAT.cid!==cid)return "";
+ return '<p class="note" data-k="chatmsg">'+L("복사했습니다 — 아래 글자를 그대로 붙여 넣어도 됩니다.","Copied — you can also paste the text below as is.")+"</p>"+
+  '<textarea class="svchat" readonly rows="'+(SVS_CHAT.text.split("\n").length)+'" aria-label="'+svsEsc(L("채팅용 문장","Text for chat"))+'">'+svsEsc(SVS_CHAT.text)+"</textarea>";
+}
+function svsGroupHtml(gs,i,now,activeCid,lk){
+ var g=gs[i], n=g.ev.length, open=!!SVS_OPEN[g.key], act=!!(g.cl&&g.cl.cid===activeCid), title, note="";
+ if(g.side==="en"){
+  title=g.d?L("상대 "+svsRoleNm(g.d),"Enemy "+svsRoleNm(g.d)):n>1?L("상대 연집","Enemy chain"):L("상대 랠리","Enemy rally");
+  if(n>1)title+=" "+n;
+  note=svsCdNode("ph",g.ev[0].r.id,"",now,"cd");
+ }else if(g.cl){
+  var o=svsOpened(g.cl,now);
+  title=g.d?svsRoleNm(g.d):svsKindNm(g.cl.kind);
+  note=svsCallTgt(g.cl);
+  var badge='<span class="pill '+(o.n===o.of?"ok":"")+'" data-k="opened">'+L(o.n+"/"+o.of+" 열었음",o.n+"/"+o.of+" opened")+"</span>";
+ }else{
+  title=g.d?L("우리 "+svsRoleNm(g.d),"Our "+svsRoleNm(g.d)):L("우리 랠리","Our rally");
+  if(n>1)title+=" "+n;
+  note=svsCdNode("ph",g.ev[0].r.id,"",now,"cd");
+ }
+ var h='<div class="grp '+g.side+(act?" live":"")+'" data-g="'+g.key+'" data-hk="g:'+g.key+'"><div class="gh"><span class="n">'+(i+1)+"</span>"+
+  (g.cl?'<span class="cid">'+g.cl.cid+"</span>":"")+"<b>"+title+'</b><span class="note">'+note+'</span><span class="r">'+(badge||"")+
+  '<button type="button" class="chip" data-act="gx" data-g="'+g.key+'" aria-expanded="'+open+'" aria-label="'+svsEsc(L("보정 · 취소 · 콜 조정","Adjust · cancel · call controls"))+'">⋯</button></span></div>'+(lk?'<div class="lk">'+lk+"</div>":"");
+ g.ev.forEach(function(x){h+=svsMemHtml(g,x,now,act);});
+ if(g.side==="en")h+=svsCoverHtml(gs,i,now);
+ if(open)h+=svsAdjHtml(g);
+ if(g.cl)h+=svsChatBox(g.cl.cid);
+ return h+"</div>";
+}
+/* 묶음 사이 — 「↓ 카운터 +2초 · 콜 A」 */
+function svsLinkText(a,b){
+ var dt=svsSigned((b.t-a.end)/SVS_MS)+L("초","s"), nm=a.side!==b.side?svsRoleNm(b.d):"";
+ return "↓ <b>"+(nm?nm+" ":"")+dt+(b.cl?L(" · 콜 "+b.cl.cid," · call "+b.cl.cid):"")+"</b>";
+}
+/* 좁은 화면은 묶음 사이 한 줄(.lnk) · 넓은 화면은 두 열이 엇갈려 겹치므로 같은 글을 묶음 머리 아래(.lk)에 싣는다 */
+function svsLinkLine(a,b){return '<div class="lnk">'+svsLinkText(a,b)+"</div>";}
+/* 맨 끝 자리 — 마지막 도착 다음에 받을 새 콜을 만든다. 고른 리더 · 착탄 순서 · 콜 버튼 · 대기 콜 */
+function svsSlotHtml(gs,now){
+ var last=gs.length?gs[gs.length-1]:null, tail=last&&last.side==="en"?last.ev[last.ev.length-1].r:null;
+ var lastNm=last?(last.cl?L("콜 "+last.cl.cid,"call "+last.cl.cid):svsEsc(svsRallyNm(last.ev[last.ev.length-1].r)))+" "+svsHm(last.end):"";
+ var h='<div class="svslot" data-hk="slot"><b class="slh">'+(last?L("＋ 맨 뒤("+lastNm+") 다음 카운터 · 새 콜","＋ After the last landing ("+lastNm+") · new call"):L("＋ 새 콜","＋ New call"))+"</b>";
+ if(SVS.wait){
+  h+='<p class="note" data-k="wait">⏸ '+L("대기 콜: ","Waiting call: ")+SVS.wait.ids.map(function(id){var c=svsCity(SVS,id);return "<b>"+svsEsc(c?svsNm(c):id)+"</b>";}).join(" · ")+
+   L(" — 상대가 랠리를 걸면 그 묶음 맨 뒤 +"+SVS.gap+"초에 바로 콜을 겁니다."," — when the enemy starts a rally, it calls right away for "+SVS.gap+"s after that group’s last landing.")+
+   ' <button type="button" class="chip" data-act="waitclear">'+L("대기 콜 취소","Cancel waiting call")+"</button></p>";
+ }
+ var us=svsCallable(SVS), openC=SVS_COMPOSE||SVS.pick.length>0;
+ if(!us.length)return h+'<p class="note">'+(SVS.hold?L("수성 중인 리더를 빼면 우리 랠리 리더가 없습니다.","Apart from the garrison lead, there is no rally lead of ours."):
+  L("우리 랠리 리더가 없습니다 — 「배치」 탭에서 놓으세요.","No rally lead of ours — place them in the Layout tab."))+"</p></div>";
+ if(!openC)return h+'<div class="gio"><button type="button" class="btn sm pri" data-act="compose">'+L("＋ 리더 고르기","＋ Pick leads")+"</button>"+
+  (tail?'<span class="note">'+L("맨 뒤 상대("+svsEsc(svsRallyNm(tail))+")를 받는 콜","a call that takes the last enemy ("+svsEsc(svsRallyNm(tail))+")")+"</span>":"")+"</div>"+
+  (SVS_CALLMSG?SVS_CALLMSG.html:"")+"</div>";
  h+='<div class="svtrig">'+us.map(function(c){
-  var on=SVS.pick.indexOf(c.id)>=0;
-  return '<button type="button" class="chip svpk'+(on?" on":"")+'" data-act="pick" data-id="'+c.id+'" aria-pressed="'+on+'">'+
-   (on?"✓ ":"")+svsEsc(svsNm(c))+" · "+svsSec(svsMarch(SVS,c))+(svsCityPets(SVS,c)?" 🐾":"")+"</button>";}).join("")+"</div>";
+  var on=SVS.pick.indexOf(c.id)>=0, ic=svsInCall(SVS,c.id,now), bz=svsBusy(SVS,c.id,now), wt=SVS.wait&&SVS.wait.ids.indexOf(c.id)>=0;
+  var why=ic?L(" · 콜 "+ic," · call "+ic):wt?L(" · 대기 콜"," · waiting"):bz?L(" · 랠리 중"," · in a rally"):"";
+  return '<button type="button" class="chip svpk'+(on?" on":"")+'" data-act="pick" data-id="'+c.id+'" aria-pressed="'+on+'"'+(ic&&!on?" disabled":"")+">"+
+   (on?"✓ ":"")+svsEsc(svsNm(c))+" · "+svsSec(svsMarch(SVS,c))+(svsCityPets(SVS,c)?" 🐾":"")+why+"</button>";}).join("")+"</div>";
  var plan=svsSyncPlan(SVS,SVS.pick,SVS.stagger);
- if(!plan.length)return h+'<p class="note">'+L("같이 도착시킬 리더를 둘 이상 고르세요.","Pick two or more leads to land together.")+
-  " "+L("(랠리 콜은 한 명부터 됩니다.)","(A rally call works from one lead.)")+"</p>";
- var busy=plan.some(function(p){return svsBusy(SVS,p.id,now);});
- var first=svsSyncFirst(plan), last=plan.length-1;
- h+='<p class="note svord2">'+(SVS.order==="manual"
-   ?L("착탄 순서: <b>직접 정한 순서</b>","Landing order: <b>set by hand</b>")+' <button type="button" class="chip" data-act="pauto">'+L("행군 순으로 되돌리기","Back to march order")+"</button>"
-   :L("착탄 순서: <b>행군이 긴 리더 먼저</b>(기본) — ↑ ↓ 로 바꿀 수 있습니다. 집결을 여는 순서는 식이 정합니다.","Landing order: <b>longest march first</b> (default) — change it with ↑ ↓. The opening order follows from the formula."))+"</p>";
- h+='<ul class="svplan">'+plan.map(function(p,j){
-   return '<li class="svrow" data-po="'+p.id+'"><div class="svwho"><b>'+(j+1)+". "+svsEsc(svsNm(p))+"</b><span>"+L("행군 "+p.march+"초","march "+p.march+"s")+" · "+
-    (p.landOff?L("첫 도착 +"+p.landOff+"초에 도착","lands "+p.landOff+"s after the first"):SVS.stagger?L("가장 먼저 도착","lands first"):L("같이 도착","lands together"))+"</span></div>"+
-    '<div class="svact"><div class="svwhen"><span>'+L("집결 시작","Start gathering")+'</span><b class="svw">'+(p.off===0&&p.id===first.id?L("먼저","first"):L("+"+p.off+"초","+"+p.off+"s"))+"</b></div>"+
+ if(plan.length){
+  var first=svsSyncFirst(plan), lastI=plan.length-1;
+  h+='<ol class="svpo">'+plan.map(function(p,j){
+   return '<li data-po="'+p.id+'"><b>'+svsEsc(svsNm(p))+"</b> <span class=\"note\">"+L("행군 "+p.march+"초","march "+p.march+"s")+" · "+
+    (p.landOff?L("+"+p.landOff+"초 도착","lands +"+p.landOff+"s"):L("첫 도착","first landing"))+" · "+
+    L("집결 ","opens ")+(p.off===0&&p.id===first.id?L("먼저","first"):"+"+p.off+L("초","s"))+"</span>"+
     '<span class="svmv"><button type="button" class="chip" data-act="pup" data-id="'+p.id+'"'+(j?"":" disabled")+' aria-label="'+svsEsc(L(svsNm(p)+" 먼저 도착",svsNm(p)+" land earlier"))+'">↑</button>'+
-    '<button type="button" class="chip" data-act="pdn" data-id="'+p.id+'"'+(j<last?"":" disabled")+' aria-label="'+svsEsc(L(svsNm(p)+" 나중에 도착",svsNm(p)+" land later"))+'">↓</button></span></div></li>';}).join("")+"</ul>"+
-  '<p class="cap">'+L("「+N초」는 가장 먼저 여는 리더가 집결을 시작한 순간부터 센 시간입니다.","“+Ns” counts from the moment the first lead to open starts gathering.")+"</p>";
- // 랠리 콜 — 지금(준비 시간 뒤) · 시각 지정. 카운터 콜은 상대 랠리 카드에 있다
- h+='<div class="svcallbox"><p class="jlab">'+L("📣 랠리 콜","📣 Rally call")+" <span>"+L("리더마다 집결을 여는 시각을 정해 두고 카운트다운합니다 · 시각은 게임 시각(UTC)","sets each lead’s opening time and counts down · times are game time (UTC)")+"</span></p>"+
-  '<div class="svfrow"><label class="svchk" for="svLeadIn">'+L("준비 시간(초)","Lead-in (s)")+'</label><input type="number" id="svLeadIn" class="svsec" data-act="leadin" min="'+SVS_MIN_OPEN+'" max="'+SVS_LEADIN_MAX+'" value="'+SVS.leadIn+'">'+
-  '<button type="button" class="chip svadd" data-act="callnow">'+L("⏱ 지금 콜","⏱ Call now")+"</button>"+
-  '<span class="note">'+L("첫 도착 ","first landing ")+svsCdNode("nowl","","",now)+" UTC</span></div>"+
-  '<div class="svfrow"><label class="svchk" for="svAt">'+L("첫 도착 시각","First landing at")+'</label><input type="text" id="svAt" class="svsec" data-act="attxt" inputmode="numeric" placeholder="HH:MM:SS" value="'+svsEsc(SVS_AT)+'">'+
-  '<button type="button" class="chip svadd" data-act="callat">'+L("🕐 이 시각에 콜","🕐 Call for this time")+"</button></div>"+
-  (SVS_CALLMSG&&!SVS_CALLMSG.r?SVS_CALLMSG.html:"")+"</div>";
- if(plan.length<2)return h+'<p class="note">'+L("「▶ 지금 시작」 동시 도착은 리더를 둘 이상 고르면 나옵니다.","The “▶ start now” sync landing appears once two or more leads are picked.")+"</p>";
- return h+'<div class="gio"><button type="button" class="chip svadd" data-act="syncgo"'+(busy?" disabled":"")+">"+
-  L("▶ "+svsEsc(svsNm(first))+" 집결을 지금 시작","▶ Start "+svsEsc(svsNm(first))+"’s rally now")+"</button>"+
-  (busy?'<span class="note">'+L("고른 리더 중 랠리 중인 리더가 있습니다.","One of the picked leads is already in a rally.")+"</span>":"")+"</div>";
+    '<button type="button" class="chip" data-act="pdn" data-id="'+p.id+'"'+(j<lastI?"":" disabled")+' aria-label="'+svsEsc(L(svsNm(p)+" 나중에 도착",svsNm(p)+" land later"))+'">↓</button></span></li>';}).join("")+"</ol>"+
+   '<p class="cap">'+(SVS.order==="manual"?L("착탄 순서: <b>직접 정한 순서</b>","Landing order: <b>set by hand</b>")+' <button type="button" class="chip" data-act="pauto">'+L("행군 순으로","Back to march order")+"</button>"
+    :L("착탄 순서: 행군이 긴 리더 먼저(기본) · ↑↓ 로 바꿈 · 연집 간격 "+(SVS.stagger||0)+"초","Landing order: longest march first (default) · change with ↑↓ · chain interval "+(SVS.stagger||0)+"s"))+"</p>";
+  h+='<div class="gio">'+
+   (tail?'<button type="button" class="btn sm en" data-act="ccall" data-r="'+tail.id+'">'+L("📣 "+svsEsc(svsRallyNm(tail))+" 다음 카운터 콜 (+"+svsAimOff(SVS,tail)+"초)","📣 Counter call after "+svsEsc(svsRallyNm(tail))+" (+"+svsAimOff(SVS,tail)+"s)")+"</button>":"")+
+   '<button type="button" class="btn sm" data-act="callnow">'+L("⏱ 지금 콜","⏱ Call now")+' <span class="note">'+L("첫 도착 ","first ")+svsCdNode("nowl","","",now)+"</span></button>"+
+   '<span class="svat"><input type="text" id="svAt" class="svsec" data-act="attxt" inputmode="numeric" placeholder="HH:MM:SS" value="'+svsEsc(SVS_AT)+'" aria-label="'+svsEsc(L("첫 도착 시각 (게임 시각 UTC)","First landing time (game time, UTC)"))+'">'+
+   '<button type="button" class="btn sm" data-act="callat">'+L("🕐 이 시각에 콜","🕐 Call for this time")+"</button></span>"+
+   (plan.length>1?'<button type="button" class="btn sm" data-act="syncgo"'+(plan.some(function(p){return svsBusy(SVS,p.id,now);})?" disabled":"")+">"+
+    L("▶ "+svsEsc(svsNm(first))+" 지금 열기 (동시 도착)","▶ "+svsEsc(svsNm(first))+" opens now (sync)")+"</button>":"")+
+   (SVS.wait?"":'<button type="button" class="btn sm" data-act="waitset">'+L("⏸ 대기 콜 세우기 (상대가 걸면 바로 시작)","⏸ Stage a waiting call (starts when the enemy triggers)")+"</button>")+
+   "</div>";
+ }else h+='<p class="note">'+L("받을 리더를 고르세요 — 한 명부터 콜이 됩니다.","Pick the leads — a call works from one lead.")+"</p>";
+ h+=(SVS_CALLMSG?SVS_CALLMSG.html:"");
+ if(!SVS.pick.length)h+='<div class="gio"><button type="button" class="chip" data-act="compose">'+L("접기","Collapse")+"</button></div>";
+ return h+"</div>";
 }
 /* 콜이 막혔을 때의 안내 — 누가 몇 초 안에 열어야 했는지 · 가장 이른 첫 도착 · 그 시각으로 거는 버튼 */
 function svsBlockedHtml(rid,now,land0){
  var plan=svsSyncPlan(SVS,SVS.pick,SVS.stagger), ms=plan.map(function(p){return p.march;});
+ var tied=plan.filter(function(p){return svsInCall(SVS,p.id,now);})[0];
+ if(!svsNextCid(SVS))return '<p class="note svblock" data-k="blocked">⛔ '+L("콜은 동시에 "+SVS_CIDS.length+"개까지 세울 수 있습니다 — 끝난 콜을 끝내세요.","At most "+SVS_CIDS.length+" calls can run at once — end a finished call.")+"</p>";
+ if(tied)return '<p class="note svblock" data-k="blocked">⛔ '+L("<b>"+svsEsc(svsNm(tied))+"</b> 은(는) 콜 "+svsInCall(SVS,tied.id,now)+" 에 들어 있습니다 — 한 리더는 한 번에 한 콜에만 듭니다.",
+  "<b>"+svsEsc(svsNm(tied))+"</b> is already in call "+svsInCall(SVS,tied.id,now)+" — a lead is in one call at a time.")+"</p>";
  var slots=svsCallSlots(land0,ms,SVS.stagger||0), worst=0;
  slots.forEach(function(x,i){if(x.open<slots[worst].open)worst=i;});
  var e=svsEarliest(now,ms,SVS.stagger||0), en=rid?svsRally(SVS,rid):null;
@@ -5089,24 +5310,30 @@ function svsLogHtml(){
   SVS.log.map(function(g){
    return '<tr><td><span class="tag '+(g.side==="en"?"t-bad":"t-ok")+'">'+svsSideNm(g.side)+"</span></td><td><b>"+svsEsc(svsRallyNm(g))+"</b></td><td>"+
     svsGT(g.t0)+"</td><td>"+svsSec(g.march)+"</td><td>"+svsGT(g.land)+"</td><td>"+
-    (g.delta!=null?(g.kind==="counter"?L("카운터 · 상대 도착 ","counter · enemy landing "):L("동시 도착 · 목표 ","sync · target "))+svsSigned(g.delta)+L("초","s"):"")+"</td></tr>";
+    (g.delta!=null?(g.kind==="counter"?L("카운터 · 상대 도착 ","counter · enemy landing "):L("콜 · 목표 ","call · target "))+svsSigned(g.delta)+L("초","s"):"")+"</td></tr>";
   }).join("")+"</tbody></table></div></details>";
 }
+function svsOrdNum(v){return (Math.round(v*10)/10).toFixed(1);}
+/* 타임라인 — 지금 줄 · 묶음 · 묶음 사이 · 맨 끝 자리 · 합계 · 기록 */
 function svsLiveHtml(now){
- var en=SVS.rallies.filter(function(r){return r.side==="en";}), us=SVS.rallies.filter(function(r){return r.side==="us";});
- var byLand=function(p,q){return svsLand(p)-svsLand(q);};
- var ch=svsChain(SVS);
- var h='<p class="jlab">'+L("상대 랠리 리더","Enemy rally leads")+" <span>"+L("랠리를 걸면 누르세요 — 집결 5:00 이 지금 시작된 것으로 셉니다","tap when they start a rally — the 5:00 gather counts from now")+"</span></p>"+
-  svsTrigRow("en",now)+
-  '<p class="jlab">'+L("우리 랠리 리더","Our rally leads")+" <span>"+L("우리 랠리의 도착 시각을 볼 때","to track when our own rally lands")+"</span></p>"+
-  svsTrigRow("us",now)+svsHoldHtml()+svsOrderHtml(ch,now);
- h+='<div id="svCards">'+
-  (SVS.rallies.length?en.sort(byLand).concat(us.sort(byLand)).map(function(r){return svsRallyCard(r,now,ch.by[r.id]);}).join("")
-   :'<p class="note">'+L("진행 중인 랠리가 없습니다.","No rally in progress.")+"</p>")+"</div>";
- h+=svsSyncHtml(now)+svsLogHtml();
- if(SVS.rallies.length||SVS.log.length)
+ var gs=svsTimeline(now), q=svsQueue(now), act=q.length?q[0].cid:"", ch=svsChain(SVS);
+ var h=(SVS_FLASH?'<p class="note svflash" data-k="flash">'+SVS_FLASH+"</p>":"")+
+  '<div class="tlh"><b>'+L("⏱ 캐슬 도착 타임라인","⏱ Castle landing timeline")+'</b><span class="r">'+L("위가 먼저 · 빨강 상대 · 파랑 우리","earliest on top · red enemy · blue ours")+"</span></div>"+
+  '<div class="tl"><div class="nowl">'+L("지금","Now")+" "+svsCdNode("clock","","",now)+
+  (svsNextLand(now)!=null?" · "+L("다음 도착까지 ","next landing in ")+svsCdNode("nextl","","",now,"cd"):"")+"</div>";
+ if(!gs.length)h+='<p class="note" data-k="empty">'+L("진행 중인 랠리가 없습니다 — 상대가 랠리를 걸면 위의 빨간 버튼을 누르세요.","No rally in progress — tap the red button above when the enemy starts a rally.")+"</p>";
+ gs.forEach(function(g,i){
+  if(i)h+=svsLinkLine(gs[i-1],g);
+  h+=svsGroupHtml(gs,i,now,act,i?svsLinkText(gs[i-1],g):"");
+ });
+ h+=svsSlotHtml(gs,now)+"</div>";
+ if(ch.covered)h+='<p class="cap" data-k="gaps">'+L("상대 도착 뒤 우리 랠리가 도착하기까지 — 합계 <b>"+svsOrdNum(ch.sumLast)+"초</b>","From an enemy landing to our next landing — <b>"+svsOrdNum(ch.sumLast)+"s</b> in total")+
+  (ch.multi?L(" (연집은 마지막 도착부터 · 첫 도착부터 세면 <b>"+svsOrdNum(ch.sumFirst)+"초</b>)"," (from a chain’s last landing · <b>"+svsOrdNum(ch.sumFirst)+"s</b> from its first)"):"")+
+  L(" · 랠리로 걸린 것만 셉니다 · 어느 랠리가 이기는지는 계산하지 않습니다."," · counts started rallies only · it does not work out which rally wins.")+"</p>";
+ h+=svsLogHtml();
+ if(SVS.rallies.length||SVS.log.length||SVS.calls.length)
   h+='<div class="gio"><button type="button" class="chip" data-act="wipe">'+
-   (svsIsArmed("wipe")?L("한 번 더 누르면 지웁니다","Tap again to clear"):L("🧹 랠리 · 기록 비우기","🧹 Clear rallies and log"))+"</button></div>";
+   (svsIsArmed("wipe")?L("한 번 더 누르면 지웁니다","Tap again to clear"):L("🧹 랠리 · 콜 · 기록 비우기","🧹 Clear rallies, calls and log"))+"</button></div>";
  return h;
 }
 function svsDrawLive(){
@@ -5115,24 +5342,147 @@ function svsDrawLive(){
  svsKeepFocus(e,function(){e.innerHTML=svsLiveHtml(svsNow());});
  if(open&&e.querySelector){var l2=e.querySelector("#svLog"); if(l2)l2.open=true;}
 }
+/* 상대 트리거 한 줄 — 상대가 랠리를 걸면 누른다. 랠리 중인 리더는 잠긴다(data-bz · 도착하면 틱이 연다) */
+function svsTrigHtml(now){
+ var ls=svsLeads(SVS,"en");
+ var h='<span class="lbl">'+L("상대가 걸면 →","Enemy starts →")+"</span>"+ls.map(function(c){
+  var busy=svsBusy(SVS,c.id,now), r=busy?SVS.rallies.filter(function(q){return q.city===c.id&&svsPhase(q,now)!=="landed";})[0]:null;
+  return '<button type="button" class="t'+(busy?" busy":"")+'" data-act="trig" data-id="'+c.id+'" data-bz="'+c.id+'" data-busy="'+(busy?1:0)+'"'+(busy?" disabled":"")+">"+
+   svsEsc(svsNm(c))+"<span>"+(busy?svsPhaseNm(svsPhase(r,now)):svsSec(svsMarch(SVS,c))+(c.march!=null?"":" "+svsSrcNm(svsAutoSrc(c.x,c.y))))+"</span></button>";}).join("")+
+  '<button type="button" class="t add" data-act="adhoc" aria-expanded="'+SVS_ADOPEN+'">'+L("＋ 즉석","＋ Quick")+"<span>"+L("지도 밖","off map")+"</span></button>";
+ if(!ls.length)h+='<span class="note">'+L("지도에 상대 랠리 리더가 없습니다 — 「배치」에서 놓거나 즉석으로 넣으세요.","No enemy rally lead on the map — place one in Layout or use Quick.")+"</span>";
+ return h;
+}
+function svsDrawTrig(){
+ var e=svEl("svTrig"); if(e)svsKeepFocus(e,function(){e.innerHTML=svsTrigHtml(svsNow());});
+ var ad=svEl("svAdBox"); if(ad)ad.hidden=!SVS_ADOPEN;
+}
+/* 우리 리더 — 누가 비었나. 빈 리더는 ▶ 로 우리 랠리를 바로 적는다(콜 없이 연 랠리) */
+function svsFreeHtml(now){
+ var ls=svsLeads(SVS,"us");
+ if(!ls.length)return '<p class="note">'+L("우리 랠리 리더가 없습니다.","No rally lead of ours.")+"</p>";
+ var free=0;
+ var rows=ls.map(function(c){
+  var ic=svsInCall(SVS,c.id,now), bz=svsBusy(SVS,c.id,now), wt=SVS.wait&&SVS.wait.ids.indexOf(c.id)>=0, st;
+  if(SVS.hold===c.id)st='<span class="r">🛡 '+L("수성","garrison")+"</span>";
+  else if(ic)st='<span class="r">'+L("콜 "+ic,"call "+ic)+" · "+svsCallPhNm(svsCallPh(ic,c.id,now).ph).split(" · ")[0]+"</span>";
+  else if(bz){var r=SVS.rallies.filter(function(q){return q.city===c.id&&svsPhase(q,now)!=="landed";})[0];st='<span class="r" data-bz="'+c.id+'" data-busy="1">'+svsCdNode("ph",r.id,"",now)+"</span>";}
+  else if(wt)st='<span class="r">⏸ '+L("대기 콜","waiting call")+"</span>";
+  else{free++;st='<span class="r">'+L("비어 있음","free")+' <button type="button" class="chip" data-act="trig" data-id="'+c.id+'" data-bz="'+c.id+'" data-busy="0" title="'+
+   svsEsc(L("지금 연 우리 랠리로 적기","Record our rally as started now"))+'">▶</button></span>';}
+  return '<li data-hk="f:'+c.id+'"><span class="dot us"></span><b>'+svsEsc(svsNm(c))+"</b>"+(svsCityPets(SVS,c)?" 🐾":"")+' <span class="note">'+svsSec(svsMarch(SVS,c))+"</span>"+st+"</li>";
+ });
+ return '<details class="svfreed"'+(SVS_FREEOPEN?" open":"")+'><summary>'+L("🔵 우리 리더 — 비어 있음 "+free+"/"+ls.length,"🔵 Our leads — "+free+"/"+ls.length+" free")+'</summary><ul class="lst">'+rows.join("")+"</ul></details>";
+}
+function svsDrawFree(){
+ var e=svEl("svFree"); if(!e)return;
+ var d=e.querySelector?e.querySelector("details"):null; if(d)SVS_FREEOPEN=!!d.open;
+ svsKeepFocus(e,function(){e.innerHTML=svsFreeHtml(svsNow());});
+}
+/* 다음 할 일 — 화면에 하나뿐인 늘 보이는 요소. 좁은 화면이면 아래 고정 바, 넓으면 오른쪽 열 카드(CSS 가 정한다) */
+function svsNxHtml(now){
+ var q=svsQueue(now), h='<div class="in">';
+ SVS_NXK=q.length?q[0].cid+":"+q[0].w.id+":"+q.length:"";
+ if(q.length){
+  var x=q[0], w=x.w, cl=svsCallOf(SVS,x.cid), more=q.slice(1,4);
+  h+='<div class="w"><div class="k"><span class="cid">'+x.cid+"</span>"+svsCallTgt(cl)+" · "+x.pos+"/"+x.of+" · "+L("도착 ","lands ")+svsGT(w.goal)+"</div>"+
+   '<div class="who">'+svsEsc(svsNm(w))+(w.pets?" 🐾":"")+' <span class="note">'+L("행군 "+w.march+"초 · 집결 열기 "+svsGT(w.start),"march "+w.march+"s · opens "+svsGT(w.start))+"</span></div>"+
+   '<div class="q">'+(more.length?L("다음 ","next ")+more.map(function(y){return svsEsc(svsNm(y.w))+(y.cid!==x.cid?"("+y.cid+")":"")+" "+svsCdNode("cc",y.cid,y.w.id,now,"cd");}).join(" · "):L("이 다음은 없음","nothing after this"))+"</div></div>"+
+   '<b class="cd big" data-cc="'+x.cid+":"+w.id+'" data-cp="'+x.ph.ph+'" data-cd="cc:'+x.cid+":"+w.id+'">'+svsCcText(x.ph)+"</b>"+
+   '<button type="button" class="btn go svdo" data-act="sdone" data-cid="'+x.cid+'" data-id="'+w.id+'">'+L("열었음","Opened")+"</button>"+
+   '<button type="button" class="btn sm ghost" data-act="fs" data-cid="'+x.cid+'" aria-label="'+svsEsc(L("전체화면 카운트다운","Full-screen countdown"))+'">⛶</button>';
+ }else{
+  h+='<div class="w"><div class="k">'+L("다음 할 일","Next")+'</div><div class="who sm">'+(SVS.calls.length?L("열 리더 없음 — 콜이 도착을 기다립니다","Nothing to open — calls are on their way")
+    :SVS.wait?L("⏸ 대기 콜 준비 — 상대가 걸면 바로 시작","⏸ Waiting call staged — starts when the enemy triggers")
+    :L("상대가 랠리를 걸면 위의 빨간 버튼","When the enemy starts a rally, tap its red button above"))+"</div></div>";
+  if(SVS.calls.length)h+='<button type="button" class="btn sm ghost" data-act="fs" data-cid="" aria-label="'+svsEsc(L("전체화면 카운트다운","Full-screen countdown"))+'">⛶</button>';
+ }
+ if(SVS.calls.length){
+  h+='<div class="calls"><div class="note">'+L("진행 중인 콜 · "+SVS.calls.length,"Running calls · "+SVS.calls.length)+"</div>"+SVS.calls.map(function(cl){
+   var o=svsOpened(cl,now);
+   return '<div class="c" data-call="'+cl.cid+'"><span class="cid">'+cl.cid+"</span><b>"+svsCallTgt(cl)+'</b><span class="note">'+L(o.n+"/"+o.of+" 열었음",o.n+"/"+o.of+" opened")+(o.n===o.of?" ✓":"")+'</span><span class="r">'+
+    '<button type="button" class="chip" data-act="cnudge" data-cid="'+cl.cid+'" data-v="-1">'+L("−1초","−1s")+"</button>"+
+    '<button type="button" class="chip" data-act="cnudge" data-cid="'+cl.cid+'" data-v="1">'+L("+1초","+1s")+"</button>"+
+    '<button type="button" class="chip" data-act="chat" data-cid="'+cl.cid+'" aria-label="'+svsEsc(L("채팅용 복사","Copy for chat"))+'">💬</button>'+
+    '<button type="button" class="chip" data-act="callend" data-cid="'+cl.cid+'">'+L("끝","End")+"</button></span></div>";}).join("")+"</div>";
+ }
+ return h+"</div>";
+}
+function svsDrawNx(){var e=svEl("svNx"); if(e)svsKeepFocus(e,function(){e.innerHTML=svsNxHtml(svsNow());});}
+/* 전체화면 카운트다운 — 큰 숫자 · 큰 열었음 · 콜 바꾸기 */
+function svsFsHtml(now){
+ if(SVS_FS==null)return "";
+ var q=svsQueue(now), cid=SVS_FS&&svsCallOf(SVS,SVS_FS)?SVS_FS:q.length?q[0].cid:SVS.calls.length?SVS.calls[0].cid:"";
+ var cl=cid?svsCallOf(SVS,cid):null, mine=q.filter(function(y){return y.cid===cid;}), x=mine[0];
+ var h='<div class="top"><span class="svclock">UTC '+svsCdNode("clock","","",now)+'</span><span class="sp"></span>'+svsMuteBtn()+
+  '<button type="button" class="chip" data-act="fsx">'+L("✕ 닫기","✕ Close")+"</button></div>";
+ if(SVS.calls.length)h+='<div class="ctabs">'+SVS.calls.map(function(c){
+  var o=svsOpened(c,now);
+  return '<button type="button" data-act="fscall" data-cid="'+c.cid+'"'+(c.cid===cid?' class="on"':"")+">"+c.cid+" "+svsCallTgt(c)+" · "+o.n+"/"+o.of+(o.n===o.of?" ✓":"")+"</button>";}).join("")+"</div>";
+ if(!cl)return h+'<div class="hero"><div class="who">'+L("진행 중인 콜이 없습니다","No call is running")+"</div></div>";
+ if(!x)return h+'<div class="hero"><div class="who">'+L("콜 "+cid+" — 모두 열었습니다 ✓","Call "+cid+" — all opened ✓")+"</div></div>";
+ var w=x.w;
+ h+='<div class="hero"><div class="note">'+L("콜 ","Call ")+cid+" · "+svsCallTgt(cl)+" · "+x.pos+"/"+x.of+" · "+L("행군 "+w.march+"초","march "+w.march+"s")+" · "+L("도착 ","lands ")+svsGT(w.goal)+"</div>"+
+  '<div class="who">'+svsEsc(svsNm(w))+(w.pets?" 🐾":"")+"</div>"+
+  '<div class="cd" data-cc="'+cid+":"+w.id+'" data-cp="'+x.ph.ph+'" data-cd="cc:'+cid+":"+w.id+'">'+svsCcText(x.ph)+"</div>"+
+  '<div class="note">'+L("0:00 이 되는 순간 집결을 엽니다","Open the rally the moment it reads 0:00")+"</div>"+
+  '<button type="button" class="btn go svdo" data-act="sdone" data-cid="'+cid+'" data-id="'+w.id+'">'+L("열었음","Opened")+"</button></div>";
+ if(mine.length>1)h+='<div class="q2">'+mine.slice(1,5).map(function(y){
+  return '<div><span class="note">'+svsEsc(svsNm(y.w))+(y.w.pets?" 🐾":"")+" · "+L("도착 ","lands ")+svsHm(y.w.goal)+"</span>"+svsCdNode("cc",cid,y.w.id,now,"cd")+"</div>";}).join("")+"</div>";
+ return h+'<div class="ft"><button type="button" class="chip" data-act="cnudge" data-cid="'+cid+'" data-v="-1">'+L("−1초","−1s")+"</button>"+
+  '<button type="button" class="chip" data-act="cnudge" data-cid="'+cid+'" data-v="1">'+L("+1초","+1s")+"</button>"+
+  '<button type="button" class="chip" data-act="chat" data-cid="'+cid+'">'+L("💬 채팅","💬 Chat")+"</button></div>";
+}
+function svsDrawFs(){
+ var e=svEl("svFs"); if(!e)return;
+ e.hidden=SVS_FS==null;
+ svsKeepFocus(e,function(){e.innerHTML=svsFsHtml(svsNow());});
+}
+function svsMuteBtn(){
+ return '<button type="button" class="chip svmute" data-act="mute" aria-pressed="'+(!SVS_MUTE)+'" aria-label="'+svsEsc(SVS_MUTE?L("소리 끔 — 누르면 켬","Sound off — tap to turn on"):L("소리 켬 — 누르면 끔","Sound on — tap to turn off"))+'">'+(SVS_MUTE?"🔇":"🔊")+"</button>";
+}
+function svsDrawBar(){
+ var m=svEl("svMuteBox"); if(m)m.innerHTML=svsMuteBtn();
+ var n=svEl("svTabN"), live=SVS.rallies.filter(function(r){return svsPhase(r,svsNow())!=="landed";}).length+SVS.calls.length;
+ if(n){n.textContent=live?String(live):"";n.hidden=!live;}
+}
+/* 채팅에 붙여 넣을 문장 — 콜 하나. 받는 상대 랠리 · 착탄 순서 · 리더마다 집결 시각 · 행군. 시각은 게임 시각(UTC) */
+function svsChatText(now,cid){
+ var cl=svsCallOf(SVS,cid); if(!cl)return "";
+ var rows=svsSyncRows(SVS,now,cl.cid), en=cl.vs?svsRally(SVS,cl.vs):null;
+ var head="📣 "+L("콜 ","Call ")+cl.cid+" · "+svsKindNm(cl.kind)+
+  (en?" → "+svsRallyNm(en)+L(" (상대 도착 "," (enemy lands ")+svsGT(svsLand(en))+" UTC · "+svsSigned((cl.land-svsLand(en))/SVS_MS)+L("초)","s)"):"")+
+  " — "+L("첫 도착 ","first landing ")+svsGT(cl.land)+" UTC"+(cl.stagger?" · "+L("간격 "+cl.stagger+"초","gap "+cl.stagger+"s"):"");
+ return [head].concat(rows.map(function(w,i){
+   return (i+1)+". "+svsNm(w)+(w.tag?" ["+w.tag+"]":"")+(w.pets?" 🐾":"")+" — "+L("집결 ","open ")+svsGT(w.start)+" · "+L("행군 "+w.march+"초","march "+w.march+"s")+" → "+L("도착 ","land ")+svsGT(w.goal);}))
+  .concat([L("(게임 시각 UTC · 집결 "+(SVS_GATHER/60)+"분"+(rows.some(function(w){return w.pets;})?" · 🐾 = 펫 버프 켬":"")+")",
+    "(game time UTC · "+(SVS_GATHER/60)+" min gather"+(rows.some(function(w){return w.pets;})?" · 🐾 = pet buff on":"")+")")]).join("\n");
+}
 function svsCaveatHtml(){
  return '<div class="callout co-tip"><h3>'+L("📋 계산 방식과 한계","📋 How it is calculated, and its limits")+"</h3>"+
   "<p>"+L("<b>도착 = 집결 시작 + 집결 "+(SVS_GATHER/60)+"분 + 행군 시간.</b> 카운터의 집결 시각은 「상대 도착 + 간격 − 우리 행군 − 집결 "+(SVS_GATHER/60)+"분」입니다. 양쪽 집결이 같은 "+(SVS_GATHER/60)+"분이라, 결국 <b>상대가 랠리를 건 뒤 (상대 행군 − 우리 행군 + 간격)초</b>에 집결을 시작하면 됩니다. 이 값이 음수면 상대와 동시에 걸어도 그만큼 늦습니다.",
     "<b>Landing = gather start + "+(SVS_GATHER/60)+" min gather + march time.</b> A counter’s start time is “enemy landing + gap − our march − "+(SVS_GATHER/60)+" min gather”. Both gathers are the same "+(SVS_GATHER/60)+" minutes, so it comes down to starting <b>(enemy march − our march + gap) seconds after the enemy starts</b>. If that is negative, you land that much late even if you start at the same instant.")+"</p><ul>"+
   SVS_CAVEATS.map(function(w){return "<li>"+w+"</li>";}).join("")+"</ul></div>";
 }
+function svsTermsHtml(){
+ return '<p class="cap" data-k="terms">'+L("<b>연집</b> = 같은 편 도착이 사이에 반대편 도착 없이 이어지는 묶음 · <b>카운터</b> = 상대 도착 바로 다음의 우리 도착 · <b>역카운터</b> = 우리 도착 바로 다음의 상대 도착 · <b>역역카운터</b> = 그다음 우리 도착(편이 바뀔 때마다 「역」이 하나씩 붙습니다). 도착 시각만 본 순서입니다 — 어느 랠리가 이기는지는 계산하지 않습니다.",
+   "<b>chain</b> = landings of one side with none of the other side in between · <b>counter</b> = our landing right after an enemy one · <b>re-counter</b> = an enemy landing right after ours · <b>re-re-counter</b> = our next one (one more “re-” each time the side changes). This is landing times only — it does not work out which rally wins.")+"</p>"+
+  '<p class="cap">'+L("<b>콜</b> = 리더마다 집결을 여는 시각을 정해 두고 카운트다운하는 것. 콜은 동시에 여럿(A · B · …) 설 수 있고, 한 리더는 한 번에 한 콜에만 듭니다. <b>카운터 콜</b>은 상대 묶음의 <b>맨 뒤 도착</b> + 간격을 겨눕니다 — 아직 아무도 열지 않았으면 상대가 그 묶음에 랠리를 더 걸 때 새 맨 뒤로 옮깁니다. <b>대기 콜</b>은 리더와 순서만 세워 두었다가 상대가 랠리를 거는 순간 그 묶음의 카운터 콜로 섭니다.",
+   "<b>Call</b> = each lead’s opening time set in advance, with a countdown. Several calls (A · B · …) can run at once, and a lead is in one call at a time. A <b>counter call</b> aims at the <b>last landing</b> of an enemy group plus the gap — while nobody has opened yet, it moves to the new last landing if the enemy adds to that group. A <b>waiting call</b> holds the leads and order and becomes that group’s counter call the moment the enemy starts a rally.")+"</p>";
+}
 
 /* 전부 다시 그린다 — 탭을 열 때 · 언어를 바꿀 때 · 붙여넣기/초기화 뒤 */
 function svsDraw(){
  SVS_DIRTY=false;
- svsDrawBasis(); svsDrawMap(); svsDrawSel(); svsDrawLive(); svsDrawMx(); svsDrawRoster();
+ svsDrawBar(); svsDrawBasis(); svsDrawMap(); svsDrawSel(); svsDrawTrig(); svsDrawLive(); svsDrawFree(); svsDrawNx(); svsDrawFs(); svsDrawMx(); svsDrawRoster();
  var o=svEl("svOut"); if(o)o.innerHTML=svsCaveatHtml();
+ var tm=svEl("svTerms"); if(tm)tm.innerHTML=svsTermsHtml();
 }
-/* 시간이 흘러서 바뀐 것(도착한 랠리가 기록으로 내려감 · 리더가 다시 비었음)은 지도와 트래커에만 비친다.
+/* 시간이 흘러서 바뀐 것(도착한 랠리가 기록으로 내려감 · 리더가 다시 비었음 · 다음 할 일이 넘어감)은 전투 화면에만 비친다.
    선택 패널과 명단은 건드리지 않는다 — 거기에는 타이핑 중인 입력칸이 있다. */
 function svsDrawTimed(){
  SVS_DIRTY=false;
- svsDrawMap(); svsDrawLive();
+ svsDrawBar(); svsDrawMap(); svsDrawTrig(); svsDrawLive(); svsDrawFree(); svsDrawNx(); svsDrawFs();
 }
 /* 상태를 바꾼 뒤 — 저장하고 다시 그린다. keep 에 적은 조각은 그대로 둔다(타이핑 중인 칸의 포커스를 지킨다) */
 function svsCommit(keep){
@@ -5140,98 +5490,81 @@ function svsCommit(keep){
  keep=keep||{};
  if(!keep.map)svsDrawMap();
  if(!keep.sel)svsDrawSel();
- if(!keep.live)svsDrawLive();
+ if(!keep.live){svsDrawTrig();svsDrawLive();svsDrawFree();svsDrawNx();svsDrawFs();}
+ svsDrawBar();
  svsDrawMx();                       // 입력칸이 없는 조각이라 언제나 다시 그린다(행군 · 간격 · 리더가 바뀌면 표가 바뀐다)
  svsDrawBasis();                    // 행군 기준 줄도 입력칸이 없다(버프 · 펫이 바뀌면 문구가 바뀐다)
  if(!keep.roster)svsDrawRoster();
 }
-/* 누른 줄(없으면 그 카드)을 다시 그린 뒤에도 화면의 같은 자리에 둔다.
-   한 리더가 집결하면 다른 카드에서 그 리더가 접히고, 행군을 고치면 카드 순서가 바뀐다 — 그대로 두면
-   방금 누른 자리 밑으로 다른 줄의 버튼이 밀려와서, 이어 누른 손가락이 엉뚱한 리더의 [집결함] 을 누른다.
-   돌려주는 함수를 다시 그린 뒤에 부른다. */
+/* 누른 줄(묶음 · 리더 줄 · 맨 끝 자리)을 다시 그린 뒤에도 화면의 같은 자리에 둔다.
+   묶음이 하나 서면 그 아래가 밀린다 — 그대로 두면 이어 누른 손가락이 엉뚱한 버튼을 누른다. 돌려주는 함수를 다시 그린 뒤에 부른다.
+   다음 할 일(#svNx)은 좁은 화면에서 고정 바라 움직이지 않는다 — data-hk 가 없다. */
 function svsHold(b){
- var a=b&&b.closest?b.closest("[data-cs],[data-ph],[data-cc],[data-po]"):null;
+ var a=b&&b.closest?b.closest("[data-hk]"):null;
  if(!a||!a.getBoundingClientRect)return function(){};
- var at=["data-cs","data-cc","data-po","data-ph"].filter(function(k){return a.getAttribute(k)!=null;})[0], key=a.getAttribute(at), y=a.getBoundingClientRect().top;
+ var key=a.getAttribute("data-hk"), y=a.getBoundingClientRect().top;
  return function(){
-  var live=svEl("svLive"), n=null;
-  if(!live||!live.querySelectorAll)return;
-  [].forEach.call(live.querySelectorAll("["+at+"]"),function(e){if(!n&&e.getAttribute(at)===key)n=e;});
+  var box=svEl("tab-svs"), n=null;
+  if(!box||!box.querySelectorAll)return;
+  [].forEach.call(box.querySelectorAll("[data-hk]"),function(e){if(!n&&e.getAttribute("data-hk")===key&&e.getClientRects&&e.getClientRects().length)n=e;});
   svsShift(n?n.getBoundingClientRect().top-y:0);
  };
 }
 function svsShift(dy){if(dy&&typeof window!=="undefined"&&window.scrollBy)window.scrollBy(0,dy);}
-/* 즉석 랠리 폼은 트래커 아래에 있다 — 카드가 하나 서면 폼이 그 높이만큼 밀려 내려간다.
-   지도에 없는 상대가 연달아 걸 때 매번 폼을 찾아 내려가지 않게, 폼을 화면의 같은 자리에 둔다. */
+/* 즉석 랠리 폼 — 상대 트리거 줄 아래에 있다. 누른 뒤에도 폼을 화면의 같은 자리에 둔다 */
 function svsAdhocTap(){
  var g=svEl("svAdGo"), y=g&&g.getBoundingClientRect?g.getBoundingClientRect().top:null;
  svsAdhoc();
  if(y!=null)svsShift(g.getBoundingClientRect().top-y);
 }
-/* 키보드로 [집결함](줄 · 칩)을 누르면 그 버튼이 표시(「집결함」 · ✓)로 바뀌어 포커스가 body 로 빠진다 —
-   다음 Tab 이 트래커 맨 앞에서 다시 시작한다. 바뀐 그 줄(칩이면 ✓ 표시)로 포커스를 옮겨 거기서 이어 가게 한다.
-   돌려주는 함수를 다시 그린 뒤에 부른다. */
+/* 키보드로 누른 버튼이 다시 그리기로 사라지면 포커스가 body 로 빠진다 — 같은 덩어리(다음 할 일 · 전체화면 · 타임라인)의
+   같은 동작 버튼(「열었음」이면 다음 리더의 「열었음」), 없으면 그 덩어리로 옮긴다. 돌려주는 함수를 다시 그린 뒤에 부른다. */
 function svsRefocus(b){
- var act=b.getAttribute("data-act"), rid=b.getAttribute("data-r")||"", id=b.getAttribute("data-id")||"", ok=/^\w+$/;
- if((act!=="cdone"&&act!=="sdone")||!ok.test(id)||(act==="cdone"&&!ok.test(rid)))return function(){};
+ var box=b&&b.closest?b.closest("#svNx,#svFs,#svLive,#svFree,#svTrig"):null, act=b.getAttribute("data-act");
+ if(!box||!/^\w+$/.test(act||""))return function(){};
+ var id=box.id;
  return function(){
-  var live=svEl("svLive"), a=typeof document!=="undefined"?document.activeElement:null;
-  if(!live||!live.querySelector||(a&&a!==live&&live.contains(a)))return;   // 포커스가 살아 있으면 그대로 둔다
-  var n=act==="sdone"?live.querySelector('[data-cs="s::'+id+'"]')
-   :live.querySelector('[data-ph="'+rid+'"] [data-fd="'+id+'"]')||live.querySelector('[data-cs="c:'+rid+":"+id+'"]');
-  if(n&&n.focus){n.setAttribute("tabindex","-1");n.focus({preventScroll:true});}
+  var a=typeof document!=="undefined"?document.activeElement:null, bx=svEl(id);
+  if(!bx||!bx.querySelector||(a&&a!==document.body&&bx.contains(a)))return;
+  var n=bx.querySelector('[data-act="'+act+'"]:not([disabled])');
+  if(!n){n=bx;n.setAttribute("tabindex","-1");}
+  if(n.focus)n.focus({preventScroll:true});
  };
 }
 
 /* ── 흐르는 시간 ───────────────────────────────────────────────────────
-   글자와 속성만 고친다. 도착한 랠리가 기록으로 내려갈 때만 통째로 다시 그린다. */
+   글자와 속성만 고친다. 모양이 바뀌는 변화(랠리가 기록으로 내려감 · 리더가 비었음 · 다음 할 일이 넘어감)만 통째로 다시 그린다. */
 function svsTick(){
  if(typeof GEAR_TAB!=="undefined"&&GEAR_TAB!=="svs")return;
  var now=svsNow();
  svsCueTick(now);   // 다시 그리기를 미루는 중에도 소리는 낸다
  if(svsExpire(SVS,now)){svsSave();SVS_DIRTY=true;}
  if(SVS_ARMED&&now-SVS_ARMED.t>=SVS_ARM_MS){SVS_ARMED=null;SVS_DIRTY=true;}
+ if(svsNxKey(now)!==SVS_NXK)SVS_DIRTY=true;
  if(SVS_DIRTY&&!SVS_DOWN){svsDrawTimed();return;}   // 누르는 중이면 손을 뗄 때까지 미룬다(클릭이 삼켜지지 않게)
  var root=svEl("tab-svs");
  if(!root||!root.querySelectorAll)return;
  [].forEach.call(root.querySelectorAll("[data-cd]"),function(e){
   var k=e.getAttribute("data-cd").split(":"), t=svsCdText(k[0],k[1]||"",k[2]||"",now);
   if(e.textContent!==t)e.textContent=t;});
- // 카운터 · 동시 도착 줄의 상태
- var plans={};
- [].forEach.call(root.querySelectorAll("[data-cs]"),function(e){
-  var k=e.getAttribute("data-cs").split(":"), key=k[0]+":"+k[1], st="";   // "c:랠리:도시" | "s::도시"
-  if(!plans[key]){var r=k[0]==="c"?svsRally(SVS,k[1]):null; plans[key]=k[0]==="c"?(r?svsCounter(SVS,r,now):[]):svsSyncRows(SVS,now);}
-  plans[key].forEach(function(w){if(w.id===k[2])st=w.state;});
-  if(st&&e.getAttribute("data-st")!==st){
-   // done · busy 는 줄의 모양이 달라진다 — 글자만으로는 못 고친다
-   if(st==="done"||st==="busy"||e.getAttribute("data-st")==="busy")SVS_DIRTY=true;
-   else e.setAttribute("data-st",st);
-  }});
- // 랠리 카드 · 도착 순서의 줄 · 지도의 선과 점
- [].forEach.call(root.querySelectorAll("[data-ph],[data-ml],[data-od]"),function(e){
-  var r=svsRally(SVS,e.getAttribute("data-ph")||e.getAttribute("data-ml")||e.getAttribute("data-od"));
+ // 상대 · 우리 랠리 줄과 지도의 선 · 점의 단계
+ [].forEach.call(root.querySelectorAll("[data-ph],[data-ml]"),function(e){
+  var r=svsRally(SVS,e.getAttribute("data-ph")||e.getAttribute("data-ml"));
   if(!r)return;
   var ph=svsPhase(r,now);
   if(e.getAttribute("data-phase")!==ph)e.setAttribute("data-phase",ph);});
- // 리더 카운트다운 칸의 단계 — 속성과 글자만 고친다(모양은 그대로다)
+ // 콜 줄 · 다음 할 일 · 전체화면 숫자의 단계 — 속성만 고친다(모양은 그대로다)
  [].forEach.call(root.querySelectorAll("[data-cc]"),function(e){
-  var ph=svsCallPh(e.getAttribute("data-cc"),now).ph;
-  if(e.getAttribute("data-cp")!==ph){
-   e.setAttribute("data-cp",ph);
-   var l=e.querySelector?e.querySelector("[data-cpl]"):null; if(l)l.textContent=svsCallPhNm(ph);
-  }});
- [].forEach.call(root.querySelectorAll("[data-pl]"),function(e){
-  var r=svsRally(SVS,e.getAttribute("data-pl")); if(!r)return;
-  var t=svsPhaseNm(svsPhase(r,now)); if(e.textContent!==t)e.textContent=t;});
+  var k=e.getAttribute("data-cc").split(":"), ph=svsCallPh(k[0],k[1],now).ph;
+  if(e.getAttribute("data-cp")!==ph)e.setAttribute("data-cp",ph);});
  [].forEach.call(root.querySelectorAll("[data-mr]"),function(e){
   var r=svsRally(SVS,e.getAttribute("data-mr")); if(!r)return;
   var p=svsDotAt(r,[+e.getAttribute("data-x1"),+e.getAttribute("data-y1")],[+e.getAttribute("data-x2"),+e.getAttribute("data-y2")],now);
   e.setAttribute("cx",p[0].toFixed(1)); e.setAttribute("cy",p[1].toFixed(1));});
- // 랠리가 끝난 리더의 버튼을 다시 연다
+ // 랠리가 끝난 리더를 다시 연다 · 새로 바빠진 리더를 잠근다
  [].forEach.call(root.querySelectorAll("[data-bz]"),function(e){
   var bz=svsBusy(SVS,e.getAttribute("data-bz"),now);
-  if(!!e.disabled!==bz)SVS_DIRTY=true;});
+  if((e.getAttribute("data-busy")==="1")!==bz)SVS_DIRTY=true;});
 }
 
 /* ── 지도 줌 ───────────────────────────────────────────────────────────
@@ -5266,14 +5599,32 @@ function svsFitZoom(){
 /* 이 탭이 열릴 때 gearShowTab 이 부른다 */
 function svsShow(){
  if(svsExpire(SVS,svsNow()))svsSave();
+ svsSetTab(SVS_TAB);
  svsDraw();
- if(!SVS_ZOOM)svsSetZoom(svsFitZoom(),true);
+ if(!SVS_ZOOM&&SVS_TAB!=="fight")svsSetZoom(svsFitZoom(),true);
  if(!SVS_TIMER&&typeof setInterval!=="undefined")SVS_TIMER=setInterval(svsTick,SVS_TICK_MS);
  svsTick();
 }
 
 /* ── 동작 ──────────────────────────────────────────────────────────────── */
 function svsSay(t){SVS_MSG=t;}
+/* 상대가 랠리를 걸었다 — 아직 아무도 안 연 카운터 콜을 그 연집의 새 맨 뒤로 옮기고, 대기 콜이 있으면 바로 건다.
+   지도 탭 · 트리거 줄 · 즉석 랠리가 다 이걸 부른다. 무엇이 일어났는지를 타임라인 머리의 한 줄(SVS_FLASH)로 남긴다. */
+function svsAfterEnemy(r,now){
+ SVS_FLASH="";
+ if(!r||r.side!=="en")return;
+ var msg=[], moved=svsRekeyAll(SVS);
+ if(moved.length)msg.push(L("콜 "+moved.join(" · ")+" 을(를) 이 연집의 새 맨 뒤(<b>"+svsEsc(svsRallyNm(svsRally(SVS,svsWaveLast(SVS,r.id))))+"</b>) 다음으로 옮겼습니다 — 아직 아무도 열지 않은 카운터 콜이라서입니다.",
+  "Moved call "+moved.join(" · ")+" after this chain’s new last landing (<b>"+svsEsc(svsRallyNm(svsRally(SVS,svsWaveLast(SVS,r.id))))+"</b>) — nobody had opened yet."));
+ if(SVS.wait){
+  var cl=svsWaitFire(SVS,r.id,now);
+  if(cl)msg.push(L("⏸ 대기 콜이 <b>콜 "+cl.cid+"</b> 로 섰습니다 — "+svsCallTgt(cl)+".","⏸ The waiting call started as <b>call "+cl.cid+"</b> — "+svsCallTgt(cl)+"."));
+  else msg.push(L("⏸ 대기 콜을 걸지 못했습니다 — 누가 "+SVS_MIN_OPEN+"초 안에 집결을 열어야 하거나, 리더가 이미 다른 콜 · 랠리에 있습니다. 대기 콜은 그대로 둡니다.",
+   "⏸ The waiting call could not start — a lead would have to open within "+SVS_MIN_OPEN+"s, or is already in another call or rally. The waiting call stays."));
+ }
+ SVS_FLASH=msg.join(" ");
+ if(msg.length)SVS_CHAT=null;
+}
 /* 지도에서 칸이나 도시를 눌렀다 */
 function svsMapTap(id,cell){
  var now=svsNow();
@@ -5282,9 +5633,11 @@ function svsMapTap(id,cell){
   if(!id)return;
   var c=svsCity(SVS,id);
   if(!c)return;
-  if(!c.lead){svsSay(L("랠리 리더로 표시한 도시만 랠리를 겁니다.","Only cities marked as rally leads start rallies."));svsDrawSel();return;}
-  if(SVS.hold===c.id){svsSay(L(svsEsc(svsNm(c))+" — 수성 중으로 표시한 리더입니다. 랠리를 걸려면 트래커의 수성 표시를 푸세요.",svsEsc(svsNm(c))+" is marked as garrison. Clear the mark in the tracker to start a rally."));svsDrawSel();return;}
-  if(!svsTrigger(SVS,{city:id},now)){svsSay(L(svsEsc(svsNm(c))+" — 이미 진행 중인 랠리가 있습니다.",svsEsc(svsNm(c))+" already has a rally in progress."));svsDrawSel();return;}
+  if(!c.lead){svsSay(L("랠리 리더로 표시한 도시만 랠리를 겁니다.","Only cities marked as rally leads start rallies."));SVS_FLASH=SVS_MSG;svsDrawSel();svsDrawLive();return;}
+  if(SVS.hold===c.id){svsSay(L(svsEsc(svsNm(c))+" — 수성 중으로 표시한 리더입니다. 랠리를 걸려면 「배치」 명단의 🛡 를 푸세요.",svsEsc(svsNm(c))+" is marked as garrison. Clear its 🛡 in the Layout roster to start a rally."));SVS_FLASH=SVS_MSG;svsDrawSel();svsDrawLive();return;}
+  var r=svsTrigger(SVS,{city:id},now);
+  if(!r){svsSay(L(svsEsc(svsNm(c))+" — 이미 진행 중인 랠리가 있습니다.",svsEsc(svsNm(c))+" already has a rally in progress."));SVS_FLASH=SVS_MSG;svsDrawSel();svsDrawLive();return;}
+  svsAfterEnemy(r,now);
   svsCommit();
   return;
  }
@@ -5351,24 +5704,31 @@ function svsPetTap(id){
  var c=svsCity(SVS,id);
  if(!c)return false;
  svsSetCityPets(SVS,id,!svsCityPets(SVS,c));
- SVS_CHAT="";svsCommit();
+ SVS_CHAT=null;svsCommit();
  return true;
 }
 function svsPetAllTap(){
  svsSetPets(SVS,svsPetMix(SVS).state!=="on");   // 모두 켬이면 모두 끄고, 모두 끔 · 섞임이면 모두 켠다
- SVS_CHAT="";svsCommit();
+ SVS_CHAT=null;svsCommit();
 }
+/* 전투 화면의 버튼 — 트리거 줄 · 타임라인 · 우리 리더 · 다음 할 일 · 전체화면이 다 이걸 부른다 */
 function svsLiveClick(b){
- var act=b.getAttribute("data-act"), rid=b.getAttribute("data-r"), id=b.getAttribute("data-id"), now=svsNow();
- if(act==="trig"){if(svsTrigger(SVS,{city:id},now))svsCommit();return;}
- if(act==="cancel"){if(svsCancel(SVS,rid))svsCommit();return;}
- if(act==="t0"){if(svsNudge(SVS,rid,+b.getAttribute("data-v"),0))svsCommit();return;}
- if(act==="mm"){if(svsNudge(SVS,rid,0,+b.getAttribute("data-v")))svsCommit();return;}
- if(act==="cdone"){if(svsTrigger(SVS,{city:id,vs:rid},now))svsCommit();return;}
+ var act=b.getAttribute("data-act"), rid=b.getAttribute("data-r"), id=b.getAttribute("data-id"), cid=b.getAttribute("data-cid"), now=svsNow();
+ var keep={map:false,sel:true,roster:true};
+ if(act!=="wipe"&&act!=="gx")SVS_FLASH="";
+ if(act==="trig"){
+  var r=svsTrigger(SVS,{city:id},now);
+  if(r){svsAfterEnemy(r,now);svsCommit(keep);}
+  return;
+ }
+ if(act==="adhoc"){SVS_ADOPEN=!SVS_ADOPEN;svsDrawTrig();if(SVS_ADOPEN){var f=svEl("svAdM"); if(f&&f.focus)f.focus();}return;}
+ if(act==="cancel"){if(svsCancel(SVS,rid))svsCommit(keep);return;}
+ if(act==="t0"){if(svsNudge(SVS,rid,+b.getAttribute("data-v"),0)){SVS_CHAT=null;svsCommit(keep);}return;}
+ if(act==="mm"){if(svsNudge(SVS,rid,0,+b.getAttribute("data-v"))){SVS_CHAT=null;svsCommit({map:false,sel:true,roster:false});}return;}
  if(act==="sdone"){
-  var row=svsSyncRows(SVS,now).filter(function(w){return w.id===id;})[0];
-  var vs=SVS.sync&&SVS.sync.vs&&svsRally(SVS,SVS.sync.vs)?SVS.sync.vs:null;   // 카운터 콜이면 그 상대 랠리를 겨눈 카운터로도 센다
-  if(row&&svsTrigger(SVS,{city:id,goal:row.goal,vs:vs},now))svsCommit();
+  var cl=svsCallOf(SVS,cid), row=cl?svsSyncRows(SVS,now,cl.cid).filter(function(w){return w.id===id;})[0]:null;
+  var vs=cl&&cl.vs&&svsRally(SVS,cl.vs)?cl.vs:null;   // 카운터 콜이면 그 상대 랠리를 겨눈 카운터로도 센다
+  if(row&&row.state!=="done"&&svsTrigger(SVS,{city:id,goal:row.goal,vs:vs},now))svsCommit(keep);
   return;
  }
  if(act==="callnow"){svsCallTry("now",svsCallNowLand(SVS,now),"",now);return;}
@@ -5377,43 +5737,63 @@ function svsLiveClick(b){
   if(sod==null){SVS_CALLMSG={r:"",html:'<p class="note svblock" data-k="badtime">'+L("시각을 읽지 못했습니다 — 「15:30」 「15:30:45」 「153045」 처럼 넣으세요(게임 시각 UTC).","Could not read that time — enter it like “15:30”, “15:30:45” or “153045” (game time, UTC).")+"</p>"};svsDrawLive();return;}
   svsCallTry("at",svsAtLand(now,sod,SVS.clock),"",now);return;
  }
- if(act==="ccall"){var en=svsRally(SVS,rid); if(en)svsCallTry("counter",svsCounterLand(SVS,en),rid,now);return;}
+ if(act==="ccall"){
+  var en=svsRally(SVS,rid);
+  if(!en)return;
+  if(!SVS.pick.length){SVS_COMPOSE=true;SVS_CALLMSG={r:rid,html:'<p class="note svblock" data-k="nopick">'+L("받을 리더를 먼저 고르세요 — 맨 아래 「＋ 새 콜」.","Pick the leads first — “＋ New call” at the bottom.")+"</p>"};svsDrawLive();return;}
+  var last=svsRally(SVS,svsWaveLast(SVS,rid))||en;   // 연집이면 그 맨 뒤 도착을 받는다
+  svsCallTry("counter",svsCounterLand(SVS,last),last.id,now);return;
+ }
  if(act==="callearly"){
   var ms=svsSyncPlan(SVS,SVS.pick,SVS.stagger).map(function(p){return p.march;});
   if(ms.length)svsCallTry(rid?"counter":"at",svsEarliest(now,ms,SVS.stagger||0),rid||"",now);
   return;
  }
- if(act==="cnudge"){if(svsCallNudge(SVS,+b.getAttribute("data-v"))){SVS_CHAT="";svsCommit({map:true,sel:true,roster:true});}return;}
- if(act==="pup"||act==="pdn"){if(svsPickMove(SVS,id,act==="pup"?-1:1))svsCommit({map:true,sel:true,roster:true});return;}
- if(act==="pauto"){SVS.order="march";svsCommit({map:true,sel:true,roster:true});return;}
- if(act==="mute"){SVS_MUTE=!SVS_MUTE;try{localStorage.setItem(SVS_SOUND_LS,SVS_MUTE?"off":"on");}catch(e){}if(!SVS_MUTE)svsCue("ready");svsDrawLive();return;}
+ if(act==="cnudge"){if(svsCallNudge(SVS,+b.getAttribute("data-v"),cid)){SVS_CHAT=null;svsCommit(keep);}return;}
+ if(act==="pup"||act==="pdn"){if(svsPickMove(SVS,id,act==="pup"?-1:1))svsCommit(keep);return;}
+ if(act==="pauto"){SVS.order="march";svsCommit(keep);return;}
+ if(act==="mute"){SVS_MUTE=!SVS_MUTE;try{localStorage.setItem(SVS_SOUND_LS,SVS_MUTE?"off":"on");}catch(e){}if(!SVS_MUTE){svsAudio();svsCue("ready");}svsDrawBar();svsDrawFs();return;}
  if(act==="chat"){
-  SVS_CHAT=svsChatText(now);
-  try{if(typeof navigator!=="undefined"&&navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(SVS_CHAT).catch(function(){});}catch(e){}
+  var c0=svsCallOf(SVS,cid);
+  if(!c0)return;
+  SVS_CHAT={cid:c0.cid,text:svsChatText(now,c0.cid)};
+  try{if(typeof navigator!=="undefined"&&navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(SVS_CHAT.text).catch(function(){});}catch(e){}
+  SVS_OPEN["c:"+c0.cid]=true;   // 채팅 문장은 그 콜 묶음 안에 나온다
   svsDrawLive();
-  var ta=svEl("svLive")&&svEl("svLive").querySelector?svEl("svLive").querySelector(".svchat"):null;
+  var lv=svEl("svLive"), ta=lv&&lv.querySelector?lv.querySelector(".svchat"):null;
   if(ta&&ta.select)ta.select();
   return;
  }
  if(act==="pick"){
   var i=SVS.pick.indexOf(id);
   if(i>=0)SVS.pick.splice(i,1); else SVS.pick.push(id);
-  svsCommit({map:true,sel:true,roster:true});return;
+  SVS_CALLMSG=null;SVS_COMPOSE=true;
+  svsCommit(keep);return;
  }
- if(act==="hold"){if(svsSetHold(SVS,SVS.hold===id?null:id))svsCommit({sel:true,roster:true});return;}   // 선택 패널 · 명단은 그대로(타이핑 중일 수 있다)
- if(act==="syncgo"){if(svsSyncStart(SVS,now))svsCommit();return;}
- if(act==="syncend"){SVS.sync=null;SVS_CHAT="";svsCommit({map:true,sel:true,roster:true});return;}
+ if(act==="compose"){SVS_COMPOSE=!SVS_COMPOSE;if(!SVS_COMPOSE){SVS.pick=[];SVS.order="march";SVS_CALLMSG=null;svsSave();}svsDrawLive();return;}
+ if(act==="hold"){if(svsSetHold(SVS,SVS.hold===id?null:id))svsCommit({sel:true});return;}
+ if(act==="syncgo"){if(svsSyncStart(SVS,now)){SVS_COMPOSE=false;SVS_CALLMSG=null;svsAudio();svsCommit(keep);}return;}
+ if(act==="callend"||act==="syncend"){if(svsCallDrop(SVS,cid||"")){if(SVS_CHAT&&SVS_CHAT.cid===cid)SVS_CHAT=null;if(SVS_FS&&SVS_FS===cid)SVS_FS="";svsCommit(keep);}return;}
+ if(act==="waitset"){if(svsWaitSet(SVS)){SVS_COMPOSE=false;SVS_CALLMSG=null;svsCommit(keep);}return;}
+ if(act==="waitclear"){svsWaitClear(SVS);svsCommit(keep);return;}
+ if(act==="gx"){var g=b.getAttribute("data-g"); SVS_OPEN[g]=!SVS_OPEN[g]; svsDrawLive();return;}
+ if(act==="fs"){SVS_FS=cid||"";svsAudio();svsDrawFs();var fb=svEl("svFs"), x=fb&&fb.querySelector?fb.querySelector('[data-act="sdone"],[data-act="fsx"]'):null; if(x&&x.focus)x.focus();return;}
+ if(act==="fsx"){SVS_FS=null;svsDrawFs();var nb=svEl("svNx"), y=nb&&nb.querySelector?nb.querySelector('[data-act="fs"]'):null; if(y&&y.focus)y.focus();return;}
+ if(act==="fscall"){SVS_FS=cid||"";svsDrawFs();return;}
  if(act==="wipe"){
-  if(svsArm("wipe")){SVS.rallies=[];SVS.log=[];SVS.sync=null;svsCommit();}
+  if(svsArm("wipe")){SVS.rallies=[];SVS.log=[];SVS.calls=[];SVS.wait=null;SVS_CHAT=null;SVS_FLASH="";SVS_FS=null;svsCommit();}
   else svsDrawLive();
  }
 }
-/* 콜을 건다 — 막히면(누가 SVS_MIN_OPEN 초 안에 열어야 하면) 안내와 가장 이른 시각을 남긴다. rid = 카운터 콜이 받는 상대 랠리 */
+/* 콜을 건다 — 막히면(누가 SVS_MIN_OPEN 초 안에 열어야 하면 · 리더가 이미 다른 콜에 있으면 · 콜 자리가 없으면) 안내를 남긴다.
+   rid = 카운터 콜이 받는 상대 랠리 */
 function svsCallTry(kind,land0,rid,now){
- SVS_CALLMSG=null;SVS_CHAT="";
+ SVS_CALLMSG=null;SVS_CHAT=null;
  if(land0==null)return false;
- if(svsCallStart(SVS,land0,now,{kind:kind,vs:rid||null})){svsAudio();svsCommit({map:true,sel:true,roster:true});return true;}
- if(!SVS.sync&&svsSyncPlan(SVS,SVS.pick,SVS.stagger).length)SVS_CALLMSG={r:rid||"",html:svsBlockedHtml(rid,now,land0)};
+ if(!SVS.pick.length){SVS_COMPOSE=true;SVS_CALLMSG={r:rid||"",html:'<p class="note svblock" data-k="nopick">'+L("받을 리더를 먼저 고르세요.","Pick the leads first.")+"</p>"};svsDrawLive();return false;}
+ var cl=svsCallStart(SVS,land0,now,{kind:kind,vs:rid||null});
+ if(cl){SVS_COMPOSE=false;svsAudio();svsCommit({map:false,sel:true,roster:true});return true;}
+ if(svsSyncPlan(SVS,SVS.pick,SVS.stagger).length)SVS_CALLMSG={r:rid||"",html:svsBlockedHtml(rid,now,land0)};
  svsDrawLive();
  return false;
 }
@@ -5446,27 +5826,30 @@ function svsCue(kind){
  else if(kind==="go"){svsTone(1320,0,0.12,0.4);svsTone(1760,0.13,0.45,0.4);}
  else if(kind==="end"){svsTone(988,0,0.15,0.3);svsTone(740,0.17,0.15,0.3);svsTone(494,0.34,0.4,0.3);}
 }
-/* 지난 검사와 지금 사이에 지난 신호만 낸다. 3초 넘게 건너뛰었으면(탭을 숨겼다 왔거나 · 시계를 밀었거나) 울리지 않고 넘긴다 */
+/* 지난 검사와 지금 사이에 지난 신호만 낸다 — 모든 콜. 3초 넘게 건너뛰었으면(탭을 숨겼다 왔거나 · 시계를 밀었거나) 울리지 않고 넘긴다 */
 function svsCueTick(now){
  var prev=SVS_CUE_AT; SVS_CUE_AT=now;
- if(!SVS.sync||!prev||now<=prev||now-prev>3000)return;
+ if(!SVS.calls.length||!prev||now<=prev||now-prev>3000)return;
  var passed=function(t){return prev<t&&t<=now;};
- svsSyncRows(SVS,now).forEach(function(w){
-  if(w.state!=="done"&&w.state!=="busy")SVS_CUES.forEach(function(c){
-   if(passed(w.start-c*SVS_MS))svsCue(c===0?"go":c===SVS_CUES[0]?"warn":c===SVS_SOON?"ready":c>SVS_MIN_OPEN?"tick":"tick2");});
-  var r=w.done?svsRally(SVS,w.done):null;
-  if(passed(r?svsLand(r):w.goal))svsCue("end");
+ SVS.calls.forEach(function(cl){
+  svsSyncRows(SVS,now,cl.cid).forEach(function(w){
+   if(w.state!=="done"&&w.state!=="busy")SVS_CUES.forEach(function(c){
+    if(passed(w.start-c*SVS_MS))svsCue(c===0?"go":c===SVS_CUES[0]?"warn":c===SVS_SOON?"ready":c>SVS_MIN_OPEN?"tick":"tick2");});
+   var r=w.done?svsRally(SVS,w.done):null;
+   if(passed(r?svsLand(r):w.goal))svsCue("end");
+  });
  });
 }
 
 function svsAdhoc(){
- var m=svEl("svAdM"), nm=svEl("svAdName"), msg=svEl("svAdMsg");
+ var m=svEl("svAdM"), nm=svEl("svAdName"), msg=svEl("svAdMsg"), now=svsNow();
  var march=svsMarchIn(m?m.value:"");
  if(march==null){if(msg)msg.textContent=L("행군 시간(초)을 넣으세요.","Enter the march time in seconds.");return;}
  if(msg)msg.textContent="";
- svsTrigger(SVS,{side:"en",name:nm?nm.value:"",march:march},svsNow());
+ var r=svsTrigger(SVS,{side:"en",name:nm?nm.value:"",march:march},now);
  if(nm)nm.value="";
- svsCommit();
+ svsAfterEnemy(r,now);
+ svsCommit({map:false,sel:true,roster:true});
 }
 /* 내보내기 · 붙여넣기 */
 function svsReadJson(text){
@@ -5474,35 +5857,36 @@ function svsReadJson(text){
  try{d=JSON.parse(text);}catch(e){return null;}
  if(!d||typeof d!=="object"||!Array.isArray(d.cities))return null;
  var st=svsClean(d);
- st.rallies=[];st.sync=null;st.log=[];st.hold=null;   // 배치만 받는다(수성 표시도 전투 중의 상태다)
+ st.rallies=[];st.calls=[];st.wait=null;st.log=[];st.hold=null;   // 배치만 받는다(수성 표시 · 콜 · 대기 콜도 전투 중의 상태다)
  return st;
 }
-/* 적용하면 화면의 상태가 통째로 갈린다 — 진행 중인 랠리 · 동시 도착 · 기록도 같이 사라진다 */
+/* 적용하면 화면의 상태가 통째로 갈린다 — 진행 중인 랠리 · 콜 · 기록도 같이 사라진다 */
 function svsApplyJson(text){
  var st=svsReadJson(text);
  if(!st)return false;
- SVS=st;SVS_SEL=null;SVS_MOVE=null;
+ SVS=st;SVS_SEL=null;SVS_MOVE=null;SVS_CHAT=null;SVS_FS=null;SVS_FLASH="";SVS_OPEN={};
  return true;
 }
 /* [적용] — 전투 중이면 두 번 눌러야 한다. 돌려주는 값: "bad" 못 읽음 · "arm" 한 번 더 · "ok" 적용함 */
 function svsApplyTap(text){
  if(!svsReadJson(text))return "bad";
- if((SVS.rallies.length||SVS.sync)&&!svsArm("apply"))return "arm";
+ if((SVS.rallies.length||SVS.calls.length||SVS.wait)&&!svsArm("apply"))return "arm";
  svsApplyJson(text);
  return "ok";
 }
 
 /* ── init ──────────────────────────────────────────────────────────────── */
 (function(){
- if(typeof I18N_TABLES!=="undefined")I18N_TABLES.push(function(){svsStatic();svsDraw();});
+ if(typeof I18N_TABLES!=="undefined")I18N_TABLES.push(function(){svsStatic();svsSetTab(SVS_TAB);svsDraw();});
  svsLoad();
  svsStatic();
- svsSetMode(SVS.rallies.length?"live":"edit");   // 전투 중에 새로 고쳤으면 전투 모드 그대로 — 다시 눌러야 하면 그사이 랠리를 놓친다
+ // 전투 중에 새로 고쳤으면 전투 탭 그대로 — 다시 눌러야 하면 그사이 랠리를 놓친다
+ svsSetTab(SVS.rallies.length||SVS.calls.length||SVS.wait?"fight":"setup");
  svsFillInputs();
  // 입력 범위는 상수에서 온다 — 마크업에 숫자를 따로 적으면 둘이 어긋난다
  [["svAdName","maxlength",SVS_NAME_MAX],["svAdM","max",SVS_MARCH_MAX],["svName","maxlength",SVS_TITLE_MAX],
   ["svGap","max",SVS_GAP_MAX],["svStag","max",SVS_STAGGER_MAX],["svBuff","max",SVS_BUFF_MAX],
-  ["svClock","max",SVS_CLOCK_MAX],["svClock","min",-SVS_CLOCK_MAX]].forEach(function(k){
+  ["svClock","max",SVS_CLOCK_MAX],["svClock","min",-SVS_CLOCK_MAX],["svLeadIn","min",SVS_MIN_OPEN],["svLeadIn","max",SVS_LEADIN_MAX]].forEach(function(k){
   var e=svEl(k[0]); if(e&&e.setAttribute)e.setAttribute(k[1],String(k[2]));});
 
  var on=function(id,ev,fn){var e=svEl(id); if(e)e.addEventListener(ev,fn);};
@@ -5515,6 +5899,14 @@ function svsApplyTap(text){
   ["pointerup","pointercancel","pointerleave"].forEach(function(ev){root.addEventListener(ev,function(){SVS_DOWN=false;});});
  }
 
+ on("svTabs","click",function(e){
+  var b=hit(e,"button[data-tab]");
+  if(!b)return;
+  SVS_MSG="";
+  svsSetTab(b.getAttribute("data-tab"));
+  svsDraw();
+  if(SVS_TAB==="setup"&&!SVS_ZOOM)svsSetZoom(svsFitZoom(),true);
+ });
  on("svMap","click",function(e){
   var g=hit(e,"[data-id]"), c=hit(e,"[data-c]");
   if(g)svsMapTap(g.getAttribute("data-id"),null);
@@ -5536,22 +5928,32 @@ function svsApplyTap(text){
  on("svSel","keydown",function(e){
   if(e.key==="Enter"&&e.target&&e.target.getAttribute&&e.target.getAttribute("data-n")){e.preventDefault();svsAddHere();}
  });
- on("svLive","click",function(e){
-  var b=hit(e,"button[data-act]");
-  if(!b||b.disabled)return;
-  var back=svsHold(b);   // 누른 줄은 화면에서 제자리에
-  var focus=e.detail===0?svsRefocus(b):null;   // 키보드로 눌렀을 때만(마우스로 누른 줄에 포커스 링을 띄우지 않는다)
-  svsLiveClick(b);
-  back();
-  if(focus)focus();
+ // 전투 화면 — 트리거 줄 · 타임라인 · 우리 리더 · 다음 할 일 · 전체화면 · 소리 버튼이 한 핸들러를 쓴다
+ ["svTrig","svLive","svFree","svNx","svFs","svMuteBox"].forEach(function(id){
+  on(id,"click",function(e){
+   var b=hit(e,"button[data-act]");
+   if(!b||b.disabled)return;
+   var back=svsHold(b);   // 누른 줄은 화면에서 제자리에
+   var focus=e.detail===0?svsRefocus(b):null;   // 키보드로 눌렀을 때만(마우스로 누른 줄에 포커스 링을 띄우지 않는다)
+   svsLiveClick(b);
+   back();
+   if(focus)focus();
+  });
+ });
+ on("svFree","toggle",function(e){var d=e.target; if(d&&d.tagName==="DETAILS")SVS_FREEOPEN=!!d.open;});
+ on("svFs","keydown",function(e){
+  if(e.key!=="Escape")return;
+  e.preventDefault();SVS_FS=null;svsDrawFs();
+  var nb=svEl("svNx"), y=nb&&nb.querySelector?nb.querySelector('[data-act="fs"]'):null; if(y&&y.focus)y.focus();
  });
  on("svRoster","input",function(e){
   var t=e.target, id=t&&t.getAttribute?t.getAttribute("data-m"):null;
   var c=id?svsCity(SVS,id):null;
   if(!c)return;
   c.march=svsMarchIn(t.value);
-  var u=svEl("svRoster").querySelector('[data-use="'+id+'"]');   // 쓰는 값만 고친다(표 · 추정 칸과 칸 고르기는 실측과 무관하다)
+  var box=svEl("svRoster"), u=box.querySelector('[data-use="'+id+'"]'), s=box.querySelector('[data-src="'+id+'"]');   // 쓰는 값 · 출처만 고친다
   if(u)u.textContent=svsSec(svsMarch(SVS,c));
+  if(s)s.textContent=c.march!=null?L("실측","entered"):svsSrcNm(svsAutoSrc(c.x,c.y));
   svsCommit({roster:true});
  });
  on("svRoster","change",function(e){
@@ -5562,28 +5964,18 @@ function svsApplyTap(text){
   var m=svEl("svRoster"), b=m&&m.querySelector?m.querySelector('[data-cell="'+id+'"]'):null;
   if(b&&b.focus)b.focus();
  });
- on("svBasis","click",function(e){
-  var b=hit(e,'button[data-act="pets"]');
-  if(!b)return;
-  svsPetAllTap();
- });
+ on("svPetAll","click",function(e){if(hit(e,'button[data-act="pets"]'))svsPetAllTap();});
  on("svRoster","click",function(e){
   var pb=hit(e,'button[data-act="cpet"]');
-  if(pb){
-   svsPetTap(pb.getAttribute("data-id"));
-   return;
-  }
+  if(pb){svsPetTap(pb.getAttribute("data-id"));return;}
+  var hb=hit(e,'button[data-act="hold"]');
+  if(hb){var hid=hb.getAttribute("data-id");if(svsSetHold(SVS,SVS.hold===hid?null:hid))svsCommit();return;}
   var b=hit(e,'button[data-act="rsel"]');
   if(!b)return;
-  svsSetMode("edit");
+  svsSetTab("setup");
   SVS_SEL={id:b.getAttribute("data-id")};SVS_MOVE=null;SVS_MSG="";
   svsDrawMap();svsDrawSel();
   var s=svEl("svSel"); if(s&&s.scrollIntoView)s.scrollIntoView({block:"center",behavior:"smooth"});
- });
- on("svMode","click",function(e){
-  var b=hit(e,"button");
-  if(!b||!b.dataset.v)return;
-  svsSetMode(b.dataset.v);SVS_MSG="";svsDrawMap();svsDrawSel();
  });
  on("svAdGo","click",svsAdhocTap);
  on("svAdM","keydown",function(e){if(e.key==="Enter"){e.preventDefault();svsAdhocTap();}});
@@ -5593,40 +5985,35 @@ function svsApplyTap(text){
 
  // 설정 — 입력칸은 input 만 듣는다(change 까지 들으면 포커스가 빠질 때 한 번 더 그린다)
  on("svName","input",function(e){SVS.name=svsText(e.target.value,SVS_TITLE_MAX);svsSave();});
- var numIn=function(id,key,max,round){
+ var numIn=function(id,key,lo,max,round){
   on(id,"input",function(e){
    var v=+e.target.value;
    if(e.target.value===""||!isFinite(v))return;
-   v=svsClamp(v,0,max);
+   v=svsClamp(v,lo,max);
    SVS[key]=round?Math.round(v):Math.round(v*10)/10;
    svsCommit();
   });
  };
- numIn("svGap","gap",SVS_GAP_MAX,false);
- numIn("svStag","stagger",SVS_STAGGER_MAX,false);
- numIn("svBuff","buff",SVS_BUFF_MAX,true);
+ numIn("svGap","gap",0,SVS_GAP_MAX,false);
+ numIn("svStag","stagger",0,SVS_STAGGER_MAX,false);
+ numIn("svBuff","buff",0,SVS_BUFF_MAX,true);
+ numIn("svLeadIn","leadIn",SVS_MIN_OPEN,SVS_LEADIN_MAX,true);
  on("svClock","input",function(e){
   var v=+e.target.value;
   if(e.target.value===""||!isFinite(v))return;
   SVS.clock=Math.round(svsClamp(v,-SVS_CLOCK_MAX,SVS_CLOCK_MAX)*10)/10;
   svsCommit();
  });
- // 트래커 안의 입력칸(준비 시간 · 첫 도착 시각) — 트래커는 다시 그리지 않는다(치는 중인 칸이 사라진다). 「지금 콜」의 첫 도착은 틱이 고친다
+ // 타임라인 안의 입력칸(첫 도착 시각) — 타임라인은 다시 그리지 않는다(치는 중인 칸이 사라진다)
  on("svLive","input",function(e){
   var t=e.target, k=t&&t.getAttribute?t.getAttribute("data-act"):null;
-  if(k==="attxt"){SVS_AT=String(t.value).slice(0,12);return;}
-  if(k==="leadin"){
-   var v=+t.value;
-   if(t.value===""||!isFinite(v))return;
-   SVS.leadIn=Math.round(svsClamp(v,SVS_MIN_OPEN,SVS_LEADIN_MAX));
-   svsSave();
-  }
+  if(k==="attxt")SVS_AT=String(t.value).slice(0,12);
  });
  on("svLive","keydown",function(e){
   var k=e.target&&e.target.getAttribute?e.target.getAttribute("data-act"):null;
-  if(e.key!=="Enter"||(k!=="attxt"&&k!=="leadin"))return;
+  if(e.key!=="Enter"||k!=="attxt")return;
   e.preventDefault();
-  var b=svEl("svLive").querySelector('[data-act="'+(k==="attxt"?"callat":"callnow")+'"]');
+  var b=svEl("svLive").querySelector('[data-act="callat"]');
   if(b)b.click();
  });
  try{SVS_MUTE=localStorage.getItem(SVS_SOUND_LS)==="off";}catch(e){}
@@ -5636,31 +6023,31 @@ function svsApplyTap(text){
   var ta=svEl("svJson"); if(!ta)return;
   ta.hidden=false; ta.value=JSON.stringify(svsPlanOf(SVS),null,1);
   if(ta.select)ta.select();
-  msg(L("복사해서 연맹원에게 보내세요. 배치와 설정만 들어갑니다(진행 중인 랠리 · 기록 제외).","Copy this and send it to your alliance. Only the layout and settings are included (no running rallies or log)."));
+  msg(L("복사해서 연맹원에게 보내세요. 배치와 설정만 들어갑니다(진행 중인 랠리 · 콜 · 기록 제외).","Copy this and send it to your alliance. Only the layout and settings are included (no running rallies, calls or log)."));
  });
  on("svImport","click",function(){
   var ta=svEl("svJson"); if(!ta)return;
   ta.hidden=false; ta.value="";
   if(ta.focus)ta.focus();
-  msg(L("여기에 붙여넣고 [적용] 을 누르세요. 지금 배치를 덮어쓰고, 진행 중인 랠리 · 동시 도착 · 기록도 지웁니다.",
-        "Paste it here, then hit Apply. This replaces the current layout and also clears running rallies, the sync landing and the log."));
+  msg(L("여기에 붙여넣고 [적용] 을 누르세요. 지금 배치를 덮어쓰고, 진행 중인 랠리 · 콜 · 대기 콜 · 기록도 지웁니다.",
+        "Paste it here, then hit Apply. This replaces the current layout and also clears running rallies, calls, the waiting call and the log."));
  });
  on("svApply","click",function(){
   var ta=svEl("svJson"); if(!ta)return;
-  var had=SVS.rallies.length||SVS.sync||SVS.log.length, res=svsApplyTap(ta.value);
+  var had=SVS.rallies.length||SVS.calls.length||SVS.wait||SVS.log.length, res=svsApplyTap(ta.value);
   if(res==="bad"){msg(L("JSON 을 읽지 못했습니다.","Could not parse that JSON."));return;}
-  if(res==="arm"){msg(L("진행 중인 랠리가 있습니다. 한 번 더 누르면 랠리 · 동시 도착 · 기록을 지우고 적용합니다.",
-    "A rally is running. Tap again to clear the rallies, sync landing and log, and apply."));return;}
+  if(res==="arm"){msg(L("진행 중인 랠리 · 콜이 있습니다. 한 번 더 누르면 랠리 · 콜 · 기록을 지우고 적용합니다.",
+    "A rally or call is running. Tap again to clear the rallies, calls and log, and apply."));return;}
   ta.hidden=true; svsFillInputs(); svsSave(); svsDraw();
-  msg(L("적용했습니다 — 도시 "+SVS.cities.length+"곳."+(had?" 진행 중이던 랠리 · 동시 도착 · 기록은 지웠습니다.":""),
-        "Applied — "+SVS.cities.length+" cities."+(had?" Running rallies, the sync landing and the log were cleared.":"")));
+  msg(L("적용했습니다 — 도시 "+SVS.cities.length+"곳."+(had?" 진행 중이던 랠리 · 콜 · 기록은 지웠습니다.":""),
+        "Applied — "+SVS.cities.length+" cities."+(had?" Running rallies, calls and the log were cleared.":"")));
  });
  on("svReset","click",function(){
   if(svsArm("reset")){
-   SVS=svsNewState();SVS_SEL=null;SVS_MOVE=null;
+   SVS=svsNewState();SVS_SEL=null;SVS_MOVE=null;SVS_CHAT=null;SVS_FS=null;SVS_FLASH="";SVS_OPEN={};
    svsFillInputs();svsSave();svsDraw();
    msg(L("전부 지웠습니다.","Everything cleared."));
-  }else msg(L("한 번 더 누르면 지도 · 랠리 · 기록을 전부 지웁니다.","Tap again to clear the map, rallies and log."));
+  }else msg(L("한 번 더 누르면 지도 · 랠리 · 콜 · 기록을 전부 지웁니다.","Tap again to clear the map, rallies, calls and log."));
  });
 
  svsDraw();   // 숨겨져 있어도 미리 그려 둔다
