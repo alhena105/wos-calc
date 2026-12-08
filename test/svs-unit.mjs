@@ -1,0 +1,2507 @@
+// SvS 캐슬 지도 · 랠리 트래커 검사. 브라우저 없이 돈다.
+//   node test/svs-unit.mjs
+//
+// 이 파일의 정답지는 둘이다.
+//   SVS_REF   WoS Guru 「SvS Castle Planner」 지도가 도시에 띄우는 「캐슬까지 행군」 표시값(2026-11-14 수집).
+//             행군 추정식의 근거는 이것뿐이다 — 게임 공식이 아니라 이 점들에 맞춘 근사다.
+//   산수      도착 = 집결 시작 + 집결 5분 + 행군. 카운터·동시 도착은 그 식을 거꾸로 센 것이라 손으로 검산한 값을 박아 둔다.
+// 어긋나면 엔진이 틀린 것이다. SVS_REF 는 그 지도가 바뀌었을 때만 고친다.
+import {readFileSync} from "node:fs";
+import {fileURLToPath} from "node:url";
+import {dirname, join} from "node:path";
+import vm from "node:vm";
+import {boot} from "./dom.mjs";
+import {PARTS} from "../build.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const src = p => readFileSync(join(ROOT, "src", p), "utf8");
+
+const KNOWN_DEFECTS = {
+  // 비어 있는 게 정상이다. unit.mjs 의 같은 이름 주석 참고.
+};
+let pass = 0, fail = 0, known = 0;
+const fails = [], stale = [];
+function ok(cond, name, detail) {
+  const isKnown = Object.prototype.hasOwnProperty.call(KNOWN_DEFECTS, name);
+  if (cond) { pass++; if (isKnown) stale.push(name); return true; }
+  if (isKnown) { known++; console.log("   🔧 알려진 결함 — " + name + ": " + KNOWN_DEFECTS[name]); return false; }
+  fail++; fails.push(name + (detail ? " — " + detail : "")); return false;
+}
+let SECTION = "";
+function section(t) { SECTION = t; console.log("\n── " + t + " " + "─".repeat(Math.max(0, 58 - t.length))); }
+function note(t) { console.log("   " + t); }
+function summary() {
+  console.log("\n" + "=".repeat(62));
+  if (stale.length) console.log("✨ 고쳐진 것 같습니다 — KNOWN_DEFECTS 에서 지우세요: " + stale.join(", "));
+  console.log("통과 " + pass + " · 실패 " + fail + (known ? " · 알려진 결함 " + known : ""));
+  if (fail) { console.log("\n실패 목록:"); fails.forEach(f => console.log("  ❌ " + f)); }
+}
+// 검사 도중에 스크립트가 죽으면 요약이 안 나오고, 그때까지 잡아 둔 실패도 같이 사라진다
+// (사보타주에서 변형 3종이 그렇게 "잡혔다" — 죽긴 했지만 무엇이 틀렸는지는 안 나왔다). 죽은 자리를 실패 한 줄로 남기고 요약을 찍는다.
+process.on("uncaughtException", e => {
+  fail++;
+  fails.push("검사가 「" + SECTION + "」 절에서 죽었다 — " + String((e && e.stack) || e).split("\n").slice(0, 2).join(" ").replace(/\s+/g, " ").slice(0, 240));
+  summary();
+  process.exit(1);
+});
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
+
+// ── 로더 — 엔진만 (DOM 없이 돌아야 한다) ─────────────────────────────────
+const EXPORTS = "SVS_GATHER,SVS_MS,SVS_CASTLE,SVS_ROWS,SVS_ROWS_MAIN,SVS_T0,SVS_K,SVS_GAP,SVS_GAP_MAX,SVS_STAGGER_MAX," +
+  "SVS_SOON,SVS_GO,SVS_KEEP,SVS_MARCH_MAX,SVS_BUFF_MAX,SVS_CITY_MAX,SVS_LOG_MAX,SVS_NAME_MAX,SVS_TAG_MAX,SVS_TITLE_MAX,SVS_LS," +
+  "SVS_DIRS,SVS_CAVEATS,I18N_TABLES," +
+  "svsN,svsC0,svsC1,svsInGrid,svsInCastle,svsFree,svsDist,svsEst,svsRing,svsWhere,svsTurret," +
+  "svsNewState,svsCity,svsCityAt,svsRally,svsMarch,svsLeads,svsText,svsMarchIn,svsAddCity,svsMoveCity,svsDelCity,svsDrop," +
+  "svsDepart,svsLand,svsPhase,svsStartFor,svsBusy,svsTrigger,svsNudge,svsCancel,svsDelta,svsExpire,svsState," +
+  "svsCounter,svsMatrix,svsSyncPlan,svsSyncStart,svsSyncEnd,svsSyncRows,svsMs,svsCd,svsSigned,svsUtc,svsClean,svsPlanOf," +
+  "svsCallable,svsSetHold,svsAimed,svsAimOff,svsChain," +
+  "SVS_LEADIN,SVS_LEADIN_MAX,SVS_MIN_OPEN,SVS_CLOCK_MAX,svsFirstLand,svsCallSlots,svsTooSoon,svsEarliest,svsCallStart,svsCallNowLand," +
+  "svsCounterLand,svsCallNudge,svsPickMove,svsCallPhase,svsParseClock,svsAtLand";
+function load(lang) {
+  const code = src("i18n.js") + src("svs-data.js") + src("svs-engine.js") +
+    "\n;globalThis.__api={" + EXPORTS + "};\n";
+  const sandbox = {
+    console, URLSearchParams,
+    location: {search: lang ? "?lang=" + lang : "", href: "https://x/"},
+    navigator: {language: "ko"},
+    history: {replaceState() {}},
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox, {filename: "svs.js"});
+  return sandbox;
+}
+const CTX = load("ko");
+const S = CTX.__api;
+// 샌드박스에서 만든 객체는 프로토타입이 달라서 그대로는 비교가 안 된다 — JSON 으로 건넨다
+const plain = v => JSON.parse(JSON.stringify(v));
+
+// ── 정답지 ─────────────────────────────────────────────────────────────
+// [우리 격자 x, y, WoS Guru 자리 표기, 버프 0 / 10 / 25 / 55 % 표시값(초)]
+// 우리 격자는 (0,0) 이 북쪽 꼭짓점, 캐슬이 6..11 이다. 북동 성벽의 r 줄은 y = 6 − r, 번호 s 는 x = 5 + s.
+const SVS_REF = [
+  [6,  5, "wall · row 1 · slot 1", 52, 48, 43, 36],
+  [7,  5, "wall · row 1 · slot 2", 47, 43, 39, 32],
+  [8,  5, "wall · row 1 · slot 3", 44, 40, 36, 30],
+  [6,  4, "wall · row 2 · slot 1", 61, 56, 50, 41],
+  [7,  4, "wall · row 2 · slot 2", 57, 52, 47, 39],
+  [8,  4, "wall · row 2 · slot 3", 55, 50, 45, 37],
+  [6,  3, "wall · row 3 · slot 1", 71, 65, 58, 47],
+  [7,  3, "wall · row 3 · slot 2", 67, 62, 55, 45],
+  [8,  3, "wall · row 3 · slot 3", 65, 60, 53, 44],
+  [5,  5, "corner · 캐슬 모서리에 대각으로 붙은 칸", 59, 54, 48, 40],
+];
+const REF_BUFFS = [0, 10, 25, 55];
+// 1줄의 여섯 자리 — 좌우 대칭까지 본 값
+const ROW1 = [52, 47, 44, 44, 47, 52];
+
+const T0 = 1700000000000;            // 검사에 쓰는 가짜 "지금"(ms)
+const sec = n => n * 1000;
+
+// ── 1. 격자 ────────────────────────────────────────────────────────────
+section("격자");
+{
+  ok(S.svsN() === S.SVS_CASTLE + S.SVS_ROWS * 2, "한 변 = 캐슬 + 줄 × 2", String(S.svsN()));
+  ok(S.svsN() === 18 && S.svsC0() === 6 && S.svsC1() === 11, "지금 값: 18칸 · 캐슬 6..11",
+     [S.svsN(), S.svsC0(), S.svsC1()].join("/"));
+  let free = 0, castle = 0;
+  for (let y = 0; y < S.svsN(); y++) for (let x = 0; x < S.svsN(); x++) {
+    if (S.svsFree(x, y)) free++;
+    if (S.svsInCastle(x, y)) castle++;
+  }
+  ok(castle === 36 && free === 18 * 18 - 36, "캐슬 36칸 · 놓을 수 있는 칸 288", castle + "/" + free);
+  ok(!S.svsFree(-1, 0) && !S.svsFree(0, 18) && !S.svsFree(2.5, 3) && !S.svsFree("3", 3) && !S.svsFree(NaN, 1),
+     "격자 밖 · 소수 · 문자열 좌표는 칸이 아니다");
+  ok(!S.svsFree(6, 6) && !S.svsFree(11, 11) && S.svsFree(5, 6) && S.svsFree(12, 11), "캐슬 안에는 못 놓고 바로 옆은 놓는다");
+
+  // 자리 이름 — 성벽 넷은 시계 방향으로 번호가 붙는다
+  const w = (x, y) => plain(S.svsWhere(x, y));
+  ok(eq(w(6, 5), {kind: "wall", dir: "NE", row: 1, slot: 1}) && eq(w(11, 5), {kind: "wall", dir: "NE", row: 1, slot: 6}),
+     "북동 성벽 1줄: 1번이 북쪽 끝 · 6번이 동쪽 끝", JSON.stringify([w(6, 5), w(11, 5)]));
+  ok(eq(w(12, 6), {kind: "wall", dir: "SE", row: 1, slot: 1}) && eq(w(14, 11), {kind: "wall", dir: "SE", row: 3, slot: 6}),
+     "남동 성벽", JSON.stringify([w(12, 6), w(14, 11)]));
+  ok(eq(w(11, 12), {kind: "wall", dir: "SW", row: 1, slot: 1}) && eq(w(6, 13), {kind: "wall", dir: "SW", row: 2, slot: 6}),
+     "남서 성벽", JSON.stringify([w(11, 12), w(6, 13)]));
+  ok(eq(w(5, 11), {kind: "wall", dir: "NW", row: 1, slot: 1}) && eq(w(0, 6), {kind: "wall", dir: "NW", row: 6, slot: 6}),
+     "북서 성벽", JSON.stringify([w(5, 11), w(0, 6)]));
+  ok(eq(w(5, 5), {kind: "corner", dir: "N", row: 1, a: 1, b: 1}) && w(12, 5).dir === "E" && w(12, 12).dir === "S" && w(5, 12).dir === "W",
+     "모서리 넷은 북 · 동 · 남 · 서", JSON.stringify([w(5, 5), w(12, 5).dir, w(12, 12).dir, w(5, 12).dir]));
+  ok(eq(w(0, 0), {kind: "corner", dir: "N", row: 6, a: 6, b: 6}) && eq(w(3, 5), {kind: "corner", dir: "N", row: 3, a: 3, b: 1}),
+     "모서리의 줄 = 두 방향 거리 중 큰 쪽", JSON.stringify([w(0, 0), w(3, 5)]));
+  // 성벽마다 줄마다 번호가 1..6 으로 겹치지 않는다
+  {
+    const seen = {};
+    let bad = 0;
+    for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) {
+      if (!S.svsFree(x, y)) continue;
+      const p = S.svsWhere(x, y);
+      if (p.row !== S.svsRing(x, y)) bad++;
+      if (p.kind !== "wall") continue;
+      const k = p.dir + ":" + p.row + ":" + p.slot;
+      if (seen[k] || p.slot < 1 || p.slot > 6) bad++;
+      seen[k] = true;
+    }
+    ok(bad === 0 && Object.keys(seen).length === 4 * 6 * 6, "성벽 자리 144곳이 줄·번호로 하나씩 가려진다",
+       bad + "건 · " + Object.keys(seen).length + "곳");
+  }
+  // 포탑은 캐슬의 네 모서리 칸 — 북쪽 꼭짓점에 가장 가까운 칸이 북 포탑이다
+  const tur = d => plain(S.svsTurret(d));
+  ok(eq(tur("N"), [6, 6]) && eq(tur("E"), [11, 6]) && eq(tur("S"), [11, 11]) && eq(tur("W"), [6, 11]), "포탑 넷의 자리",
+     JSON.stringify(["N", "E", "S", "W"].map(tur)));
+  ok(["N", "E", "S", "W"].every(d => S.svsInCastle(...tur(d))), "포탑은 캐슬 안에 선다");
+}
+
+// ── 2. 행군 추정 — WoS Guru 지도 표시값 대조 ─────────────────────────────
+section("행군 추정 (WoS Guru 지도 표시값 대조)");
+{
+  // 버프 없음 10점은 전부 맞아야 한다
+  const miss0 = SVS_REF.filter(r => S.svsEst(r[0], r[1], 0) !== r[3]);
+  ok(miss0.length === 0, "버프 없음 10점이 전부 재현된다",
+     miss0.map(r => r[2] + " " + S.svsEst(r[0], r[1], 0) + "≠" + r[3]).join(" · "));
+  // 버프 구간은 ±1초 — 화면 문구가 그렇게 적는다
+  let worst = 0, n = 0, exact = 0;
+  const off = [];
+  for (const r of SVS_REF) REF_BUFFS.forEach((b, i) => {
+    const d = S.svsEst(r[0], r[1], b) - r[3 + i];
+    n++;
+    if (d === 0) exact++;
+    if (Math.abs(d) > worst) worst = Math.abs(d);
+    if (Math.abs(d) > 1) off.push(r[2] + " @" + b + "% " + (d > 0 ? "+" : "") + d);
+  });
+  ok(off.length === 0, "버프 10/25/55% 표시값이 전부 ±1초 안", off.join(" · "));
+  note("표시값 " + n + "개 중 정확히 일치 " + exact + "개 · 최대 오차 " + worst + "초");
+  ok(exact >= 30, "40개 중 30개 이상은 정확히 맞는다(근사가 무너지지 않았다)", String(exact));
+  // 1줄 여섯 자리 — 가운데가 가장 가깝고 좌우 대칭
+  const row1 = [6, 7, 8, 9, 10, 11].map(x => S.svsEst(x, 5, 0));
+  ok(eq(row1, ROW1), "성벽 1줄 여섯 자리 52·47·44·44·47·52", row1.join("/"));
+  // 네 방향 대칭 — 같은 거리면 같은 값
+  {
+    let bad = 0;
+    const n18 = S.svsN() - 1;
+    for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) {
+      const v = S.svsEst(x, y, 0);
+      if (v !== S.svsEst(n18 - x, y, 0) || v !== S.svsEst(x, n18 - y, 0) || v !== S.svsEst(y, x, 0)) bad++;
+    }
+    ok(bad === 0, "추정은 네 방향 대칭이다", bad + "칸");
+  }
+  // 멀수록 길고, 버프가 클수록 짧다
+  ok(S.svsEst(8, 5, 0) < S.svsEst(8, 4, 0) && S.svsEst(8, 4, 0) < S.svsEst(8, 0, 0), "멀수록 길다");
+  ok(S.svsEst(0, 0, 0) > S.svsEst(0, 0, 25) && S.svsEst(0, 0, 25) > S.svsEst(0, 0, 100), "버프가 클수록 짧다");
+  ok(S.svsEst(8, 5) === S.svsEst(8, 5, 0), "버프를 안 주면 0 으로 센다");
+  // 식 자체 — 상수가 data 에서 온다
+  ok(S.svsEst(3, 2, 40) === Math.round(S.SVS_T0 + S.SVS_K * S.svsDist(3, 2) / 1.4), "추정 = T0 + K × 거리 ÷ (1 + 버프)");
+  ok(near(S.svsDist(8, 5), Math.sqrt(0.5 * 0.5 + 3.5 * 3.5)), "거리는 칸 중심에서 캐슬 중심까지", String(S.svsDist(8, 5)));
+}
+
+// ── 3. 도시 놓기 · 옮기기 · 지우기 ───────────────────────────────────────
+section("도시");
+{
+  const st = S.svsNewState();
+  const a = S.svsAddCity(st, {x: 8, y: 5, side: "us", name: "  Alpha  ", tag: "ICE", lead: true});
+  ok(a && a.id === "c1" && a.name === "Alpha" && a.side === "us" && a.lead === true && a.march === null,
+     "도시를 놓는다 — 이름은 다듬고 실측은 비어 있다", JSON.stringify(a));
+  ok(S.svsMarch(st, a) === 44, "실측이 없으면 자리의 추정을 쓴다", String(S.svsMarch(st, a)));
+  a.march = 47;
+  ok(S.svsMarch(st, a) === 47, "실측을 넣으면 추정을 덮는다");
+  st.buff = 25;
+  ok(S.svsMarch(st, a) === 47, "실측이 있으면 버프 설정이 값을 안 바꾼다");
+  a.march = null;
+  ok(S.svsMarch(st, a) === 36, "실측이 없으면 버프가 추정에 든다", String(S.svsMarch(st, a)));
+  st.buff = 0;
+  ok(S.svsAddCity(st, {x: 8, y: 5, side: "en"}) === null, "같은 칸에 둘은 못 놓는다");
+  ok(S.svsAddCity(st, {x: 8, y: 8, side: "en"}) === null, "캐슬 안에는 못 놓는다");
+  ok(S.svsAddCity(st, {x: 18, y: 0, side: "en"}) === null, "격자 밖에는 못 놓는다");
+  ok(st.cities.length === 1 && st.seq === 1, "못 놓은 시도는 상태를 안 바꾼다", st.cities.length + "/" + st.seq);
+  const b = S.svsAddCity(st, {x: 12, y: 8, side: "en", name: "Bravo", march: "61.4", lead: false});
+  ok(b && b.side === "en" && b.march === 61 && b.lead === false, "상대 도시 · 실측은 정수 초로", JSON.stringify(b));
+  ok(S.svsAddCity(st, {x: 0, y: 0, side: "zz"}).side === "us", "모르는 편은 우리로 둔다");
+  ok(eq(plain(S.svsLeads(st, "us")).map(c => c.id), ["c1", "c3"]) && S.svsLeads(st, "en").length === 0,
+     "리더 목록은 편과 리더 표시로 거른다");
+  // 옮기기
+  ok(S.svsMoveCity(st, "c1", 8, 4) && a.x === 8 && a.y === 4, "빈 칸으로 옮긴다");
+  ok(!S.svsMoveCity(st, "c1", 12, 8) && !S.svsMoveCity(st, "c1", 7, 7) && !S.svsMoveCity(st, "zz", 1, 1) && a.y === 4,
+     "남의 칸 · 캐슬 · 없는 도시로는 못 옮긴다");
+  // 지우기 — 고른 목록에서도 빠진다
+  st.pick = ["c1", "c3"];
+  st.sync = {land: T0, stagger: 0, items: [{id: "c1", goal: T0, delta: null}, {id: "c3", goal: T0, delta: null}]};
+  ok(S.svsDelCity(st, "c1") && !S.svsCity(st, "c1") && eq(plain(st.pick), ["c3"]) && eq(plain(st.sync.items), [{id: "c3", goal: T0, delta: null}]),
+     "지우면 동시 도착 목록에서도 빠진다", JSON.stringify([st.pick, st.sync.items]));
+  ok(!S.svsDelCity(st, "c1"), "없는 도시를 지우면 false");
+  S.svsDrop(st, "c3");
+  ok(st.sync === null && st.pick.length === 0 && !!S.svsCity(st, "c3"), "svsDrop: 남은 리더가 없으면 동시 도착도 끝난다(도시는 그대로)");
+  S.svsDrop(st, "c3");
+  ok(st.sync === null, "svsDrop: 동시 도착이 없어도 안 죽는다");
+  // 상한
+  {
+    const big = S.svsNewState();
+    let n = 0;
+    for (let y = 0; y < 18 && n < S.SVS_CITY_MAX + 5; y++) for (let x = 0; x < 18 && n < S.SVS_CITY_MAX + 5; x++)
+      if (S.svsFree(x, y)) { S.svsAddCity(big, {x, y, side: "us"}); n++; }
+    ok(big.cities.length === S.SVS_CITY_MAX, "도시 수 상한", String(big.cities.length));
+  }
+  // 입력 다듬기
+  ok(S.svsMarchIn("") === null && S.svsMarchIn(null) === null && S.svsMarchIn("abc") === null && S.svsMarchIn(0) === null &&
+     S.svsMarchIn(-5) === null && S.svsMarchIn("52") === 52 && S.svsMarchIn(52.6) === 53 && S.svsMarchIn(99999) === S.SVS_MARCH_MAX,
+     "행군 입력: 비움·글자·0 이하는 비움, 숫자는 정수 초, 상한에서 자른다");
+  ok(S.svsText("  a \n\t b\u0000c  ", 16) === "a b c" && S.svsText("x".repeat(40), 16).length === 16 && S.svsText(123, 16) === "" && S.svsText(null, 16) === "",
+     "글자 입력: 제어 문자·겹친 공백을 걷고 길이를 자른다");
+}
+
+// ── 4. 랠리 — 집결 5분 + 행군 ────────────────────────────────────────────
+section("랠리 (집결 5분 + 행군)");
+function world() {
+  const st = S.svsNewState();
+  S.svsAddCity(st, {x: 8, y: 5, side: "us", name: "U44", march: 44});    // c1
+  S.svsAddCity(st, {x: 6, y: 4, side: "us", name: "U60", march: 60});    // c2
+  S.svsAddCity(st, {x: 12, y: 8, side: "en", name: "E50", march: 50});   // c3
+  S.svsAddCity(st, {x: 12, y: 9, side: "en", name: "Efar", march: 75});  // c4
+  S.svsAddCity(st, {x: 3, y: 3, side: "us", name: "Join", lead: false}); // c5 — 리더가 아니다
+  return st;
+}
+{
+  ok(S.SVS_GATHER === 300, "집결은 5분(300초) 고정", String(S.SVS_GATHER));
+  const st = world();
+  const r = S.svsTrigger(st, {city: "c3"}, T0);
+  ok(r && r.id === "r6" && r.side === "en" && r.city === "c3" && r.name === "E50" && r.t0 === T0 && r.march === 50,
+     "상대 리더를 누르면 그 순간부터 랠리가 선다", JSON.stringify(r));
+  ok(S.svsDepart(r) === T0 + sec(300) && S.svsLand(r) === T0 + sec(350), "출발 = 시작 + 300초 · 도착 = 출발 + 행군");
+  ok(S.svsPhase(r, T0) === "gather" && S.svsPhase(r, T0 + sec(299.9)) === "gather" && S.svsPhase(r, T0 + sec(300)) === "march" &&
+     S.svsPhase(r, T0 + sec(349.9)) === "march" && S.svsPhase(r, T0 + sec(350)) === "landed", "집결 → 행군 → 도착");
+  ok(S.svsStartFor(S.svsLand(r), 50) === T0, "도착 시각에서 거꾸로 세면 집결 시작이 나온다");
+  // 한 리더는 랠리를 한 번에 하나만 연다
+  ok(S.svsBusy(st, "c3", T0 + sec(10)) && S.svsTrigger(st, {city: "c3"}, T0 + sec(10)) === null && st.rallies.length === 1,
+     "도착 전에는 같은 리더로 또 못 연다");
+  ok(!S.svsBusy(st, "c3", T0 + sec(350)) && !!S.svsTrigger(st, {city: "c3"}, T0 + sec(350)), "도착한 뒤에는 다시 연다");
+  ok(S.svsTrigger(st, {city: "zz"}, T0) === null, "없는 도시로는 못 연다");
+  // 즉석 랠리 — 지도에 없는 리더
+  const q = S.svsTrigger(st, {side: "en", name: " Ghost ", march: "58"}, T0);
+  ok(q && q.city === null && q.name === "Ghost" && q.march === 58 && q.side === "en", "즉석 랠리 — 행군 시간만으로 선다", JSON.stringify(q));
+  ok(S.svsTrigger(st, {side: "en", name: "x", march: ""}, T0) === null, "즉석 랠리는 행군 시간이 있어야 한다");
+  // 취소
+  ok(S.svsCancel(st, q.id) && !S.svsRally(st, q.id) && !S.svsCancel(st, q.id), "취소하면 사라진다");
+}
+
+// ── 5. 카운터 ──────────────────────────────────────────────────────────
+// 상대 행군 50 · 간격 2. 우리 U44 는 상대가 건 뒤 50+2−44 = 8초에, U60 은 50+2−60 = −8초(이미 늦음)에 집결해야 한다.
+section("카운터");
+{
+  ok(S.SVS_GAP === 2, "간격 기본값 2초(우리가 고른 값 — 화면이 그렇게 적는다)", String(S.SVS_GAP));
+  const st = world();
+  const en = S.svsTrigger(st, {city: "c3"}, T0);
+  const rows = plain(S.svsCounter(st, en, T0));
+  ok(rows.length === 2 && eq(rows.map(w => [w.id, w.fold]), [["c1", false], ["c2", true]]),
+     "우리 리더만 · 간격을 맞출 수 있는 리더가 위(펴는 줄) · 상대가 건 순간 이미 늦은 리더는 아래(접는 줄)", rows.map(w => w.id + ":" + w.fold).join(","));
+  const u44 = rows.find(w => w.id === "c1"), u60 = rows.find(w => w.id === "c2");
+  ok(u44.start === T0 + sec(8) && near(u44.wait, 8), "U44: 상대가 건 뒤 (50 − 44 + 2) = 8초에 집결", u44.wait + "초");
+  ok(u60.start === T0 - sec(8) && near(u60.wait, -8), "U60: (50 − 60 + 2) = −8초 — 상대와 동시에 걸어도 늦다", u60.wait + "초");
+  ok(near(u44.ifNow, -6) && near(u60.ifNow, 10), "지금 집결하면: U44 는 상대보다 6초 먼저 · U60 은 10초 뒤", u44.ifNow + "/" + u60.ifNow);
+  ok(u44.state === "soon" && u60.state === "late", "상태: 8초 남음 = 곧 · 8초 지남 = 지남", u44.state + "/" + u60.state);
+  // 집결 5분은 양쪽이 같아서 식에서 사라진다 — 도착 기준으로 다시 세어도 같아야 한다
+  ok(u44.start + sec(300 + 44) === S.svsLand(en) + sec(2), "그 시각에 집결하면 상대 도착 2초 뒤에 도착한다");
+  // 시간이 흐르면
+  const at = t => plain(S.svsCounter(st, en, T0 + sec(t))).find(w => w.id === "c1");
+  ok(at(-30).state === "wait" && at(-2.01).state === "wait" && at(-2).state === "soon" && at(7.9).state === "soon" &&
+     at(8).state === "go" && at(10.9).state === "go" && at(11).state === "late",
+     "대기 → 곧(10초 전) → 지금(시각이 되고 3초) → 지남", [-30, -2, 7.9, 8, 10.9, 11].map(t => at(t).state).join(","));
+  ok(S.svsState(10.01) === "wait" && S.svsState(10) === "soon" && S.svsState(0.01) === "soon" && S.svsState(0) === "go" &&
+     S.svsState(-2.99) === "go" && S.svsState(-3) === "late", "상태 경계가 SVS_SOON · SVS_GO 를 따른다");
+  // 집결함 — 제때 누르면 +2.0, 1.5초 늦게 누르면 +3.5
+  const mine = S.svsTrigger(st, {city: "c1", vs: en.id}, T0 + sec(9.5));
+  ok(mine && mine.vs === en.id && mine.vsLand === S.svsLand(en) && near(S.svsDelta(mine), 3.5), "1.5초 늦게 집결하면 상대 도착 +3.5초",
+     String(S.svsDelta(mine)));
+  const done = plain(S.svsCounter(st, en, T0 + sec(20))).find(w => w.id === "c1");
+  ok(done.state === "done" && done.done === mine.id && near(done.delta, 3.5), "그 줄은 「집결함」과 실제 차이를 보인다", JSON.stringify(done));
+  // 다른 랠리를 들고 있는 리더
+  {
+    const s2 = world();
+    S.svsTrigger(s2, {city: "c1"}, T0 - sec(100));                 // U44 는 이미 자기 랠리 중
+    const e2 = S.svsTrigger(s2, {city: "c3"}, T0);
+    const row = plain(S.svsCounter(s2, e2, T0)).find(w => w.id === "c1");
+    ok(row.state === "busy" && row.done === null && row.fold === true, "다른 랠리 중인 리더는 busy — 집결 시각을 지나서 도착하는 랠리면 접는다", JSON.stringify([row.state, row.fold]));
+    ok(S.svsTrigger(s2, {city: "c1", vs: e2.id}, T0) === null, "그 리더로는 카운터를 못 연다");
+  }
+  // 간격을 바꾸면 그만큼 민다
+  st.gap = 5;
+  ok(near(plain(S.svsCounter(st, en, T0)).find(w => w.id === "c2").wait, -5), "간격 5초면 3초씩 늦춰진다");
+  st.gap = 2;
+
+  // 수기 보정 — 늦게 눌렀으면 시작을 당긴다. 이 랠리를 겨눈 우리 카운터의 차이도 같이 움직인다
+  S.svsNudge(st, en.id, -5, 0);
+  ok(en.t0 === T0 - sec(5) && S.svsLand(en) === T0 + sec(345) && mine.vsLand === S.svsLand(en) && near(S.svsDelta(mine), 8.5),
+     "상대 시작을 5초 당기면 우리 카운터는 +8.5초가 된다", String(S.svsDelta(mine)));
+  // 행군 보정 — 그 도시의 실측으로도 남는다
+  S.svsNudge(st, en.id, 0, 3);
+  ok(en.march === 53 && S.svsCity(st, "c3").march === 53 && near(S.svsDelta(mine), 5.5), "상대 행군 +3초 → 도시 실측도 53 · 차이 +5.5초",
+     en.march + "/" + S.svsCity(st, "c3").march + "/" + S.svsDelta(mine));
+  S.svsNudge(st, en.id, 0, -9999);
+  ok(en.march === 1, "행군 보정은 1초 아래로 안 내려간다", String(en.march));
+  ok(S.svsNudge(st, "zz", 1, 1) === null, "없는 랠리는 못 고친다");
+  // 상대 랠리를 취소하면 우리 랠리는 남고 겨눔만 풀린다
+  S.svsCancel(st, en.id);
+  ok(S.svsRally(st, mine.id) && mine.vs === null && mine.vsLand === null && S.svsDelta(mine) === null, "상대 랠리를 취소하면 겨눔이 풀린다");
+}
+
+// ── 5-1. 접는 줄 ───────────────────────────────────────────────────────
+// 상대 여섯이 한꺼번에 걸면 카드 여섯 장에 「다른 랠리 중」 · 「지남」만 스물 몇 줄이 깔린다(6 대 6 시뮬레이션에서 36줄 중 25줄).
+// 간격을 맞출 길이 없는 리더는 접는다. 다만 접힘은 **누가 눌러야 바뀌는 값**(시작 시각 · 랠리 · 기록)만 본다 —
+// 시간이 흘러서 줄이 접히면 누르려는 찰나에 버튼이 밀린다.
+section("접는 줄 (svsCounter 의 fold)");
+function worldF() {
+  const st = S.svsNewState();
+  S.svsAddCity(st, {x: 8, y: 5, side: "us", name: "U44", march: 44});    // c1  상대 E50 이 건 뒤 +8초
+  S.svsAddCity(st, {x: 6, y: 4, side: "us", name: "U48", march: 48});    // c2  +4초
+  S.svsAddCity(st, {x: 7, y: 4, side: "us", name: "U54", march: 54});    // c3  −2초 — 「지금」 구간 안(같이 걸면 된다)
+  S.svsAddCity(st, {x: 8, y: 4, side: "us", name: "U55", march: 55});    // c4  −3초 — 같이 걸어도 「지금」 구간을 넘긴다
+  S.svsAddCity(st, {x: 6, y: 3, side: "us", name: "U70", march: 70});    // c5  −18초
+  S.svsAddCity(st, {x: 12, y: 8, side: "en", name: "E50", march: 50});   // c6
+  S.svsAddCity(st, {x: 12, y: 9, side: "en", name: "E58", march: 58});   // c7
+  return st;
+}
+const sig = rows => rows.map(w => w.id + (w.fold ? "*" : "")).join(" ");   // 줄의 순서와 접힘 — "c3 c2 c1 c4* c5*"
+{
+  ok(S.SVS_GO === 3, "「지금」 구간 3초(우리가 고른 값)", String(S.SVS_GO));
+  // ① 상대가 건 순간에 이미 늦은 리더
+  {
+    const st = worldF(), en = S.svsTrigger(st, {city: "c6"}, T0);
+    const rows = plain(S.svsCounter(st, en, T0));
+    ok(sig(rows) === "c3 c2 c1 c4* c5*", "펴는 줄은 집결 시각이 이른 순 · 접는 줄은 덜 늦는 순", sig(rows));
+    ok(rows[0].state === "go" && rows[3].state === "late" && near(rows[0].wait, -2) && near(rows[3].wait, -3),
+       "경계: −2초(「지금」 구간 안)는 편다 · −3초(구간 끝)는 접는다", rows.map(w => w.wait + ":" + w.state).join(" "));
+    st.gap = 2.1;
+    ok(sig(plain(S.svsCounter(st, en, T0))) === "c4 c3 c2 c1 c5*", "간격을 0.1초 늘리면 −2.9초가 되어 펴진다(간격은 사람이 바꾸는 값이다)", sig(plain(S.svsCounter(st, en, T0))));
+  }
+  // ② 그 리더의 다른 랠리가 집결 시각(+3초)을 지나서 도착한다 — U44 의 집결 시각은 +8초, 구간 끝은 +11초
+  {
+    const tie = t => { const st = worldF(); S.svsTrigger(st, {city: "c1"}, T0 + sec(t)); return {st, en: S.svsTrigger(st, {city: "c6"}, T0)}; };
+    const a = tie(-333), b = tie(-333.1);           // U44 의 자기 랠리가 +11.0초 / +10.9초에 도착
+    const ra = plain(S.svsCounter(a.st, a.en, T0)).find(w => w.id === "c1"), rb = plain(S.svsCounter(b.st, b.en, T0)).find(w => w.id === "c1");
+    ok(ra.state === "busy" && ra.fold === true, "구간 끝(+11.0초)에 도착하는 랠리를 들고 있으면 접는다 — 누를 수 있는 순간이 없다", JSON.stringify([ra.state, ra.fold]));
+    ok(rb.state === "busy" && rb.fold === false, "0.1초 먼저(+10.9초) 도착하면 편 채로 둔다 — 지금은 랠리 중이지만 제때 풀린다", JSON.stringify([rb.state, rb.fold]));
+    ok(sig(plain(S.svsCounter(a.st, a.en, T0))) === "c3 c2 c1* c4* c5*", "접힌 줄 안에서도 덜 늦는 순(집결 시각이 늦은 리더가 앞)", sig(plain(S.svsCounter(a.st, a.en, T0))));
+    const rb2 = plain(S.svsCounter(b.st, b.en, T0 + sec(10.9))).find(w => w.id === "c1");
+    ok(rb2.state === "go" && rb2.fold === false, "그 랠리가 도착하면 그 줄은 「지금」이 된다(접힘은 그대로)", JSON.stringify([rb2.state, rb2.fold]));
+    // 묶어 둔 랠리가 도착하고, 기록으로 내려간 뒤에도 접힌 채다
+    const ra2 = plain(S.svsCounter(a.st, a.en, T0 + sec(11))).find(w => w.id === "c1");
+    ok(ra2.state === "late" && ra2.fold === true, "묶어 둔 랠리가 도착해도 접힌 채다(이제 누를 수 있는 칩이 된다)", JSON.stringify([ra2.state, ra2.fold]));
+    ok(S.svsExpire(a.st, T0 + sec(41)) && a.st.rallies.length === 1 && a.st.log.length === 1 && a.st.log[0].city === "c1",
+       "(전제) 그 랠리가 기록으로 내려갔다 — 기록이 도시를 들고 있다", JSON.stringify(a.st.log[0]));
+    const ra3 = plain(S.svsCounter(a.st, a.en, T0 + sec(41))).find(w => w.id === "c1");
+    ok(ra3.state === "late" && ra3.fold === true, "기록으로 내려간 뒤에도 접힌 채다 — 「그때 다른 데 묶여 있었다」를 기록에서 읽는다", JSON.stringify([ra3.state, ra3.fold]));
+  }
+  // 제때 못 누른 줄은 접지 않는다 — 시간이 흘러서 접히면 버튼이 밀린다
+  {
+    const st = worldF(), en = S.svsTrigger(st, {city: "c6"}, T0);
+    const late = plain(S.svsCounter(st, en, T0 + sec(60)));
+    ok(sig(late) === "c3 c2 c1 c4* c5*" && late.slice(0, 3).every(w => w.state === "late"), "아무도 안 눌렀으면 1분 뒤에도 줄은 그 자리다(전부 「지남」)", sig(late));
+    // 그 리더가 다른 랠리를 걸면(누른 것이다) 그때 접힌다
+    const e2 = S.svsTrigger(st, {city: "c7"}, T0 + sec(55));
+    const mine = S.svsTrigger(st, {city: "c1", vs: e2.id}, T0 + sec(61));
+    ok(!!mine && sig(plain(S.svsCounter(st, en, T0 + sec(61)))) === "c3 c2 c1* c4* c5*", "놓친 리더가 다른 상대에게 집결하면 이 카드에서는 접힌다", sig(plain(S.svsCounter(st, en, T0 + sec(61)))));
+    const there = plain(S.svsCounter(st, e2, T0 + sec(61))).find(w => w.id === "c1");
+    ok(there.state === "done" && there.fold === false, "겨눈 쪽 카드에서는 「집결함」 줄로 남는다", JSON.stringify([there.state, there.fold]));
+    S.svsCancel(st, mine.id);
+    ok(sig(plain(S.svsCounter(st, en, T0 + sec(62)))) === "c3 c2 c1 c4* c5*", "그 랠리를 취소하면 다시 펴진다");
+  }
+  // 집결해도 줄은 제자리 — 편 줄은 편 채로 · 접힌 리더는 접는 줄 안에서 「집결함」
+  {
+    const st = worldF(), en = S.svsTrigger(st, {city: "c6"}, T0);
+    S.svsTrigger(st, {city: "c2", vs: en.id}, T0 + sec(4));            // U48 — 제때
+    S.svsTrigger(st, {city: "c4", vs: en.id}, T0 + sec(5));            // U55 — 접힌 리더가 늦게라도
+    const rows = plain(S.svsCounter(st, en, T0 + sec(6)));
+    ok(sig(rows) === "c3 c2 c1 c4* c5*", "집결해도 순서 · 접힘은 그대로다", sig(rows));
+    const u48 = rows.find(w => w.id === "c2"), u55 = rows.find(w => w.id === "c4");
+    ok(u48.state === "done" && near(u48.delta, 2) && u55.state === "done" && near(u55.delta, 10), "제때 +2.0초 · 접힌 리더는 +10.0초로 「집결함」", u48.delta + "/" + u55.delta);
+    // 다른 상대의 카드에서는 그 둘이 묶인 리더다
+    const e2 = S.svsTrigger(st, {city: "c7"}, T0 + sec(6));
+    ok(sig(plain(S.svsCounter(st, e2, T0 + sec(6)))) === "c3 c1 c2* c4* c5*", "다른 상대의 카드: 랠리 중인 둘은 접힌다", sig(plain(S.svsCounter(st, e2, T0 + sec(6)))));
+  }
+  // 상대보다 먼저 도착한 카운터는 상대 카드보다 먼저 기록으로 내려간다 — 그래도 그 줄은 「집결함」이다
+  {
+    const st = world(), en = S.svsTrigger(st, {city: "c3"}, T0);
+    S.svsTrigger(st, {city: "c1", vs: en.id}, T0);                     // 8초 일찍 → 상대보다 6초 먼저 도착(T0+344)
+    ok(S.svsExpire(st, T0 + sec(375)) && st.rallies.length === 1 && st.rallies[0].id === en.id && st.log[0].vs === en.id && st.log[0].city === "c1",
+       "(전제) 우리 카운터가 먼저 기록으로 내려갔다 — 기록이 겨눈 랠리를 들고 있다", JSON.stringify(st.log[0]));
+    const row = plain(S.svsCounter(st, en, T0 + sec(375))).find(w => w.id === "c1");
+    ok(row.state === "done" && row.done === null && near(row.delta, -6) && row.fold === false, "그 줄은 「집결함 · −6.0초」 그대로다", JSON.stringify(row));
+    // 기록의 카운터는 **그 리더**의 것이다 — 같은 상대를 겨눈 기록이 있다고 다른 리더의 줄까지 「집결함」이 되면 안 된다
+    const other = plain(S.svsCounter(st, en, T0 + sec(375))).find(w => w.id === "c2");
+    ok(other.state === "late" && other.delta === null && other.done === null, "집결하지 않은 다른 리더의 줄은 그대로 「지남」이다(차이 값도 없다)", JSON.stringify([other.state, other.delta, other.done]));
+  }
+  // 집결하지 않은 줄에는 차이 값이 없다 — 0 이 들어가면 화면이 「+0.0초」를 적는다
+  {
+    const st = worldF(), en = S.svsTrigger(st, {city: "c6"}, T0);
+    S.svsTrigger(st, {city: "c2", vs: en.id}, T0 + sec(4));
+    const rows = plain(S.svsCounter(st, en, T0 + sec(5)));
+    ok(rows.filter(w => w.id !== "c2").every(w => w.delta === null && w.done === null) && near(rows.find(w => w.id === "c2").delta, 2),
+       "차이(delta)는 집결한 줄에만 있다", rows.map(w => w.id + ":" + w.delta).join(" "));
+  }
+  // 도시를 지우거나 리더 표시를 꺼도 남은 리더의 줄 · 접힘은 그대로다 — 기록 · 랠리가 없는 도시를 가리켜도 안 죽는다
+  {
+    const st = worldF(), en = S.svsTrigger(st, {city: "c6"}, T0), e2 = S.svsTrigger(st, {city: "c7"}, T0);
+    S.svsTrigger(st, {city: "c1", vs: e2.id}, T0 + sec(1));            // U44 는 E58 에 묶인다 → E50 카드에서 접힌다
+    ok(sig(plain(S.svsCounter(st, en, T0 + sec(1)))) === "c3 c2 c1* c4* c5*", "(전제) 다른 상대에게 간 U44 는 이 카드에서 접힌다", sig(plain(S.svsCounter(st, en, T0 + sec(1)))));
+    S.svsDelCity(st, "c2");
+    ok(sig(plain(S.svsCounter(st, en, T0 + sec(2)))) === "c3 c1* c4* c5*", "도시를 지우면 그 줄만 빠진다", sig(plain(S.svsCounter(st, en, T0 + sec(2)))));
+    S.svsCity(st, "c3").lead = false;
+    ok(sig(plain(S.svsCounter(st, en, T0 + sec(2)))) === "c1* c4* c5*", "리더 표시를 끄면 그 줄만 빠진다", sig(plain(S.svsCounter(st, en, T0 + sec(2)))));
+    S.svsDelCity(st, "c1");                                            // 랠리를 들고 있는 도시를 지운다 — 랠리는 남는다
+    ok(sig(plain(S.svsCounter(st, en, T0 + sec(3)))) === "c4* c5*" && st.rallies.length === 3, "랠리 중인 도시를 지워도 남은 줄은 그대로다(그 랠리는 남는다)", sig(plain(S.svsCounter(st, en, T0 + sec(3)))));
+    S.svsExpire(st, T0 + sec(376));                                    // U44 의 랠리(+345 도착)가 기록으로 — 없는 도시를 가리키는 기록
+    const back = S.svsClean(plain(st));
+    ok(st.log.length === 1 && st.log[0].city === "c1" && back.log[0].city === null && sig(plain(S.svsCounter(back, S.svsRally(back, en.id), T0 + sec(376)))) === "c4* c5*",
+       "없는 도시를 가리키는 기록은 다시 읽을 때 도시를 비운다 — 남은 줄은 그대로", JSON.stringify([st.log[0].city, back.log[0].city]));
+  }
+  // 아무 순서로나 눌러 본다(씨앗 고정) — 줄의 순서와 접힘은 ① 시간만 흘러서는 ② 랠리가 기록으로 내려가서는 ③ 그 카드에서 [집결함] 을 눌러서는
+  // ④ 저장했다 읽어서는 안 바뀐다. 손으로 고른 시나리오가 안 밟는 조합(연달아 여는 랠리 · 취소 · 보정 · 즉석 랠리 · 소수 간격)을 훑는다
+  {
+    let seed = 20261114;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, ri = n => Math.floor(rnd() * n);
+    const cards = (st, now) => Object.fromEntries(st.rallies.filter(r => r.side === "en").map(r => [r.id, sig(plain(S.svsCounter(st, r, now)))]));
+    const bad = [], ops = {trig: 0, adhoc: 0, press: 0, cancel: 0, nudge: 0, expire: 0, folded: 0};
+    for (let it = 0; it < 250; it++) {
+      const st = S.svsNewState();
+      st.gap = [0, 2, 2.5, 5, 10][ri(5)];
+      let now = T0;
+      for (let i = 0, n = 4 + ri(4); i < n; i++) S.svsAddCity(st, {x: i, y: ri(5), side: i % 2 ? "en" : "us", name: "L" + i, march: 30 + ri(60)});
+      for (let step = 0; step < 30; step++) {
+        const op = ri(10), en = S.svsLeads(st, "en"), live = st.rallies.filter(r => r.side === "en");
+        if (op < 2) { if (S.svsTrigger(st, {city: en[ri(en.length)].id}, now)) ops.trig++; }
+        else if (op === 2) { S.svsTrigger(st, {side: "en", name: "adhoc", march: 30 + ri(60)}, now); ops.adhoc++; }
+        else if (op < 5 && live.length) {
+          const e = live[ri(live.length)], rows = S.svsCounter(st, e, now), w = rows[ri(rows.length)], was = sig(plain(rows));
+          if (w && S.svsTrigger(st, {city: w.id, vs: e.id}, now)) {
+            ops.press++;
+            const is = sig(plain(S.svsCounter(st, e, now)));
+            if (is !== was) bad.push("③ 눌러서 바뀜 " + was + " → " + is);
+          }
+        }
+        else if (op === 5 && st.rallies.length) { S.svsCancel(st, st.rallies[ri(st.rallies.length)].id); ops.cancel++; }
+        else if (op === 6 && st.rallies.length) { S.svsNudge(st, st.rallies[ri(st.rallies.length)].id, [-5, -1, 1, 5][ri(4)], ri(3) ? 0 : [-1, 1][ri(2)]); ops.nudge++; }
+        else now += sec(ri(4) ? ri(30) : ri(200));
+        const a = cards(st, now);
+        ops.folded += Object.values(a).filter(s => s.includes("*")).length;
+        now += sec(ri(120));
+        const b = cards(st, now);
+        for (const k in a) if (a[k] !== b[k]) bad.push("① 시간만으로 바뀜 " + a[k] + " → " + b[k]);
+        if (S.svsExpire(st, now)) ops.expire++;
+        const c = cards(st, now);
+        for (const k in c) if (c[k] !== a[k]) bad.push("② 기록으로 내려가며 바뀜 " + a[k] + " → " + c[k]);
+        const d = cards(S.svsClean(plain(st)), now);
+        for (const k in c) if (c[k] !== d[k]) bad.push("④ 다시 읽으며 바뀜 " + c[k] + " → " + d[k]);
+      }
+    }
+    ok(bad.length === 0, "아무 순서로 눌러도(250판 × 30수) 줄의 순서 · 접힘은 시간 · 기록 · 그 카드의 [집결함] · 다시 읽기로 안 바뀐다", bad.length + "건 — " + bad.slice(0, 3).join(" | "));
+    ok(ops.press > 300 && ops.expire > 300 && ops.cancel > 200 && ops.nudge > 200 && ops.adhoc > 200 && ops.folded > 1000,
+       "(전제) 그 훑기가 헛돌지 않았다 — 누르기 · 기록 · 취소 · 보정 · 즉석 랠리 · 접힌 카드를 실제로 밟았다", JSON.stringify(ops));
+  }
+  // 시간만 흘려 본다 — 아무도 안 누르는 동안 줄의 순서와 접힘은 한 번도 안 바뀐다
+  {
+    const st = worldF();
+    S.svsTrigger(st, {city: "c5"}, T0 - sec(200));      // U70 도착 +170
+    S.svsTrigger(st, {city: "c1"}, T0 - sec(335));      // U44 도착 +9  — E50 의 구간 끝(+11) 전에 풀린다
+    S.svsTrigger(st, {city: "c2"}, T0 - sec(330));      // U48 도착 +18 — E50(+7) · E58(+18) 둘 다 못 간다
+    const e1 = S.svsTrigger(st, {city: "c6"}, T0), e2 = S.svsTrigger(st, {city: "c7"}, T0 + sec(3));
+    const first = {[e1.id]: sig(plain(S.svsCounter(st, e1, T0 + sec(3)))), [e2.id]: sig(plain(S.svsCounter(st, e2, T0 + sec(3))))};
+    ok(first[e1.id] === "c3 c1 c2* c4* c5*" && first[e2.id] === "c4 c3 c1 c2* c5*", "(전제) 두 카드의 처음 모양", first[e1.id] + " / " + first[e2.id]);
+    const seen = new Set(), moved = [];
+    let steps = 0;
+    for (let t = 3; t < 400; t += 0.7) {                // E50 카드는 +380초, E58 카드는 +391초에 내려간다
+      const now = T0 + sec(t);
+      S.svsExpire(st, now);
+      for (const id of [e1.id, e2.id]) {
+        const en = S.svsRally(st, id);
+        if (!en) continue;
+        const rows = plain(S.svsCounter(st, en, now));
+        rows.forEach(w => seen.add(id + ":" + w.id + ":" + w.state));
+        if (sig(rows) !== first[id]) moved.push(t.toFixed(1) + "초 " + id + " " + sig(rows));
+        steps++;
+      }
+    }
+    ok(moved.length === 0, "시간이 흘러도 줄의 순서 · 접힘이 안 바뀐다(" + steps + "번 훑음)", moved.slice(0, 3).join(" | "));
+    // 헛돌지 않았는지 — 그사이 상태는 실제로 바뀌었고, 랠리는 기록으로 내려갔다
+    ok(["busy", "go", "late"].every(s => seen.has(e1.id + ":c1:" + s)) && ["busy", "late"].every(s => seen.has(e2.id + ":c2:" + s)) &&
+       ["busy", "soon", "go", "late"].every(s => seen.has(e2.id + ":c1:" + s)),
+       "(전제) 훑는 동안 줄의 상태는 실제로 바뀌었다", [...seen].filter(k => /:c[12]:/.test(k)).join(" "));
+    ok(st.rallies.length === 0 && st.log.length === 5 && st.log.every(g => typeof g.city === "string"), "(전제) 다섯 랠리가 전부 기록으로 내려갔다", String(st.log.length));
+  }
+}
+
+// ── 5-2. 카운터 가능 표 ─────────────────────────────────────────────────
+// 전투 전에 보는 표. 양쪽 집결이 같은 5분이라 "상대가 건 뒤 몇 초" 는 행군 차이 + 간격뿐이다.
+section("카운터 가능 표 (svsMatrix)");
+{
+  const st = world();                                  // 우리 U44 · U60 (+ 리더가 아닌 Join) / 상대 E50 · Efar 75
+  const mx = plain(S.svsMatrix(st));
+  ok(eq(mx.us.map(c => [c.id, c.march, c.est]), [["c1", 44, false], ["c2", 60, false]]) && eq(mx.en.map(c => [c.id, c.march, c.est]), [["c3", 50, false], ["c4", 75, false]]),
+     "행 = 우리 리더 · 열 = 상대 리더 · 리더가 아닌 도시는 없다", JSON.stringify([mx.us, mx.en]));
+  ok(eq(mx.cells, [[{wait: 8, state: "soon", best: 2}, {wait: 33, state: "wait", best: 2}],
+                   [{wait: -8, state: "late", best: 10}, {wait: 17, state: "wait", best: 2}]]),
+     "칸 = 상대 행군 − 우리 행군 + 간격 · 가장 빨라도 max(간격, 우리 행군 − 상대 행군)", JSON.stringify(mx.cells));
+  // 표의 칸은 그 상대가 실제로 랠리를 건 순간의 카운터 줄과 같아야 한다 — 표와 트래커가 다른 산수를 하면 안 된다
+  {
+    const bad = [];
+    const big = worldF();
+    S.svsAddCity(big, {x: 13, y: 8, side: "en", name: "E40", march: 40});
+    S.svsAddCity(big, {x: 13, y: 9, side: "en", name: "E66", march: 66});
+    for (const gap of [0, 2, 2.5, 10]) {
+      big.gap = gap;
+      const m = plain(S.svsMatrix(big));
+      m.en.forEach((e, j) => {
+        const s2 = S.svsClean(plain(big));
+        const en = S.svsTrigger(s2, {city: e.id}, T0);
+        const rows = plain(S.svsCounter(s2, en, T0));
+        m.us.forEach((u, i) => {
+          const c = m.cells[i][j], w = rows.find(x => x.id === u.id);
+          if (!near((w.start - T0) / 1000, c.wait) || w.state !== c.state || w.fold !== (c.state === "late") || !near(c.best, Math.max(gap, w.ifNow)))
+            bad.push(gap + ":" + u.name + "→" + e.name + " " + JSON.stringify(c) + " vs " + JSON.stringify([w.start - T0, w.state, w.fold, w.ifNow]));
+        });
+      });
+    }
+    ok(bad.length === 0, "표의 칸 = 그 상대가 건 순간의 카운터 줄(집결 시각 · 상태 · 접힘 · 가장 빠른 도착) — 간격 넷 × 20칸", bad.slice(0, 2).join(" | "));
+    big.gap = 2;
+    const m = plain(S.svsMatrix(big));
+    ok(eq(m.us.map(c => c.march), [44, 48, 54, 55, 70]) && eq(m.en.map(c => c.march), [40, 50, 58, 66]), "둘 다 행군이 짧은 순", JSON.stringify([m.us.map(c => c.march), m.en.map(c => c.march)]));
+  }
+  // 실측이 없는 리더는 추정을 쓰고 그렇게 표시한다 — 버프는 추정에만 든다
+  S.svsAddCity(st, {x: 6, y: 5, side: "us", name: "Uest"});             // c6 — 추정 52초
+  ok(eq(plain(S.svsMatrix(st)).us.map(c => [c.id, c.march, c.est]), [["c1", 44, false], ["c6", 52, true], ["c2", 60, false]]), "실측이 없으면 추정(52초)을 쓰고 est 로 표시한다",
+     JSON.stringify(plain(S.svsMatrix(st)).us));
+  st.buff = 25;
+  ok(eq(plain(S.svsMatrix(st)).us.map(c => [c.id, c.march]), [["c6", 43], ["c1", 44], ["c2", 60]]), "버프 25%: 추정만 43초로 줄고 순서도 따라간다");
+  st.buff = 0;
+  // 간격
+  st.gap = 10;
+  {
+    const m = plain(S.svsMatrix(st)), u60 = m.cells[m.us.findIndex(c => c.id === "c2")][0];
+    ok(eq(u60, {wait: 0, state: "go", best: 10}), "간격 10초: U60 → E50 은 0초 — 건 순간 같이 눌러야 하는 자리(go)", JSON.stringify(u60));
+  }
+  st.gap = 0;
+  ok(eq(plain(S.svsMatrix(st)).cells[0][0], {wait: 6, state: "soon", best: 0}), "간격 0초: 가장 빠른 도착은 +0초(같은 순간)", JSON.stringify(plain(S.svsMatrix(st)).cells[0][0]));
+  // 한쪽이 비면 빈 표
+  ok(eq(plain(S.svsMatrix(S.svsNewState())), {us: [], en: [], cells: []}), "리더가 없으면 빈 표");
+  {
+    const s2 = S.svsNewState();
+    S.svsAddCity(s2, {x: 8, y: 5, side: "us", name: "A", march: 44});
+    ok(eq(plain(S.svsMatrix(s2)).cells, [[]]) && plain(S.svsMatrix(s2)).en.length === 0, "상대 리더가 없으면 행만 있고 칸이 없다");
+  }
+}
+
+// ── 5-3. 캐슬 도착 순서 — 연집 · 카운터 · 역카운터 ──────────────────────────
+// 전략(사용자 설명 2026-11-15): 상대가 연집으로 건다 → 우리 다른 리더가 카운터 → 상대가 역카운터 → 우리가 다시 카운터 … 가 이어진다.
+// 이름은 전부 도착 순서로만 붙는다. 손으로 센 시나리오(worldF · 간격 2초):
+//   r8  E50   T0 에 검      → 도착 +350      상대 연집 1/2 (맨 앞)
+//   r9  E58   T0+1 에 검    → 도착 +359      상대 연집 2/2 · 앞 도착 +9
+//   r10 U48   T0+13 에 집결 → 도착 +361      카운터 · 앞 도착 +2        (359 + 2 − 348 = 13)
+//   r11 Ghost T0+24 · 행군 45 → 도착 +369    역카운터 · 앞 도착 +8
+//   r12 U44   T0+27 에 집결 → 도착 +371      카운터 · 앞 도착 +2        (369 + 2 − 344 = 27)
+section("캐슬 도착 순서 (svsChain)");
+function chainWorld(upTo) {
+  const st = worldF();
+  const r8 = S.svsTrigger(st, {city: "c6"}, T0);
+  const r9 = upTo >= 9 ? S.svsTrigger(st, {city: "c7"}, T0 + sec(1)) : null;
+  const r10 = upTo >= 10 ? S.svsTrigger(st, {city: "c2", vs: r9.id}, T0 + sec(13)) : null;
+  const r11 = upTo >= 11 ? S.svsTrigger(st, {side: "en", name: "Ghost", march: 45}, T0 + sec(24)) : null;
+  const r12 = upTo >= 12 ? S.svsTrigger(st, {city: "c1", vs: r11.id}, T0 + sec(27)) : null;
+  return {st, r8, r9, r10, r11, r12};
+}
+const chainSig = ch => ch.items.map(x => x.id + ":" + x.side + ":" + x.role + ":" + x.pos + "/" + x.of + ":" + (x.since == null ? "-" : x.since) + ":" + (x.next ? x.next.id + "+" + x.nextGap : "-")).join(" | ");
+{
+  ok(eq(plain(S.svsChain(S.svsNewState()).items), []) && S.svsChain(S.svsNewState()).bare === null && S.svsChain(S.svsNewState()).covered === 0, "랠리가 없으면 빈 순서 · 경고 없음");
+  {
+    const w = chainWorld(8), ch = S.svsChain(w.st);
+    ok(ch.items.length === 1 && ch.items[0].role === "open" && ch.items[0].of === 1 && ch.items[0].since === null && ch.items[0].next === null &&
+       ch.bare && ch.bare.items.length === 1 && ch.bare.items[0].id === "r8" && ch.covered === 0,
+       "상대 랠리 하나: 맨 앞 · 받는 우리 랠리 없음(bare)", chainSig(ch));
+  }
+  {
+    const w = chainWorld(12), before = JSON.stringify(w.st), ch = S.svsChain(w.st);
+    ok(w.r8.id === "r8" && w.r12.id === "r12" && [w.r8, w.r9, w.r10, w.r11, w.r12].map(r => (S.svsLand(r) - T0) / 1000).join() === "350,359,361,369,371",
+       "(전제) 다섯 랠리의 도착이 +350 · +359 · +361 · +369 · +371", [w.r8, w.r9, w.r10, w.r11, w.r12].map(r => (S.svsLand(r) - T0) / 1000).join());
+    ok(chainSig(ch) === "r8:en:open:1/2:-:r10+11 | r9:en:chain:2/2:9:r10+2 | r10:us:counter:1/1:2:r11+8 | r11:en:recounter:1/1:8:r12+2 | r12:us:counter:1/1:2:-",
+       "연집 2 → 카운터 → 역카운터 → 카운터: 역할 · 연집 자리 · 앞 도착과의 차이 · 뒤따르는 반대편 도착", chainSig(ch));
+    ok(ch.waves.length === 4 && ch.waves.map(v => v.side + v.items.length).join() === "en2,us1,en1,us1" && ch.waves[0].gapLast === 2 && ch.waves[0].gapFirst === 11 && ch.waves[3].next === null,
+       "묶음 넷 — 상대 연집의 마지막 도착 뒤 2초 · 첫 도착 뒤 11초에 우리 도착", ch.waves.map(v => v.side + v.items.length + ":" + v.gapLast + "/" + v.gapFirst).join());
+    ok(ch.bare === null && ch.covered === 2 && ch.sumLast === 4 && ch.sumFirst === 13 && ch.multi === true,
+       "맨 뒤가 우리라 경고 없음 · 상대 도착 뒤 우리 도착까지 합계 4초(첫 도착부터 세면 13초)", [ch.covered, ch.sumLast, ch.sumFirst, ch.multi].join("/"));
+    ok(ch.by.r11 === ch.items[3] && ch.by.r8.next === ch.by.r10 && ch.by.zz === undefined && !("constructor" in ch.by), "by 로 랠리 하나의 자리를 찾는다(원형 없는 표)");
+    ok(JSON.stringify(w.st) === before, "svsChain 은 상태를 고치지 않는다");
+    // 합계는 순서의 「카운터」 줄에 적힌 +N초를 더한 값과 같다 — 화면에서 사람이 그렇게 검산한다
+    ok(ch.items.filter(x => x.role === "counter").reduce((s, x) => s + x.since, 0) === ch.sumLast, "합계 = 카운터 줄의 「앞 도착과의 차이」를 더한 값");
+  }
+  {
+    // 역카운터가 들어온 순간 — 맨 뒤가 상대다
+    const w = chainWorld(11), ch = S.svsChain(w.st);
+    ok(ch.bare && ch.bare.items.map(x => x.id).join() === "r11" && ch.covered === 1 && ch.sumLast === 2 && ch.sumFirst === 11 && ch.by.r10.next.id === "r11" && ch.by.r11.next === null,
+       "역카운터가 들어오면 그 랠리가 bare — 합계는 받은 묶음만 센다", chainSig(ch));
+    // 그 역카운터를 취소하면 다시 맨 뒤가 우리
+    S.svsCancel(w.st, "r11");
+    ok(S.svsChain(w.st).bare === null && S.svsChain(w.st).by.r10.next === null, "역카운터를 취소하면 경고가 사라진다");
+  }
+  {
+    // 연집으로 끝나는 순서 — 맨 뒤 묶음 전체가 bare
+    const w = chainWorld(9), ch = S.svsChain(w.st);
+    ok(ch.bare && ch.bare.items.map(x => x.id).join() === "r8,r9" && ch.covered === 0 && ch.sumLast === 0 && ch.multi === false && ch.items.every(x => x.next === null),
+       "상대 연집만 있으면 묶음 전체가 bare · 합계 0", chainSig(ch));
+    // 연집 사이(첫 도착 뒤 · 둘째 도착 앞)에 우리 랠리가 끼면 묶음이 갈린다 — U44 가 +352 에 도착
+    S.svsTrigger(w.st, {city: "c1", vs: "r8"}, T0 + sec(8));
+    const c2 = S.svsChain(w.st);
+    ok(chainSig(c2) === "r8:en:open:1/1:-:r10+2 | r10:us:counter:1/1:2:r9+7 | r9:en:recounter:1/1:7:-" && c2.bare.items[0].id === "r9" && c2.multi === false,
+       "연집의 첫 도착만 받으면 둘째 도착은 그 카운터를 받는 역카운터가 된다(도착 순서 그대로)", chainSig(c2));
+  }
+  {
+    // 같은 순간이면 상대가 먼저 — 간격 0 으로 제때 누른 카운터는 「받는 랠리 +0」 이다. 0.1초라도 먼저 도착하면 순서가 뒤집힌다
+    const st = worldF(); st.gap = 0;
+    const en = S.svsTrigger(st, {city: "c6"}, T0), us = S.svsTrigger(st, {city: "c1", vs: en.id}, T0 + sec(6));
+    ok(S.svsLand(us) === S.svsLand(en) && chainSig(S.svsChain(st)) === "r8:en:open:1/1:-:r9+0 | r9:us:counter:1/1:0:-", "같은 순간에 도착하면 상대 → 우리 순", chainSig(S.svsChain(st)));
+    S.svsNudge(st, us.id, -0.1, 0);
+    ok(chainSig(S.svsChain(st)) === "r9:us:open:1/1:-:r8+0.1 | r8:en:recounter:1/1:0.1:-" && S.svsChain(st).bare.items[0].id === "r8", "우리가 0.1초 먼저 도착하면 상대 도착이 맨 뒤다(받는 랠리 없음)", chainSig(S.svsChain(st)));
+    // 동률 규칙은 랠리가 걸린 순서와 무관하다 — 우리 랠리가 목록에서 앞에 있어도(먼저 걸었어도) 같은 순간이면 상대가 먼저다
+    const s2 = worldF();
+    const u2 = S.svsTrigger(s2, {city: "c1"}, T0 + sec(6)), e2 = S.svsTrigger(s2, {city: "c6"}, T0);
+    ok(s2.rallies[0] === u2 && S.svsLand(u2) === S.svsLand(e2) && chainSig(S.svsChain(s2)) === "r9:en:open:1/1:-:r8+0 | r8:us:counter:1/1:0:-", "우리 랠리를 먼저 걸었어도 같은 순간에 도착하면 상대 → 우리 순", chainSig(S.svsChain(s2)));
+  }
+  {
+    // 셋 이상 이어지는 묶음 — 「앞 도착과의 차이」는 **바로 앞** 도착과의 차이다(묶음의 첫 도착부터 센 값이 아니다).
+    // 둘짜리 묶음으로만 재면 둘이 같아서 이 검사가 헛돈다(독립 검증이 그 변형을 심어 통과시켰다)
+    const st = worldF();
+    S.svsTrigger(st, {city: "c6"}, T0);                                   // r8  상대 +350
+    S.svsTrigger(st, {city: "c7"}, T0 + sec(1));                          // r9  상대 +359
+    S.svsTrigger(st, {side: "en", name: "Ghost", march: 45}, T0 + sec(16));   // r10 상대 +361
+    S.svsTrigger(st, {city: "c2"}, T0 + sec(15));                         // r11 우리 +363
+    S.svsTrigger(st, {city: "c3"}, T0 + sec(16));                         // r12 우리 +370
+    S.svsTrigger(st, {city: "c1"}, T0 + sec(20.5));                       // r13 우리 +364.5
+    const ch = S.svsChain(st);
+    ok(chainSig(ch) === "r8:en:open:1/3:-:r11+13 | r9:en:chain:2/3:9:r11+4 | r10:en:chain:3/3:2:r11+2 | r11:us:counter:1/3:2:- | r13:us:chain:2/3:1.5:- | r12:us:chain:3/3:5.5:-",
+       "셋씩 이어지는 묶음: 셋째 줄의 차이는 둘째 도착부터 센다(상대 9 · 2 / 우리 1.5 · 5.5)", chainSig(ch));
+    ok(ch.waves.length === 2 && ch.waves[0].gapLast === 2 && ch.waves[0].gapFirst === 13 && ch.sumLast === 2 && ch.sumFirst === 13 && ch.multi === true && ch.bare === null,
+       "셋짜리 상대 연집: 마지막 도착 뒤 2초 · 첫 도착 뒤 13초", [ch.waves[0].gapLast, ch.waves[0].gapFirst, ch.sumLast, ch.sumFirst].join("/"));
+  }
+  {
+    // 우리 랠리만 — 경고도 합계도 없다. 우리 둘이 이어 도착하면 연집
+    const st = worldF();
+    S.svsTrigger(st, {city: "c1"}, T0); S.svsTrigger(st, {city: "c2"}, T0);
+    const ch = S.svsChain(st);
+    ok(chainSig(ch) === "r8:us:open:1/2:-:- | r9:us:chain:2/2:4:-" && ch.bare === null && ch.covered === 0, "우리 랠리만 있으면 경고 없음 — 이어 도착하면 우리 연집", chainSig(ch));
+  }
+  {
+    // 도착한 랠리는 KEEP 초 동안 순서에 남고, 기록으로 내려가면 빠진다 — 남은 랠리의 자리가 다시 매겨진다
+    const w = chainWorld(12);
+    ok(!S.svsExpire(w.st, T0 + sec(379.9)) && S.svsChain(w.st).items.length === 5, "도착 +30초 전에는 순서에 남는다");
+    ok(S.svsExpire(w.st, T0 + sec(380)) && chainSig(S.svsChain(w.st)) === "r9:en:open:1/1:-:r10+2 | r10:us:counter:1/1:2:r11+8 | r11:en:recounter:1/1:8:r12+2 | r12:us:counter:1/1:2:-",
+       "첫 랠리가 기록으로 내려가면 다음 랠리가 맨 앞이 된다", chainSig(S.svsChain(w.st)));
+    // 저장했다가 다시 읽어도 같은 순서다
+    ok(chainSig(S.svsChain(S.svsClean(plain(w.st)))) === chainSig(S.svsChain(w.st)), "svsClean 으로 다시 읽어도 순서가 같다");
+  }
+}
+
+// ── 5-4. 연집 카운터 — 같은 상대 랠리를 받는 둘째 리더부터는 연집 간격만큼 뒤를 겨눈다 ────
+// worldF 의 E50(T0 에 검 · 도착 +350) · 간격 2초. 첫 카운터 집결 시각: U44 +8 · U48 +4 · U54 −2 · U55 −3(접힘) · U70 −18(접힘).
+section("연집 카운터 (연집 간격)");
+{
+  const row = (st, en, t, id) => plain(S.svsCounter(st, en, T0 + sec(t))).find(w => w.id === id);
+  {
+    // 연집 간격 0(기본) — 몇 명이 걸든 전원이 같은 순간을 겨눈다(예전 동작 그대로)
+    const st = worldF(), en = S.svsTrigger(st, {city: "c6"}, T0);
+    const s0 = sig(plain(S.svsCounter(st, en, T0)));
+    S.svsTrigger(st, {city: "c2", vs: en.id}, T0 + sec(4));
+    ok(st.stagger === 0 && S.svsAimed(st, en) === 1 && S.svsAimOff(st, en) === 2 && row(st, en, 4, "c1").start === T0 + sec(8) && sig(plain(S.svsCounter(st, en, T0 + sec(4)))) === s0,
+       "연집 간격 0 이면 카운터를 걸어도 남은 줄의 집결 시각이 그대로다", row(st, en, 4, "c1").start - T0 + "ms");
+  }
+  {
+    const st = worldF(); st.stagger = 1.5;
+    const en = S.svsTrigger(st, {city: "c6"}, T0);
+    const s0 = sig(plain(S.svsCounter(st, en, T0)));
+    ok(s0 === "c3 c2 c1 c4* c5*" && S.svsAimed(st, en) === 0 && S.svsAimOff(st, en) === 2 && row(st, en, 0, "c1").start === T0 + sec(8),
+       "아무도 안 걸었으면 연집 간격이 있어도 첫 카운터는 간격만(+2초)", s0 + " / " + S.svsAimOff(st, en));
+    const first = S.svsTrigger(st, {city: "c2", vs: en.id}, T0 + sec(4));
+    const c1 = row(st, en, 4, "c1"), c3 = row(st, en, 4, "c3"), c4 = row(st, en, 4, "c4");
+    ok(S.svsAimed(st, en) === 1 && S.svsAimOff(st, en) === 3.5 && c1.start === T0 + sec(9.5) && near(c1.wait, 5.5) && c3.start === T0 - sec(0.5),
+       "하나 걸면 남은 줄은 1.5초씩 밀린다 — U44 는 +9.5초에 집결", [c1.start - T0, c3.start - T0].join("/"));
+    ok(c1.start + sec(300 + 44) === S.svsLand(en) + sec(3.5), "그 시각에 집결하면 상대 도착 3.5초 뒤(첫 카운터 1.5초 뒤)에 도착한다");
+    ok(sig(plain(S.svsCounter(st, en, T0 + sec(4)))) === s0 && c4.fold === true,
+       "밀려도 줄의 순서와 접힘은 그대로다 — 접힘은 첫 카운터 자리(간격만)로 정한다. U55 는 밀린 자리(−1.5초)면 「지금」 구간이지만 접힌 채다", sig(plain(S.svsCounter(st, en, T0 + sec(4)))));
+    ok(row(st, en, 4, "c2").state === "done" && near(row(st, en, 4, "c2").delta, 2) && near(row(st, en, 4, "c1").ifNow, -2),
+       "집결한 줄의 차이 · 「지금 집결하면」 은 그대로 상대 도착 기준이다(밀리지 않는다)", JSON.stringify([row(st, en, 4, "c2").delta, row(st, en, 4, "c1").ifNow]));
+    // 둘째도 걸면 셋째 자리는 간격 + 2 × 연집 간격
+    const second = S.svsTrigger(st, {city: "c1", vs: en.id}, T0 + sec(9.5));
+    ok(near(S.svsDelta(second), 3.5) && S.svsAimed(st, en) === 2 && S.svsAimOff(st, en) === 5 && row(st, en, 9.5, "c3").start === T0 + sec(1) &&
+       sig(plain(S.svsCounter(st, en, T0 + sec(9.5)))) === s0, "둘째가 걸면(+3.5초 도착) 셋째 자리는 +5초 — 순서 · 접힘 그대로", S.svsAimOff(st, en) + " / " + sig(plain(S.svsCounter(st, en, T0 + sec(9.5)))));
+    // 도착 순서로 보면 우리 연집 1/2 · 2/2
+    ok(chainSig(S.svsChain(st)) === "r8:en:open:1/1:-:r9+2 | r9:us:counter:1/2:2:- | r10:us:chain:2/2:1.5:-", "도착 순서: 카운터 둘이 1.5초 간격의 우리 연집으로 선다", chainSig(S.svsChain(st)));
+    // 하나를 취소하면 그만큼 당겨진다
+    S.svsCancel(st, first.id);
+    ok(S.svsAimed(st, en) === 1 && row(st, en, 10, "c3").start === T0 - sec(0.5) && sig(plain(S.svsCounter(st, en, T0 + sec(10)))) === s0, "카운터 하나를 취소하면 남은 줄이 1.5초 당겨진다");
+  }
+  {
+    // 자리는 상대 도착 기준이다 — 앞 카운터를 늦게 눌렀어도 다음 자리는 그 도착을 따라가지 않는다(독립 검증 F1).
+    // 그래서 둘째 자리의 랠리가 첫 카운터보다 먼저 도착할 수 있고, 화면은 「연집 N번째」가 아니라 「N번째 자리」라고 적는다
+    const st = worldF(); st.stagger = 1.5;
+    const en = S.svsTrigger(st, {city: "c6"}, T0);
+    const a = S.svsTrigger(st, {city: "c2", vs: en.id}, T0 + sec(9));      // U48 의 첫 자리 집결은 +4초 — 5초 늦게 눌렀다(상대 도착 +7초)
+    ok(near(S.svsDelta(a), 7) && S.svsAimOff(st, en) === 3.5 && row(st, en, 9, "c1").start === T0 + sec(9.5),
+       "첫 카운터가 5초 늦어도(+7초 도착) 둘째 자리는 그대로 상대 도착 +3.5초다", S.svsDelta(a) + " / " + S.svsAimOff(st, en));
+    const b = S.svsTrigger(st, {city: "c1", vs: en.id}, T0 + sec(9.5));    // 둘째 자리에 제때
+    ok(near(S.svsDelta(b), 3.5) && chainSig(S.svsChain(st)) === "r8:en:open:1/1:-:r10+3.5 | r10:us:counter:1/2:3.5:- | r9:us:chain:2/2:3.5:-",
+       "둘째 자리의 랠리가 늦게 누른 첫 카운터보다 먼저 도착한다 — 도착 순서에서는 그쪽이 「카운터」다", chainSig(S.svsChain(st)));
+  }
+  {
+    // 접힘 ②도 첫 카운터 자리로 잰다 — 밀린 집결 시각으로 재면 카운터를 하나 걸 때 접혀 있던 줄이 펴진다(그 카드의 줄이 움직인다).
+    // U44 의 다른 랠리가 +14초에 도착한다: 첫 자리의 구간 끝(+11초)은 지났고, 7초 밀린 자리의 구간 끝(+18초)은 안 지났다.
+    // (독립 검증의 퍼저가 이 변형을 잡았고 이 파일은 못 잡았다 — 묶인 랠리가 있는 경우를 안 밟고 있었다)
+    const st = worldF(); st.stagger = 7;
+    S.svsTrigger(st, {city: "c1"}, T0 - sec(330));                         // r8 — U44 의 자기 랠리, +14초 도착
+    const en = S.svsTrigger(st, {city: "c6"}, T0);
+    const s0 = sig(plain(S.svsCounter(st, en, T0)));
+    S.svsTrigger(st, {city: "c2", vs: en.id}, T0 + sec(4));
+    const s1 = sig(plain(S.svsCounter(st, en, T0 + sec(4))));
+    ok(s0 === "c3 c2 c1* c4* c5*" && s1 === s0 && row(st, en, 4, "c1").start === T0 + sec(15) && row(st, en, 4, "c1").fold === true,
+       "다른 랠리에 묶여 접힌 줄은 카운터가 하나 서서 7초 밀려도 접힌 채다(밀린 자리라면 맞출 수 있어도)", s0 + " → " + s1);
+    ok(S.svsExpire(st, T0 + sec(44)) && st.log.length === 1 && sig(plain(S.svsCounter(st, en, T0 + sec(44)))) === s0, "그 랠리가 기록으로 내려간 뒤에도 같다(기록으로 재는 쪽도 첫 자리 기준)", sig(plain(S.svsCounter(st, en, T0 + sec(44)))));
+  }
+  {
+    // 기록으로 내려간 카운터도 센다 — 일찍 건 카운터(상대보다 먼저 도착)가 상대 카드보다 먼저 기록으로 내려간 경우
+    const st = worldF(); st.stagger = 2;
+    const en = S.svsTrigger(st, {city: "c6"}, T0);
+    S.svsTrigger(st, {city: "c1", vs: en.id}, T0);                       // U44 가 같이 걸었다 — +344 도착(상대보다 6초 먼저)
+    ok(S.svsExpire(st, T0 + sec(375)) && st.rallies.length === 1 && st.log.length === 1 && S.svsAimed(st, en) === 1 && row(st, en, 375, "c2").start === T0 + sec(6),
+       "먼저 기록으로 내려간 카운터도 연집 자리에 센다(살아 있는 랠리 + 기록)", S.svsAimed(st, en) + " / " + (row(st, en, 375, "c2").start - T0));
+    // 다른 상대 랠리를 겨눈 카운터는 세지 않는다
+    const e2 = S.svsTrigger(st, {city: "c7"}, T0 + sec(376));
+    ok(S.svsAimed(st, e2) === 0 && S.svsAimOff(st, e2) === 2, "남의 카운터는 세지 않는다 — 상대 랠리마다 따로다");
+  }
+  {
+    // 소수 간격의 합이 부동소수로 흐트러지지 않는다 · 훑기: 간격 넷 × 열린 줄을 차례로 눌러도 순서 · 접힘이 그대로다
+    // (0.1 + 0.2 는 부동소수로 0.30000000000000004 다 — 화면의 「상대 도착 N초 뒤」 에 그대로 찍히면 안 된다. 딱 떨어지는 값으로 재면 이 검사가 헛돈다)
+    const st = worldF(); st.gap = 0.1; st.stagger = 0.2;
+    const en = S.svsTrigger(st, {city: "c6"}, T0);
+    S.svsTrigger(st, {city: "c1", vs: en.id}, T0);
+    ok(0.1 + 0.2 !== 0.3 && S.svsAimed(st, en) === 1 && S.svsAimOff(st, en) === 0.3, "간격 0.1 + 연집 간격 0.2 × 1 = 0.3 (0.1초 단위로 다듬는다)", String(S.svsAimOff(st, en)));
+    let bad = 0, presses = 0;
+    for (const stg of [0, 0.5, 2, 7]) {
+      const s = worldF(); s.stagger = stg;
+      const e = S.svsTrigger(s, {city: "c6"}, T0), s0 = sig(plain(S.svsCounter(s, e, T0)));
+      ["c3", "c2", "c1", "c4", "c5"].forEach((id, i) => {
+        if (S.svsTrigger(s, {city: id, vs: e.id}, T0 + sec(i * 0.5))) presses++;
+        if (sig(plain(S.svsCounter(s, e, T0 + sec(i * 0.5)))) !== s0) bad++;
+      });
+    }
+    ok(bad === 0 && presses === 20, "연집 간격 0 · 0.5 · 2 · 7초: 다섯을 차례로 걸어도 그 카드의 줄 순서 · 접힘이 한 번도 안 바뀐다", bad + " / " + presses);
+    // 카운터 가능 표는 연집 간격을 모른다 — 첫 카운터 자리의 표다
+    const a = worldF(), b = worldF(); b.stagger = 5;
+    ok(eq(plain(S.svsMatrix(a)), plain(S.svsMatrix(b))), "카운터 가능 표는 연집 간격과 무관하다(첫 카운터 자리)");
+  }
+}
+
+// ── 5-5. 수성 — 수성 중으로 표시한 우리 리더는 랠리를 열지 않는 것으로 본다 ─────────────
+section("수성 (svsSetHold)");
+{
+  const st = worldF();
+  ok(st.hold === null && S.svsCallable(st).length === 5, "처음에는 수성 표시가 없다 — 우리 리더 다섯이 전부 후보");
+  ok(S.svsSetHold(st, "c1") === true && st.hold === "c1" && plain(S.svsCallable(st)).map(c => c.id).join() === "c2,c3,c4,c5", "표시하면 후보에서 빠진다", plain(S.svsCallable(st)).map(c => c.id).join());
+  ok(!S.svsSetHold(st, "c6") && !S.svsSetHold(st, "zz") && st.hold === "c1", "상대 도시 · 없는 도시는 표시할 수 없다(그대로 둔다)");
+  {
+    const s2 = world();
+    ok(!S.svsSetHold(s2, "c5") && s2.hold === null, "랠리 리더가 아닌 도시는 표시할 수 없다");
+  }
+  const en = S.svsTrigger(st, {city: "c6"}, T0);
+  ok(sig(plain(S.svsCounter(st, en, T0))) === "c3 c2 c4* c5*", "카운터 줄에 수성 중인 리더가 없다(펴는 줄에도 접는 줄에도)", sig(plain(S.svsCounter(st, en, T0))));
+  ok(plain(S.svsMatrix(st)).us.map(u => u.id).join() === "c2,c3,c4,c5" && plain(S.svsMatrix(st)).cells.length === 4, "카운터 가능 표의 행에서도 빠진다", plain(S.svsMatrix(st)).us.map(u => u.id).join());
+  ok(S.svsTrigger(st, {city: "c1"}, T0) === null && S.svsTrigger(st, {city: "c1", vs: en.id}, T0) === null && st.rallies.length === 1, "수성 중인 리더로는 랠리도 카운터도 못 연다");
+  ok(plain(S.svsSyncPlan(st, ["c1", "c2", "c3"], 0)).map(p => p.id).join() === "c3,c2", "동시 도착 계산에도 안 든다", plain(S.svsSyncPlan(st, ["c1", "c2", "c3"], 0)).map(p => p.id).join());
+  // 한 명만 — 다른 리더를 표시하면 앞의 표시는 풀린다
+  ok(S.svsSetHold(st, "c2") && st.hold === "c2" && sig(plain(S.svsCounter(st, en, T0))) === "c3 c1 c4* c5*" && !!S.svsTrigger(st, {city: "c1", vs: en.id}, T0 + sec(8)),
+     "다른 리더를 표시하면 앞의 리더는 다시 후보다(한 명만)", sig(plain(S.svsCounter(st, en, T0))));
+  // 풀기
+  ok(S.svsSetHold(st, null) && st.hold === null && S.svsCallable(st).length === 5, "id 없이 부르면 푼다");
+  {
+    // 고른 목록 · 진행 중인 동시 도착에서도 빠진다 — 남은 리더의 목표는 그대로
+    const s = world3();
+    s.pick = ["c1", "c2", "c3"]; s.stagger = 2;
+    S.svsSyncStart(s, T0);
+    const goals = plain(s.sync.items).map(it => it.id + ":" + (it.goal - T0));
+    S.svsSetHold(s, "c2");
+    ok(eq(plain(s.pick), ["c1", "c3"]) && plain(s.sync.items).map(it => it.id + ":" + (it.goal - T0)).join() === goals.filter(g => !/^c2:/.test(g)).join() && s.hold === "c2",
+       "수성으로 표시하면 고른 목록 · 동시 도착에서 빠지고 남은 리더의 목표는 그대로다", JSON.stringify(plain(s.sync.items)));
+    // 살아 있는 랠리는 그대로 — 도착 순서에도 남는다
+    const live = s.rallies.length;
+    S.svsSetHold(s, s.rallies[0].city);
+    ok(s.rallies.length === live && S.svsChain(s).items.length === live, "수성으로 표시해도 그 리더의 살아 있는 랠리는 그대로다");
+  }
+  {
+    // 이미 집결한 카운터 줄은 수성으로 표시해도 그 카드에 남는다(독립 검증 F3) — 빼면 줄은 없는데 「N번째 자리」는 그 랠리를 세는 꼴이 된다.
+    // (카운터를 건 리더를 그 뒤에 수성으로 표시하는 경우다 — 얼마나 흔한지는 모른다)
+    const s = worldF(); s.stagger = 1.5;
+    const e = S.svsTrigger(s, {city: "c6"}, T0);
+    const k1 = S.svsTrigger(s, {city: "c1", vs: e.id}, T0 + sec(8));          // U44 — 펴는 줄에서 제때
+    S.svsTrigger(s, {city: "c5", vs: e.id}, T0 + sec(8));                     // U70 — 접는 줄에서 늦게라도
+    const before = plain(S.svsCounter(s, e, T0 + sec(8)));
+    S.svsSetHold(s, "c1");
+    const after = plain(S.svsCounter(s, e, T0 + sec(8)));
+    ok(sig(before) === "c3 c2 c1 c4* c5*" && s.hold === "c1" && sig(after) === sig(before) && eq(after, before) && after[2].state === "done" && near(after[2].delta, 2) && S.svsAimed(s, e) === 2,
+       "수성으로 표시해도 이미 집결한 줄은 그 자리에 「집결함」으로 남는다(차이 값까지 그대로)", sig(after));
+    S.svsSetHold(s, "c5");
+    ok(sig(plain(S.svsCounter(s, e, T0 + sec(8)))) === sig(before) && plain(S.svsCounter(s, e, T0 + sec(8)))[4].state === "done", "접는 줄에서 늦게 집결한 리더도 같다(접는 줄 안의 ✓ 가 남는다)", sig(plain(S.svsCounter(s, e, T0 + sec(8)))));
+    // 그 리더가 겨누지 않은 상대 카드에는 줄이 없다 — 앞으로는 못 부른다
+    const e2 = S.svsTrigger(s, {city: "c7"}, T0 + sec(9));
+    ok(!plain(S.svsCounter(s, e2, T0 + sec(9))).some(w => w.id === "c5") && plain(S.svsCounter(s, e2, T0 + sec(9))).some(w => w.id === "c1") && S.svsTrigger(s, {city: "c5", vs: e2.id}, T0 + sec(400)) === null,
+       "다른 상대 카드에는 수성 중인 리더의 줄이 없다(겨눈 카운터가 없다)", sig(plain(S.svsCounter(s, e2, T0 + sec(9)))));
+    ok(k1.id === "r9" && S.svsRally(s, k1.id).city === "c1", "(전제) 그 줄의 랠리는 U44 의 카운터다");
+    // 기록으로 내려간 카운터도 같다 — 같이 걸어 상대(+350)보다 먼저 도착(+344)한 카운터는 상대 카드보다 먼저 기록으로 내려간다
+    {
+      const s3 = worldF();
+      const e3 = S.svsTrigger(s3, {city: "c6"}, T0);
+      S.svsTrigger(s3, {city: "c1", vs: e3.id}, T0);
+      S.svsSetHold(s3, "c1");
+      ok(S.svsExpire(s3, T0 + sec(375)) && s3.rallies.length === 1 && s3.rallies[0].id === e3.id && s3.log.length === 1 &&
+         sig(plain(S.svsCounter(s3, e3, T0 + sec(375)))) === "c3 c2 c1 c4* c5*" && plain(S.svsCounter(s3, e3, T0 + sec(375))).find(w => w.id === "c1").state === "done",
+         "기록으로 내려간 카운터의 줄도 남는다(상대 카드는 아직 살아 있다)", sig(plain(S.svsCounter(s3, e3, T0 + sec(375)))));
+    }
+    // 그 카운터를 취소하면 줄도 사라진다 — 수성 중이라 다시 부를 수 없다
+    {
+      const s4 = worldF();
+      const e4 = S.svsTrigger(s4, {city: "c6"}, T0), mine = S.svsTrigger(s4, {city: "c1", vs: e4.id}, T0 + sec(8));
+      S.svsSetHold(s4, "c1");
+      ok(sig(plain(S.svsCounter(s4, e4, T0 + sec(9)))) === "c3 c2 c1 c4* c5*" && S.svsCancel(s4, mine.id) && sig(plain(S.svsCounter(s4, e4, T0 + sec(9)))) === "c3 c2 c4* c5*",
+         "그 카운터를 취소하면 줄도 사라진다", sig(plain(S.svsCounter(s4, e4, T0 + sec(9)))));
+    }
+  }
+  {
+    // 도시를 지우거나(svsDelCity) 동시 도착에서 빼는 길(svsDrop — 편 바꾸기 · 리더 표시 끄기)은 수성 표시도 지운다
+    const s = worldF();
+    S.svsSetHold(s, "c3"); S.svsDelCity(s, "c3");
+    ok(s.hold === null, "수성 중인 도시를 지우면 표시도 사라진다");
+    S.svsSetHold(s, "c4"); S.svsDrop(s, "c1");
+    ok(s.hold === "c4", "다른 리더를 뺄 때는 표시가 남는다");
+    S.svsDrop(s, "c4");
+    ok(s.hold === null, "svsDrop 이 그 리더의 수성 표시를 지운다(편 바꾸기 · 리더 표시 끄기가 이 길이다)");
+  }
+  {
+    // 저장값 정리
+    const base = () => { const s = plain(worldF()); s.pick = ["c1", "c2"]; return s; };
+    const cl = h => { const s = base(); s.hold = h; return S.svsClean(s); };
+    ok(cl("c2").hold === "c2" && eq(plain(cl("c2").pick), ["c1"]), "저장된 수성 표시는 되살린다 — 그 리더는 고른 목록에서 뺀다", JSON.stringify(plain(cl("c2").pick)));
+    ok(cl("c6").hold === null && cl("zz").hold === null && cl(3).hold === null && cl({}).hold === null && cl("constructor").hold === null, "상대 도시 · 없는 도시 · 엉뚱한 값은 버린다");
+    {
+      const s = plain(world()); s.hold = "c5";
+      ok(S.svsClean(s).hold === null, "랠리 리더가 아닌 도시의 표시는 버린다");
+    }
+    {
+      const s = plain(world3()); s.hold = "c1";
+      s.sync = {land: T0 + 400000, stagger: 0, items: [{id: "c1", goal: T0 + 400000, delta: null}, {id: "c2", goal: T0 + 400000, delta: null}]};
+      ok(plain(S.svsClean(s).sync.items).map(it => it.id).join() === "c2", "수성 중인 리더는 되살린 동시 도착에도 못 든다", JSON.stringify(plain(S.svsClean(s).sync)));
+    }
+    const p = worldF(); S.svsSetHold(p, "c1");
+    ok(!("hold" in plain(S.svsPlanOf(p))), "내보내기에는 수성 표시를 싣지 않는다(전투 중의 상태다)");
+  }
+}
+
+// ── 6. 동시 도착 ───────────────────────────────────────────────────────
+// 행군 70 · 55 · 44. 같은 순간에 도착하려면 70 이 먼저, 55 는 15초 뒤, 44 는 26초 뒤에 집결한다.
+section("동시 도착");
+function world3() {
+  const st = S.svsNewState();
+  S.svsAddCity(st, {x: 8, y: 5, side: "us", name: "A44", march: 44});   // c1
+  S.svsAddCity(st, {x: 6, y: 4, side: "us", name: "B55", march: 55});   // c2
+  S.svsAddCity(st, {x: 6, y: 3, side: "us", name: "C70", march: 70});   // c3
+  S.svsAddCity(st, {x: 12, y: 8, side: "en", name: "E50", march: 50});  // c4
+  return st;
+}
+{
+  const st = world3();
+  const p0 = plain(S.svsSyncPlan(st, ["c1", "c2", "c3"], 0));
+  ok(eq(p0.map(p => [p.id, p.off, p.landOff]), [["c3", 0, 0], ["c2", 15, 0], ["c1", 26, 0]]),
+     "같은 순간: 행군이 긴 리더부터 · 0 / +15 / +26초", JSON.stringify(p0.map(p => [p.id, p.off])));
+  const p2 = plain(S.svsSyncPlan(st, ["c1", "c2", "c3"], 2));
+  ok(eq(p2.map(p => [p.id, p.off, p.landOff]), [["c3", 0, 0], ["c2", 17, 2], ["c1", 30, 4]]),
+     "2초 간격: 0 / +17 / +30초에 집결 · 0 / +2 / +4초에 도착", JSON.stringify(p2.map(p => [p.id, p.off, p.landOff])));
+  ok(p2.every(p => p.off + 300 + p.march === 370 + p.landOff), "집결 시각 + 5분 + 행군 = 도착 시각(검산)");
+  ok(S.svsSyncPlan(st, ["c4", "zz", "c1"], 0).length === 1, "상대 도시 · 없는 도시는 계획에서 빠진다");
+  ok(S.svsSyncPlan(st, [], 0).length === 0, "고른 리더가 없으면 빈 계획");
+
+  // 시작 — 둘 이상 골라야 하고, 첫 리더의 집결이 지금 열린다
+  st.pick = ["c1"];
+  ok(S.svsSyncStart(st, T0) === null && st.sync === null && st.rallies.length === 0, "한 명으로는 시작하지 않는다");
+  st.pick = ["c1", "c2", "c3"];
+  st.stagger = 2;
+  const sy = S.svsSyncStart(st, T0);
+  ok(sy && sy.land === T0 + sec(370) && sy.stagger === 2 &&
+     eq(plain(sy.items), [{id: "c3", goal: T0 + sec(370), delta: null}, {id: "c2", goal: T0 + sec(372), delta: null}, {id: "c1", goal: T0 + sec(374), delta: null}]),
+     "첫 도착 목표 = 지금 + 5분 + 가장 긴 행군 · 리더마다 목표 시각을 못 박는다", JSON.stringify(sy));
+  ok(st.rallies.length === 1 && st.rallies[0].city === "c3" && st.rallies[0].goal === sy.land && S.svsDelta(st.rallies[0]) === 0,
+     "첫 리더의 랠리가 목표 시각을 들고 선다");
+  const rows = plain(S.svsSyncRows(st, T0));
+  ok(eq(rows.map(w => [w.id, w.state]), [["c3", "done"], ["c2", "wait"], ["c1", "wait"]]) && near(rows[1].wait, 17) && near(rows[2].wait, 30),
+     "남은 리더는 17초 · 30초 뒤에 집결", JSON.stringify(rows.map(w => [w.id, w.state, w.wait])));
+  ok(S.svsSyncEnd(st) === T0 + sec(374), "마지막 도착 = 첫 도착 + 간격 × 2");
+  // 둘째 리더가 1초 늦게 집결
+  const g2 = rows[1].goal;
+  const r2 = S.svsTrigger(st, {city: "c2", goal: g2}, T0 + sec(18));
+  ok(near(S.svsDelta(r2), 1) && plain(S.svsSyncRows(st, T0 + sec(18)))[1].state === "done", "1초 늦으면 목표 +1.0초", String(S.svsDelta(r2)));
+  // 행군을 고쳐도 목표 시각은 그대로 — 남은 리더의 집결 시각만 다시 나온다
+  S.svsCity(st, "c1").march = 40;
+  const again = plain(S.svsSyncRows(st, T0 + sec(18)));
+  ok(st.sync.land === T0 + sec(370) && again[2].goal === T0 + sec(374) && again[2].start === T0 + sec(34),
+     "행군 44 → 40 이면 목표는 그대로 · 집결은 4초 늦춰진다", JSON.stringify([again[2].goal - T0, again[2].start - T0]));
+  // 이미 랠리 중인 리더가 끼면 시작하지 않는다
+  {
+    const s2 = world3();
+    S.svsTrigger(s2, {city: "c1"}, T0);
+    s2.pick = ["c1", "c2"];
+    ok(S.svsSyncStart(s2, T0 + sec(5)) === null && s2.sync === null && s2.rallies.length === 1, "랠리 중인 리더가 끼면 시작하지 않는다");
+  }
+  // 간격이 있으면 먼저 도착한 리더의 랠리가 동시 도착보다 먼저 기록으로 내려간다 — 그래도 그 줄은 「집결함」이다
+  // (독립 검증 F1: 랠리는 자기 도착 +30초에 내려가는데 동시 도착은 마지막 도착 +30초까지 남는다)
+  {
+    const s = world3();
+    s.pick = ["c1", "c2", "c3"]; s.stagger = 20;
+    S.svsSyncStart(s, T0);                                              // 목표 370 · 390 · 410
+    const goals = plain(s.sync.items).map(it => (it.goal - T0) / 1000);
+    ok(eq(goals, [370, 390, 410]) && S.svsSyncEnd(s) === T0 + sec(410), "간격 20초: 목표 370 · 390 · 410초 — 마지막 도착 목표 410초", goals.join(","));
+    S.svsTrigger(s, {city: "c2", goal: T0 + sec(390)}, T0 + sec(35));   // 제때
+    S.svsTrigger(s, {city: "c1", goal: T0 + sec(410)}, T0 + sec(66.5)); // 0.5초 늦게
+    S.svsExpire(s, T0 + sec(401));                                      // 첫 랠리(도착 370)만 기록으로
+    let w = plain(S.svsSyncRows(s, T0 + sec(401)));
+    ok(s.rallies.length === 2 && s.log.length === 1 && !!s.sync, "(전제) 첫 랠리만 기록으로 내려가고 동시 도착은 진행 중");
+    ok(eq(w.map(x => [x.id, x.state, x.delta, x.done]), [["c3", "done", 0, null], ["c2", "done", 0, "r6"], ["c1", "done", 0.5, "r7"]]),
+       "랠리가 기록으로 내려간 리더의 줄도 「집결함 · +0.0초」로 남는다", JSON.stringify(w.map(x => [x.id, x.state, x.delta, x.done])));
+    ok(s.sync.items[0].delta === 0 && s.sync.items[1].delta === null, "차이는 랠리가 내려갈 때 옮겨 적는다(살아 있는 랠리는 랠리에서 잰다)");
+    S.svsExpire(s, T0 + sec(439.9));
+    w = plain(S.svsSyncRows(s, T0 + sec(439.9)));
+    ok(!!s.sync && s.rallies.length === 1 && eq(w.map(x => [x.state, x.delta]), [["done", 0], ["done", 0], ["done", 0.5]]),
+       "마지막 도착 뒤 30초까지 세 줄이 다 「집결함」으로 남는다", JSON.stringify(w.map(x => [x.state, x.delta])));
+    S.svsExpire(s, T0 + sec(440));
+    ok(s.sync === null, "그 뒤에 동시 도착이 끝난다");
+    // 취소한 랠리는 「집결함」이 아니다 — 다시 누를 수 있어야 한다
+    const s4 = world3();
+    s4.pick = ["c2", "c3"];
+    S.svsSyncStart(s4, T0);
+    S.svsCancel(s4, s4.rallies[0].id);
+    ok(plain(S.svsSyncRows(s4, T0 + sec(1)))[0].state !== "done", "첫 랠리를 취소하면 그 줄은 다시 열린다");
+    // 간격 0 이면 목표 시각이 전부 같다 — 먼저 내려간 랠리의 차이가 아직 안 건 리더의 줄에 묻으면 안 된다
+    // (재검증이 짚은 구멍: 차이를 옮겨 적을 때 리더를 안 가려도 간격이 있는 검사만으로는 통과했다)
+    const s5 = world3();
+    s5.pick = ["c1", "c2", "c3"];
+    S.svsSyncStart(s5, T0);                                             // 셋 다 목표 370
+    S.svsNudge(s5, s5.rallies[0].id, -5, 0);                            // 첫 리더: 5초 늦게 눌렀다 → 도착 365 · 395초에 기록으로
+    S.svsTrigger(s5, {city: "c2", goal: T0 + sec(370)}, T0 + sec(15));  // 둘째는 제때 · 셋째(c1)는 안 건다
+    S.svsExpire(s5, T0 + sec(396));
+    const w5 = plain(S.svsSyncRows(s5, T0 + sec(396))).map(x => [x.id, x.state, x.delta]);
+    ok(!!s5.sync && s5.log.length === 1 && eq(w5, [["c3", "done", -5], ["c2", "done", 0], ["c1", "late", null]]),
+       "간격 0(목표가 전부 같다): 내려간 랠리의 차이는 그 리더의 줄에만 적힌다 — 안 건 리더는 「지남」 그대로", JSON.stringify(w5));
+  }
+  // 진행 중에 리더가 빠져도 남은 리더의 목표 · 집결 시각은 그대로다
+  // (독립 검증 F2: 목표를 목록의 자리로 세면 앞사람이 빠질 때 뒤가 한 칸씩 당겨진다)
+  {
+    const s = world3();
+    s.pick = ["c1", "c2", "c3"]; s.stagger = 10;
+    S.svsSyncStart(s, T0);                                              // 목표 370 · 380 · 390
+    S.svsTrigger(s, {city: "c2", goal: T0 + sec(380)}, T0 + sec(25));
+    const shot = () => plain(S.svsSyncRows(s, T0 + sec(30))).map(x => [x.id, x.state, x.goal - T0, x.start - T0]);
+    const before = shot().filter(x => x[0] !== "c3");
+    S.svsDelCity(s, "c3");                                              // 첫 리더를 지운다
+    ok(eq(before, [["c2", "done", sec(380), sec(25)], ["c1", "wait", sec(390), sec(46)]]) && eq(shot(), before),
+       "첫 리더를 지워도 남은 둘의 목표(380 · 390초) · 집결 시각 · 「집결함」은 그대로다", JSON.stringify(shot()));
+    ok(s.sync.land === T0 + sec(370) && S.svsSyncEnd(s) === T0 + sec(390), "첫 도착 목표 · 마지막 도착 목표도 그대로");
+    S.svsDrop(s, "c1");
+    ok(S.svsSyncEnd(s) === T0 + sec(380) && eq(plain(s.pick), ["c2"]), "마지막 리더가 빠지면 끝나는 시각이 당겨진다");
+    S.svsDrop(s, "c2");
+    ok(s.sync === null && s.pick.length === 0 && s.cities.length === 3, "남은 리더가 없으면 동시 도착도 끝난다");
+  }
+}
+
+// ── 7. 기록으로 내리기 ───────────────────────────────────────────────────
+section("도착한 랠리 → 기록");
+{
+  ok(S.SVS_KEEP === 30, "도착 뒤 카드를 두는 시간 30초", String(S.SVS_KEEP));
+  const st = world();
+  const en = S.svsTrigger(st, {city: "c3"}, T0);                       // 도착 T0+350
+  const us = S.svsTrigger(st, {city: "c1", vs: en.id}, T0 + sec(8));   // 도착 T0+352
+  ok(!S.svsExpire(st, T0 + sec(379.9)) && st.rallies.length === 2 && st.log.length === 0, "도착하고 30초 안에는 그대로 둔다");
+  ok(S.svsExpire(st, T0 + sec(380)) && st.rallies.length === 1 && st.log.length === 1, "30초가 지나면 기록으로 내린다");
+  ok(eq(plain(st.log[0]), {side: "en", name: "E50", tag: "", city: "c3", vs: null, t0: T0, march: 50, land: T0 + sec(350), kind: "", delta: null}),
+     "기록에는 편 · 이름 · 도시 · 시작 · 행군 · 도착이 남는다", JSON.stringify(st.log[0]));
+  ok(us.vs === null && us.vsLand === T0 + sec(350) && near(S.svsDelta(us), 2), "상대 카드가 먼저 내려가도 우리 카운터의 차이는 남는다",
+     JSON.stringify([us.vs, S.svsDelta(us)]));
+  S.svsExpire(st, T0 + sec(400));
+  ok(st.rallies.length === 0 && st.log.length === 2 && st.log[0].kind === "counter" && near(st.log[0].delta, 2) && st.log[0].side === "us",
+     "우리 카운터는 「카운터 · +2.0초」로 기록된다(최신이 위)", JSON.stringify(st.log[0]));
+  ok(st.log[0].city === "c1" && st.log[0].vs === null, "상대 카드가 먼저 내려간 카운터는 겨눔이 풀린 채 기록된다(그 카드는 이미 없다) · 도시는 남는다", JSON.stringify([st.log[0].city, st.log[0].vs]));
+  {
+    const q = S.svsNewState();
+    S.svsTrigger(q, {side: "en", name: "Ghost", march: 40}, T0);
+    S.svsExpire(q, T0 + sec(999));
+    ok(q.log[0].city === null && q.log[0].vs === null, "즉석 랠리의 기록은 도시가 없다", JSON.stringify(q.log[0]));
+  }
+  ok(!S.svsExpire(st, T0 + sec(500)), "내릴 것이 없으면 false");
+  // 상한
+  {
+    const s2 = S.svsNewState();
+    for (let i = 0; i < S.SVS_LOG_MAX + 7; i++) S.svsTrigger(s2, {side: "en", name: "n" + i, march: 30}, T0 + i);
+    S.svsExpire(s2, T0 + sec(9999));
+    ok(s2.log.length === S.SVS_LOG_MAX && s2.rallies.length === 0, "기록 상한", String(s2.log.length));
+  }
+  // 동시 도착은 마지막 도착 뒤 30초에 끝난다
+  {
+    const s3 = world3();
+    s3.pick = ["c1", "c3"];
+    S.svsSyncStart(s3, T0);                                            // 목표 T0+370
+    ok(!!s3.sync && (S.svsExpire(s3, T0 + sec(399.9)), !!s3.sync), "동시 도착은 마지막 도착 뒤 30초까지 남는다");
+    S.svsExpire(s3, T0 + sec(400));
+    ok(s3.sync === null && s3.log.length === 1 && s3.log[0].kind === "sync" && s3.log[0].delta === 0, "그 뒤 사라지고 랠리는 「동시 도착」으로 기록된다",
+       JSON.stringify(s3.log[0]));
+  }
+}
+
+// ── 8. 표기 ────────────────────────────────────────────────────────────
+section("표기");
+{
+  ok(S.svsMs(300) === "5:00" && S.svsMs(299.2) === "5:00" && S.svsMs(61) === "1:01" && S.svsMs(0.2) === "0:01" && S.svsMs(0) === "0:00" && S.svsMs(-4) === "0:00",
+     "m:ss 는 올림 — 0:00 은 정말 지났을 때만");
+  ok(S.svsCd(345) === "5:45" && S.svsCd(10) === "0:10" && S.svsCd(9.94) === "10.0" && S.svsCd(3.21) === "3.3" && S.svsCd(0.01) === "0.1" && S.svsCd(0) === "0:00",
+     "카운트다운은 10초 아래에서 0.1초 단위", [345, 10, 9.94, 3.21, 0.01, 0].map(S.svsCd).join(" "));
+  ok(S.svsSigned(2) === "+2.0" && S.svsSigned(-1.5) === "\u22121.5" && S.svsSigned(0) === "+0.0" && S.svsSigned(-0.04) === "+0.0" && S.svsSigned(3.46) === "+3.5",
+     "부호 붙은 초 — −0.0 은 안 나온다", [2, -1.5, 0, -0.04, 3.46].map(S.svsSigned).join(" "));
+  ok(S.svsUtc(0) === "00:00:00" && S.svsUtc(T0) === "22:13:20" && S.svsUtc(Date.UTC(2026, 11, 5, 12, 3, 9)) === "12:03:09", "UTC 시각", S.svsUtc(T0));
+}
+
+// ── 8b. 랠리 콜 — 시각 산수 ─────────────────────────────────────────────
+// 정답지: 공개된 랠리 호출 도구를 분석한 보고서 §5 의 세 사례(그 도구가 낸 값과 독립 구현이 소수점까지 같았던 값).
+//   now = 12:00:00.250 UTC. 입력: 집결(초) · 간격 · 준비 시간 · 착탄 순서대로의 행군.
+//   어긋나면 엔진이 틀린 것이다.
+section("랠리 콜 — 시각 산수 (보고서 §5)");
+{
+  const NOW12 = Date.UTC(2026, 11, 8, 12, 0, 0, 250);
+  const hms = ms => S.svsUtc(ms);
+  const CASES = [
+    {name: "A", gather: 300, gap: 1, leadIn: 15, marches: [45, 62, 30], first: "12:06:17",
+     slots: [["12:00:32", "12:05:32", "12:06:17"], ["12:00:16", "12:05:16", "12:06:18"], ["12:00:49", "12:05:49", "12:06:19"]]},
+    {name: "B", gather: 60, gap: 2, leadIn: 5, marches: [20, 95, 95, 0], first: "12:02:39",
+     slots: [["12:01:19", "12:02:19", "12:02:39"], ["12:00:06", "12:01:06", "12:02:41"], ["12:00:08", "12:01:08", "12:02:43"], ["12:01:45", "12:02:45", "12:02:45"]]},
+    {name: "C", gather: 600, gap: 0, leadIn: 120, marches: [120, 12], first: "12:14:01",
+     slots: [["12:02:01", "12:12:01", "12:14:01"], ["12:03:49", "12:13:49", "12:14:01"]]},
+  ];
+  for (const c of CASES) {
+    const land0 = S.svsFirstLand(NOW12, c.marches, c.leadIn, c.gap, c.gather);
+    ok(hms(land0) === c.first && land0 % 1000 === 0, "사례 " + c.name + ": 첫 도착 " + c.first + " (정수 초로 올림)", hms(land0));
+    const got = plain(S.svsCallSlots(land0, c.marches, c.gap, c.gather)).map(x => [hms(x.open), hms(x.depart), hms(x.land)]);
+    ok(eq(got, c.slots), "사례 " + c.name + ": 리더마다 집결 시작 / 출발 / 도착", JSON.stringify(got));
+    // 「지금」 콜은 준비 시간 안에는 아무도 열지 않는다 — 가장 빠른 리더가 준비 시간(올림 포함) 뒤에 연다
+    const opens = plain(S.svsCallSlots(land0, c.marches, c.gap, c.gather)).map(x => x.open);
+    ok(Math.min(...opens) >= NOW12 + sec(c.leadIn) && Math.min(...opens) < NOW12 + sec(c.leadIn + 1), "사례 " + c.name + ": 가장 먼저 여는 리더가 준비 시간 뒤 1초 안에 연다",
+       hms(Math.min(...opens)));
+  }
+  // 집결을 안 넘기면 5분(앱의 고정값)이다
+  ok(S.svsFirstLand(NOW12, [45, 62, 30], 15, 1) === S.svsFirstLand(NOW12, [45, 62, 30], 15, 1, 300) && S.SVS_GATHER === 300, "집결 기본값 = SVS_GATHER(5분)");
+  ok(S.svsFirstLand(NOW12, [], 15, 1) === Math.ceil(NOW12 / 1000) * 1000, "리더가 없으면 지금(올림)");
+
+  // 최소 개설 여유 — 누가 3초 안에 열어야 하면 막는다
+  ok(S.SVS_MIN_OPEN === 3, "최소 개설 여유 3초", String(S.SVS_MIN_OPEN));
+  const at = (land0) => S.svsCallSlots(land0, [45, 62, 30], 1);   // 집결 5분
+  const e = S.svsEarliest(NOW12, [45, 62, 30], 1);
+  ok(e === S.svsFirstLand(NOW12, [45, 62, 30], 3, 1), "가장 이른 첫 도착 = 준비 시간 3초인 「지금」 콜", hms(e));
+  ok(!S.svsTooSoon(plain(at(e)), NOW12), "제안한 시각은 막히지 않는다", hms(e));
+  ok(S.svsTooSoon(plain(at(e - sec(1))), NOW12), "그보다 1초 이르면 막힌다", hms(e - sec(1)));
+  // 경계 — 정확히 3초 남으면 통과 · 2.999초면 막힌다
+  const one = l => S.svsCallSlots(l, [30], 0);
+  const L3 = NOW12 + sec(3 + 300 + 30);
+  ok(!S.svsTooSoon(plain(one(L3)), NOW12) && S.svsTooSoon(plain(one(L3 - 1)), NOW12), "경계: 3.000초 남으면 통과 · 2.999초면 막힘");
+
+  // 시각 입력
+  ok(S.svsParseClock("15:30") === 55800 && S.svsParseClock("15:30:45") === 55845 && S.svsParseClock("1530") === 55800 &&
+     S.svsParseClock("153045") === 55845 && S.svsParseClock(" 9:05 ") === 32700 && S.svsParseClock("930") === 34200 && S.svsParseClock("0:00:00") === 0,
+     "시각 입력: 15:30 · 15:30:45 · 1530 · 153045 · 9:05 · 930");
+  for (const bad of ["24:00", "12:60", "12:30:60", "abc", "", null, "1:2:3:4", "12345678", "-1:00"])
+    ok(S.svsParseClock(bad) === null, "못 읽는 시각은 null — " + JSON.stringify(bad));
+  // 하루 중 초 → 기기 시계. 30초 넘게 지났으면 다음 날 · 시계 보정만큼 기기 시각이 당겨진다
+  const D0 = Date.UTC(2026, 11, 8);
+  ok(S.svsAtLand(NOW12, 12 * 3600 + 600, 0) === D0 + sec(12 * 3600 + 600), "오늘의 12:10:00");
+  ok(S.svsAtLand(NOW12, 12 * 3600 - 20, 0) === D0 + sec(12 * 3600 - 20), "20초 지난 시각은 오늘 그대로(막힘 안내가 대신 말한다)");
+  ok(S.svsAtLand(NOW12, 12 * 3600 - 31, 0) === D0 + sec(86400 + 12 * 3600 - 31), "31초 넘게 지난 시각은 다음 날");
+  ok(S.svsAtLand(NOW12, 12 * 3600 + 600, 2) === D0 + sec(12 * 3600 + 598), "시계 보정 +2초 — 게임 12:10:00 은 기기 12:09:58");
+  ok(S.svsAtLand(D0 + sec(86400 - 5), 10, 0) === D0 + sec(86400 + 10), "자정을 넘긴 시각(23:59:55 에 00:00:10)");
+}
+
+section("랠리 콜 — 콜 걸기 · 밀기 · 순서 · 단계");
+{
+  // 우리 리더 셋(행군 70 · 55 · 44) + 상대 하나
+  const world = () => {
+    const st = S.svsNewState();
+    S.svsAddCity(st, {x: 8, y: 5, side: "us", name: "A44", march: 44});
+    S.svsAddCity(st, {x: 6, y: 4, side: "us", name: "B55", march: 55});
+    S.svsAddCity(st, {x: 6, y: 3, side: "us", name: "C70", march: 70});
+    S.svsAddCity(st, {x: 12, y: 8, side: "en", name: "E50", march: 50});
+    st.pick = ["c1", "c2", "c3"];
+    return st;
+  };
+  {
+    const st = world();
+    ok(st.order === "march" && st.leadIn === S.SVS_LEADIN && st.clock === 0 && S.SVS_LEADIN === 15, "새 상태: 행군 순 · 준비 15초 · 시계 보정 0");
+    ok(plain(S.svsSyncPlan(st, st.pick, 0)).map(p => p.id).join() === "c3,c2,c1", "기본 착탄 순서는 행군이 긴 리더 먼저");
+    // 순서 바꾸기 — 처음 바꾸면 보이는 순서를 받아 manual 로
+    ok(S.svsPickMove(st, "c1", -1) && st.order === "manual" && eq(plain(st.pick), ["c3", "c1", "c2"]), "↑ — A44 를 둘째로(그때부터 직접 정한 순서)", JSON.stringify(plain(st.pick)));
+    ok(!S.svsPickMove(st, "c3", -1) && !S.svsPickMove(st, "zz", 1), "맨 위에서 ↑ · 없는 리더는 못 옮긴다");
+    const pl = plain(S.svsSyncPlan(st, st.pick, 2));
+    ok(pl.map(p => p.id).join() === "c3,c1,c2" && eq(pl.map(p => p.landOff), [0, 2, 4]), "직접 정한 순서가 곧 착탄 순서 · 도착 간격은 순서대로");
+    // 집결 순서는 식이 정한다 — max_j(행군 − j × 간격) = max(70, 44−2, 55−4) = 70 → off = 70 − (행군 − j × 간격)
+    ok(eq(pl.map(p => p.off), [0, 28, 19]), "집결 시작 +0 · +28 · +19초 (B55 가 A44 보다 먼저 연다)", JSON.stringify(pl.map(p => p.off)));
+    // 행군 순으로 되돌린 것과 기본이 같다
+    st.order = "march";
+    ok(plain(S.svsSyncPlan(st, st.pick, 2)).map(p => p.off).join() === "0,17,30", "행군 순으로 되돌리면 예전 계획 그대로(+17 · +30)");
+  }
+  {
+    // 직접 정한 순서에서 맨 앞이 가장 먼저 여는 리더가 아닐 때 — ▶ 지금 시작은 가장 먼저 여는 리더를 연다
+    const st = world();
+    st.order = "manual"; st.pick = ["c1", "c3", "c2"];   // A44 먼저 착탄 · 간격 0
+    const sy = S.svsSyncStart(st, T0);
+    ok(sy && st.rallies.length === 1 && st.rallies[0].city === "c3" && sy.land === T0 + sec(370) && sy.kind === "first",
+       "▶ 지금 시작 — 행군이 가장 긴 C70 이 지금 열고, 첫 도착은 지금 + 5분 + 70초", JSON.stringify([st.rallies[0] && st.rallies[0].city, sy && sy.land - T0]));
+    ok(eq(plain(sy.items).map(i => (i.goal - T0) / 1000), [370, 370, 370]), "간격 0 — 셋 다 같은 순간을 겨눈다");
+  }
+  {
+    // 지금 콜 — 준비 시간 15초: 첫 도착 = ceil(지금 + 15 + 300 + 70) · 아무 랠리도 시작하지 않는다
+    const st = world();
+    const land0 = S.svsCallNowLand(st, T0 + 250);
+    ok(land0 === T0 + sec(386), "지금 콜 첫 도착 = 올림(지금 + 15 + 300 + 70)", String((land0 - T0) / 1000));
+    const sy = S.svsCallStart(st, land0, T0 + 250, {kind: "now"});
+    ok(sy && sy.kind === "now" && st.rallies.length === 0 && eq(plain(sy.items).map(i => i.id), ["c3", "c2", "c1"]), "콜이 서고 · 아무 랠리도 시작하지 않는다");
+    const rows = plain(S.svsSyncRows(st, T0 + 250));
+    ok(eq(rows.map(w => (w.start - T0) / 1000), [16, 31, 42]) && rows.every(w => w.state === "wait"), "집결 시작 +16 · +31 · +42초", JSON.stringify(rows.map(w => (w.start - T0) / 1000)));
+    ok(S.svsCallStart(st, land0, T0, {kind: "now"}) === null, "콜이 진행 중이면 또 못 건다");
+    // 콜 전체 밀기 — 목표가 같이 움직이고 · 연 리더의 랠리 목표도 따라간다
+    S.svsTrigger(st, {city: "c3", goal: sy.items[0].goal}, T0 + sec(16));
+    ok(S.svsCallNudge(st, 5) && st.sync.land === land0 + sec(5) && eq(plain(st.sync.items).map(i => (i.goal - T0) / 1000), [391, 391, 391]), "+5초 밀기 — 목표 전부 +5");
+    ok(st.rallies[0].goal === land0 + sec(5) && S.svsDelta(st.rallies[0]) === -5, "이미 연 C70 은 랠리 그대로 · 목표 대비 −5초", String(S.svsDelta(st.rallies[0])));
+    const r2 = plain(S.svsSyncRows(st, T0 + sec(17)));
+    ok(r2[0].state === "done" && (r2[1].start - T0) / 1000 === 36, "연 줄은 「집결함」 그대로 · 안 연 줄은 5초 늦게", JSON.stringify(r2.map(w => [w.state, (w.start - T0) / 1000])));
+    ok(S.svsCallNudge(st, -1) && st.sync.land === land0 + sec(4), "−1초 밀기");
+    ok(!S.svsPickMove(st, "c1", -1), "콜이 진행 중이면 순서를 못 바꾼다");
+  }
+  {
+    // 시각 지정 — 너무 이르면 막는다
+    const st = world();
+    const late = T0 + sec(300 + 70 + 2);   // C70 이 2초 안에 열어야 한다
+    ok(S.svsCallStart(st, late, T0, {kind: "at"}) === null && st.sync === null, "시각 지정: C70 이 2초 안에 열어야 하면 막는다");
+    const e = S.svsEarliest(T0, plain(S.svsSyncPlan(st, st.pick, 0)).map(p => p.march), 0);
+    ok(e === T0 + sec(373) && S.svsCallStart(st, e, T0, {kind: "at"}) && st.sync.kind === "at", "가장 이른 시각(+373초)이면 선다", String((e - T0) / 1000));
+  }
+  {
+    // 카운터 콜 — 첫 도착 = 상대 도착 + 간격(+ 연집 간격 × 이미 건 카운터)
+    const st = world();
+    const en = S.svsTrigger(st, {city: "c4"}, T0);                 // 상대 도착 T0 + 350
+    ok(S.svsCounterLand(st, en) === T0 + sec(352), "카운터 콜 첫 도착 = 상대 도착 + 2초");
+    ok(S.svsCallStart(st, S.svsCounterLand(st, en), T0, {kind: "counter", vs: en.id}) === null, "상대와 같이 걸면 C70 은 못 맞춘다 — 막는다");
+    st.pick = ["c1", "c2"];                                         // B55 는 집결 −3초(이미 늦음) → 막힌다
+    ok(S.svsCallStart(st, S.svsCounterLand(st, en), T0, {kind: "counter", vs: en.id}) === null, "B55 도 3초 안에 열어야 해서 막는다");
+    st.pick = ["c1"];                                               // A44 만 — 집결 +8초
+    const sy = S.svsCallStart(st, S.svsCounterLand(st, en), T0, {kind: "counter", vs: en.id});
+    ok(sy && sy.kind === "counter" && sy.vs === en.id && eq(plain(S.svsSyncRows(st, T0)).map(w => [w.id, (w.start - T0) / 1000]), [["c1", 8]]),
+       "A44 만이면 선다 — 상대가 건 뒤 8초에 집결", JSON.stringify(plain(S.svsSyncRows(st, T0)).map(w => [w.id, (w.start - T0) / 1000])));
+    // 상대 시작을 보정하면 카운터 콜이 따라간다
+    S.svsNudge(st, en.id, -2, 0);
+    ok(st.sync.land === T0 + sec(350), "상대 시작 −2초 보정 → 카운터 콜도 −2초", String((st.sync.land - T0) / 1000));
+  }
+  {
+    // 단계 — 대기 · 곧 · 준비 · 지금 열기(8초) · 집결 중 · 행군 중 · 도착
+    const w = {start: T0 + sec(100), goal: T0 + sec(100 + 300 + 40), march: 40, state: "wait"};
+    const ph = t => plain(S.svsCallPhase(w, null, T0 + sec(t)));
+    ok(ph(39).ph === "wait" && ph(40).ph === "soon" && ph(89.9).ph === "soon" && ph(90).ph === "ready" && ph(99.9).ph === "ready",
+       "단계: 60초 넘게 대기 · 10초 넘게 곧 · 그 안은 준비", [39, 40, 89.9, 90, 99.9].map(t => ph(t).ph).join(","));
+    ok(ph(100).ph === "open" && ph(108).ph === "open" && ph(108.1).ph === "fill", "0초부터 8초까지 「지금 열기」 · 그 뒤는 집결 중", [100, 108, 108.1].map(t => ph(t).ph).join(","));
+    ok(ph(400).ph === "march" && ph(440).ph === "landed" && near(ph(400).t, 40) && near(ph(108.1).t, 291.9, 1e-6), "출발하면 행군 중 · 도착");
+    ok(S.svsMs(ph(99.2).t) === "0:01" && S.svsMs(0) === "0:00" && S.svsMs(ph(39).t) === "1:01", "남은 시간은 올림 — 0:00 이 여는 순간", S.svsMs(ph(99.2).t));
+    const done = Object.assign({}, w, {state: "done"});
+    ok(plain(S.svsCallPhase(done, null, T0 + sec(50))).ph === "landed", "연 랠리가 기록으로 내려갔으면 도착");
+    const r = {t0: T0 + sec(101), march: 40};
+    ok(plain(S.svsCallPhase(done, r, T0 + sec(102))).ph === "fill" && plain(S.svsCallPhase(done, r, T0 + sec(401))).ph === "march", "열었음 뒤에는 그 랠리의 출발 · 도착으로 센다");
+  }
+  {
+    // 저장값 정리 — 새 칸
+    const p = plain(S.svsClean({order: "manual", leadIn: 999, clock: -9999, cities: []}));
+    ok(p.order === "manual" && p.leadIn === S.SVS_LEADIN_MAX && p.clock === -S.SVS_CLOCK_MAX, "순서 · 준비 시간 · 시계 보정은 범위 안으로");
+    const q = plain(S.svsClean({order: "x", leadIn: 1, clock: "2.26"}));
+    ok(q.order === "march" && q.leadIn === S.SVS_MIN_OPEN && q.clock === 2.3, "모르는 순서는 행군 순 · 준비 시간 하한 = 최소 개설 여유 · 시계 보정은 0.1초", JSON.stringify([q.order, q.leadIn, q.clock]));
+    const st = world();
+    const en = S.svsTrigger(st, {city: "c4"}, T0);
+    st.pick = ["c1"];
+    S.svsCallStart(st, S.svsCounterLand(st, en), T0, {kind: "counter", vs: en.id});
+    const c = plain(S.svsClean(plain(st)));
+    ok(c.sync && c.sync.kind === "counter" && c.sync.vs === en.id && eq(plain(S.svsClean(c)), c), "카운터 콜도 저장 · 왕복", JSON.stringify(c.sync));
+    ok(!("leadIn" in plain(S.svsPlanOf(st))) && !("clock" in plain(S.svsPlanOf(st))), "내보내기에는 준비 시간 · 시계 보정을 싣지 않는다(기기 · 전투 상태)");
+  }
+}
+
+// ── 9. 저장값 정리 ──────────────────────────────────────────────────────
+section("저장값 정리 (svsClean)");
+{
+  const blank = plain(S.svsNewState());
+  for (const junk of [null, undefined, 0, "x", [], {cities: "no"}, {cities: [null, 3, "c"]}])
+    ok(eq(plain(S.svsClean(junk)), blank), "못 읽는 값은 빈 상태로 — " + JSON.stringify(junk));
+  const st = S.svsClean({
+    name: " SvS\n12/5 ", buff: "25.4", gap: 99, stagger: -3, seq: 2,
+    cities: [
+      {id: "c7", side: "en", name: "<b>x</b>", tag: "TOOLONGTAG", x: 8, y: 5, lead: true, march: 52},
+      {id: "c7", side: "us", name: "dup id", x: 9, y: 5},                 // id 가 겹친다 → 새 id
+      {id: "c9", side: "us", name: "same cell", x: 8, y: 5},              // 칸이 겹친다 → 버린다
+      {id: "c10", side: "us", name: "in castle", x: 8, y: 8},             // 캐슬 안 → 버린다
+      {id: "evil\"]", side: "us", name: "bad id", x: 0, y: 0, march: "abc"},
+      {id: "c11", side: "us", name: "frac", x: 1.5, y: 2},                // 소수 좌표 → 버린다
+    ],
+    rallies: [
+      {id: "r20", side: "en", city: "c7", name: "E", t0: T0, march: 52, vs: null},
+      {id: "r21", side: "us", city: "nope", name: "U", t0: T0, march: 40, vs: "r20", vsLand: T0 + 1, goal: "x"},
+      {id: "r22", side: "us", t0: "soon", march: 40},                      // 시각이 숫자가 아니다 → 버린다
+      {id: "r23", side: "us", t0: T0, march: 0},                           // 행군이 없다 → 버린다
+      {id: "r24", side: "us", t0: T0, march: 30, vs: "r99"},               // 없는 랠리를 겨눈다 → 겨눔만 지운다
+      {id: "x1", side: "us", t0: T0, march: 30},                           // id 꼴이 아니다 → 버린다
+    ],
+    pick: ["c7", "c7", "zz"],
+    sync: {land: T0, stagger: 999, items: [{id: "c7", goal: T0, delta: null}, {id: "zz", goal: T0, delta: null}]},
+    log: [{side: "en", name: "old", march: 40, land: T0, kind: "weird", delta: "x"}, {land: "no"}, null],
+  });
+  const p = plain(st);
+  ok(p.name === "SvS 12/5" && p.buff === 25 && p.gap === S.SVS_GAP_MAX && p.stagger === 0, "설정은 범위 안으로", JSON.stringify([p.name, p.buff, p.gap, p.stagger]));
+  ok(p.cities.length === 3 && eq(p.cities.map(c => [c.x, c.y]), [[8, 5], [9, 5], [0, 0]]), "겹친 칸 · 캐슬 안 · 소수 좌표는 버린다",
+     JSON.stringify(p.cities.map(c => [c.id, c.x, c.y])));
+  ok(p.cities.every(c => /^c\d+$/.test(c.id)) && new Set(p.cities.map(c => c.id)).size === 3 && p.cities[0].id === "c7",
+     "id 는 전부 c숫자 꼴이고 겹치지 않는다(겹치거나 이상하면 새로 준다)", p.cities.map(c => c.id).join(","));
+  ok(p.cities[0].name === "<b>x</b>" && p.cities[0].tag === "TOOLON" && p.cities[2].march === null, "글자는 그대로 두되 길이는 자른다(지우는 건 화면 몫)",
+     JSON.stringify(p.cities[0]));
+  ok(eq(p.rallies.map(r => r.id), ["r20", "r21", "r24"]), "꼴이 안 맞는 랠리는 버린다", p.rallies.map(r => r.id).join(","));
+  ok(p.rallies[1].city === null && p.rallies[1].vs === "r20" && p.rallies[1].goal === null && p.rallies[2].vs === null,
+     "없는 도시 · 없는 랠리를 가리키는 값은 비운다", JSON.stringify(p.rallies.slice(1)));
+  ok(p.seq >= 24 && p.seq >= Math.max(...p.cities.map(c => +c.id.slice(1))), "다음 id 가 기존 것과 안 겹치게 seq 를 맞춘다", String(p.seq));
+  ok(eq(p.pick, []) && p.sync === null, "고른 목록 · 동시 도착은 지도에 있는 우리 리더만(상대 도시 · 없는 도시뿐이면 비운다)",
+     JSON.stringify([p.pick, p.sync]));
+  ok(p.log.length === 1 && p.log[0].kind === "" && p.log[0].delta === null && p.log[0].t0 === T0 - sec(340), "기록도 꼴을 맞춘다", JSON.stringify(p.log));
+  // 한 번 더 거쳐도 그대로다
+  ok(eq(plain(S.svsClean(p)), p), "정리한 값을 다시 정리해도 같다(왕복)");
+  // 내보내기 — 배치와 설정만
+  const plan = plain(S.svsPlanOf(st));
+  ok(eq(Object.keys(plan).sort(), ["buff", "cities", "gap", "name", "stagger", "v"]) && plan.cities.length === 3,
+     "내보내기에는 배치와 설정만(랠리 · 기록 제외)", Object.keys(plan).join(","));
+  const back = plain(S.svsClean(plan));
+  ok(eq(back.cities, p.cities) && back.rallies.length === 0 && back.log.length === 0, "내보낸 것을 붙여넣으면 같은 배치가 된다");
+  // 동시 도착 — 지도에 있는 우리 리더만 · 목표 시각이 숫자인 것만 · 한 리더는 한 번
+  {
+    const base = [{id: "c1", side: "us", x: 8, y: 5}, {id: "c2", side: "us", x: 6, y: 4}, {id: "c3", side: "en", x: 12, y: 8},
+                  {id: "c4", side: "us", x: 3, y: 3, lead: false}];
+    const s = plain(S.svsClean({
+      cities: base,
+      pick: ["c1", "c4", "c3", "c1", ["c2"], "constructor", "__proto__", 7, null],
+      sync: {land: T0, stagger: 999, items: [
+        {id: "c1", goal: T0, delta: "x"}, {id: "c1", goal: T0 + 5}, {id: "c2", goal: "soon"}, {id: "c2", goal: T0 + sec(4), delta: 1.5},
+        {id: "c3", goal: T0}, {id: "c4", goal: T0}, {id: "zz", goal: T0}, {id: "constructor", goal: T0}, {id: ["c2"], goal: T0}, null, 7]},
+    }));
+    ok(eq(s.pick, ["c1"]), "고른 목록: 지도에 있는 우리 랠리 리더만 · 한 번씩(상대 · 리더 아님 · 배열 · constructor 는 버린다)", JSON.stringify(s.pick));
+    ok(eq(s.sync, {land: T0, stagger: S.SVS_STAGGER_MAX, kind: "first", vs: null, items: [{id: "c1", goal: T0, delta: null}, {id: "c2", goal: T0 + sec(4), delta: 1.5}]}),
+       "동시 도착: 우리 리더 · 숫자 목표만 남기고 간격은 범위 안으로", JSON.stringify(s.sync));
+    ok(eq(plain(S.svsClean(s)), s), "동시 도착이 든 상태도 다시 정리하면 같다(왕복)");
+    ok(S.svsClean({cities: base, sync: {land: T0, stagger: 0, ids: ["c1", "c2"]}}).sync === null &&
+       S.svsClean({cities: base, sync: {land: "x", stagger: 0, items: [{id: "c1", goal: T0}]}}).sync === null &&
+       S.svsClean({cities: base, sync: {land: T0, stagger: 0, items: "c1"}}).sync === null, "꼴이 다른 동시 도착은 버린다");
+  }
+  // 좌표는 숫자만 · 원형에 있는 이름을 id 로 읽지 않는다 (독립 검증 F8)
+  {
+    const s = plain(S.svsClean({
+      cities: [{x: null, y: null, side: "us", name: "nowhere"}, {x: "8", y: "5", name: "strings"}, {name: "none"}, {x: true, y: false, name: "bools"},
+               {id: "c1", side: "us", x: 8, y: 5}],
+      rallies: [{id: "r1", side: "us", city: "constructor", t0: T0, march: 40, vs: "constructor"},
+                {id: "r2", side: "us", city: ["c1"], t0: T0, march: 40, vs: "toString"},
+                {id: "r3", side: "us", city: "c1", t0: T0, march: 40, vs: "r1"}],
+    }));
+    ok(s.cities.length === 1 && s.cities[0].id === "c1", "좌표가 숫자가 아닌 도시(null · 문자열 · 불리언 · 없음)는 버린다 — null 이 (0,0) 이 되지 않는다",
+       JSON.stringify(s.cities.map(c => [c.name, c.x, c.y])));
+    ok(eq(s.rallies.map(r => [r.city, r.vs]), [[null, null], [null, null], ["c1", "r1"]]), "원형에 있는 이름(constructor · toString)이나 배열을 도시 · 랠리로 읽지 않는다",
+       JSON.stringify(s.rallies.map(r => [r.city, r.vs])));
+  }
+  // 기록의 도시 · 겨눈 랠리 — 카운터 줄의 접힘과 「집결함」이 이 둘을 읽는다(새로 고친 뒤에도 줄이 그대로여야 한다)
+  {
+    const s = plain(S.svsClean({
+      cities: [{id: "c1", side: "us", x: 8, y: 5, march: 44}, {id: "c2", side: "en", x: 12, y: 8, march: 50}],
+      log: [{side: "us", name: "A", city: "c1", vs: "r31", march: 44, land: T0, kind: "counter", delta: 2},
+            {side: "us", name: "B", city: "c9", vs: "zz", march: 44, land: T0},                 // 없는 도시 · 꼴이 아닌 랠리 id
+            {side: "us", name: "C", city: ["c1"], vs: 31, march: 44, land: T0},                  // 배열 · 숫자
+            {side: "us", name: "D", city: "constructor", vs: "constructor", march: 44, land: T0},
+            {side: "en", name: "old", march: 50, land: T0}],                                      // 예전 저장값(두 칸이 없다)
+    }));
+    ok(eq(s.log.map(g => [g.city, g.vs]), [["c1", "r31"], [null, null], [null, null], [null, null], [null, null]]),
+       "기록의 도시는 지도에 있는 것만 · 겨눈 랠리는 r숫자 꼴만(예전 저장값은 둘 다 비운다)", JSON.stringify(s.log.map(g => [g.city, g.vs])));
+    ok(s.seq === 31, "기록이 가리키는 랠리 id 를 새 랠리가 다시 받지 않게 seq 를 맞춘다", String(s.seq));
+    ok(eq(plain(S.svsClean(s)), s), "기록이 든 상태도 다시 정리하면 같다(왕복)");
+    // 새로 고친 뒤에도 — 먼저 내려간 카운터는 「집결함」, 묶여 있던 리더는 접힌 채
+    const live = world(), en = S.svsTrigger(live, {city: "c3"}, T0);
+    S.svsTrigger(live, {city: "c1", vs: en.id}, T0);
+    S.svsExpire(live, T0 + sec(375));
+    const re = S.svsClean(plain(live)), en2 = S.svsRally(re, en.id);
+    ok(!!en2 && sig(plain(S.svsCounter(re, en2, T0 + sec(376)))) === sig(plain(S.svsCounter(live, en, T0 + sec(376)))) &&
+       plain(S.svsCounter(re, en2, T0 + sec(376))).find(w => w.id === "c1").state === "done",
+       "저장했다 읽어도 카운터 줄이 같다 — 먼저 내려간 카운터는 「집결함」 그대로", en2 ? sig(plain(S.svsCounter(re, en2, T0 + sec(376)))) : "랠리 없음");
+    const next = S.svsTrigger(re, {side: "en", name: "n", march: 30}, T0 + sec(376));
+    ok(next.id !== en.id && +next.id.slice(1) > +en.id.slice(1), "그 뒤에 서는 랠리는 새 id 를 받는다", next.id);
+  }
+  // 도시 수 상한
+  {
+    const many = [];
+    for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) many.push({x, y, side: "us"});
+    ok(S.svsClean({cities: many}).cities.length === S.SVS_CITY_MAX, "붙여넣기도 도시 수 상한을 지킨다");
+  }
+}
+
+// ── 10. 엔진의 규칙 ─────────────────────────────────────────────────────
+section("엔진 규칙 (소스)");
+{
+  const raw = src("svs-engine.js");
+  const code = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  ok(!/\b(document|window|localStorage|getElementById|innerHTML|setInterval|setTimeout)\b/.test(code), "svs-engine.js 는 DOM · 타이머 · 저장소를 안 만진다");
+  ok(!/Date\.now|new Date\(\)/.test(code), "svs-engine.js 는 시계를 직접 안 읽는다(지금 시각은 인자로 받는다)");
+  ok(!/\bL\(/.test(code), "svs-engine.js 에는 화면 문구가 없다");
+  // 모델 상수는 전부 svs-data.js 에 — 엔진에 남는 숫자는 단위 환산과 표기뿐이어야 한다
+  {
+    const bare = code
+      .replace(/(?<=[(,=:\[!&|?{};]\s*)\/(?![*\/])(?:\\.|\[(?:\\.|[^\]\\])*\]|[^\/\n\\])+\/[gimsuy]*/g, "RE")   // 정규식 리터럴
+      .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "STR")
+      .replace(/toFixed\(\d+\)/g, "toFixed()").replace(/slice\(\d+\)/g, "slice()");
+    // 0·1 항등원 · 2 (가운데 = 절반) · 10 (0.1초 반올림 · 두 자리 채움) · 60 (분:초) · 100 (% → 비율)
+    const nums = [...new Set(bare.match(/(?<![\w.])\d+(\.\d+)?/g) || [])].filter(n => !["0", "1", "2", "10", "60", "100"].includes(n));
+    ok(nums.length === 0, "svs-engine.js 에 모델 상수 하드코딩 없음", nums.join(","));
+  }
+  for (const k of ["SVS_GATHER", "SVS_T0", "SVS_K", "SVS_CASTLE", "SVS_ROWS", "SVS_SOON", "SVS_GO", "SVS_KEEP"])
+    ok(new RegExp("\\b" + k + "\\b").test(code), "엔진이 " + k + " 를 data 에서 읽는다");
+  // 조립 순서 — svs-data 는 i18n 뒤, svs-engine 은 svs-data 뒤, svs-render 는 render 뒤, gear-render 가 맨 뒤
+  const at = p => PARTS.indexOf(p);
+  ok(at("i18n.js") < at("svs-data.js") && at("svs-data.js") < at("svs-engine.js") && at("svs-engine.js") < at("svs-render.js") &&
+     at("render.js") < at("svs-render.js") && at("gear-render.js") === PARTS.length - 1, "조립 순서", PARTS.join(" → "));
+}
+
+// ── 11. i18n ───────────────────────────────────────────────────────────
+section("i18n");
+{
+  const dump = () => JSON.stringify(S.SVS_CAVEATS) + JSON.stringify(S.SVS_DIRS);
+  ok(/[가-힣]/.test(dump()), "한국어로 열면 방위 · 한계가 한글");
+  ok(S.SVS_CAVEATS.length === 8 && Object.keys(S.SVS_DIRS).length === 8, "한계 8줄 · 방위 8개", S.SVS_CAVEATS.length + "/" + Object.keys(S.SVS_DIRS).length);
+  // 둘째 카운터부터의 자리가 무엇을 기준으로 하는지 — 늦게 누른 앞 카운터를 따라가지 않는다는 한계가 접히지 않는 한계 목록에 있다(독립 검증 F1)
+  ok(S.SVS_CAVEATS.filter(c => /둘째 카운터부터의 자리는 <b>상대 도착 기준<\/b>입니다\(간격 \+ 연집 간격 × 이미 건 카운터 수\) — 앞 카운터를 늦게 눌렀어도 그 도착을 따라가지 않습니다\./.test(c)).length === 1,
+     "한계 목록이 「자리는 상대 도착 기준 · 늦게 누른 앞 카운터를 따라가지 않는다」 를 적는다");
+  vm.runInContext("LANG='en'; I18N_TABLES.forEach(function(f){f();});", CTX);
+  const left = [...new Set((dump().match(/[가-힣][가-힣 ·]*/g) || []))].slice(0, 3);
+  ok(!/[가-힣]/.test(dump()), "언어를 토글하면 SVS_CAVEATS · SVS_DIRS 에 한글이 남지 않는다", left.join(" | "));
+  ok(S.SVS_DIRS.NE === "NE" && S.SVS_DIRS.N === "N", "영어 방위", JSON.stringify(S.SVS_DIRS));
+  vm.runInContext("LANG='ko'; I18N_TABLES.forEach(function(f){f();});", CTX);
+  ok(S.SVS_DIRS.NE === "북동", "되돌리면 다시 한글");
+  // 한계 문구가 숫자를 상수에서 읽는다 — 상수를 고치면 문구도 따라온다
+  const cav = S.SVS_CAVEATS.join(" ");
+  ok(cav.includes(String(S.SVS_K)) && cav.includes(S.SVS_T0 + "초") && cav.includes(S.SVS_GAP + "초") && cav.includes("도시 " + S.SVS_CASTLE + "칸"),
+     "한계 문구의 수치가 상수와 같다");
+  ok(/게임 공식이 아닙니다/.test(cav) && /WoS Guru/.test(cav) && /우리가 고른 값/.test(cav) && /이 브라우저에만/.test(cav) && /5분 고정/.test(cav),
+     "한계 문구가 근거의 종류를 밝힌다(근사 · 출처 · 우리가 고른 값 · 저장 범위 · 집결 고정)");
+}
+
+// ── 12. 렌더 (최소 DOM 스텁) ────────────────────────────────────────────
+section("렌더");
+const NOW = 1700000000000;
+function fakeStore(init) {
+  const m = new Map(Object.entries(init || {}));
+  return {getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); }, _m: m};
+}
+/** 스텁을 띄우고 시계를 고정한다. clock.t 를 바꾸면 화면의 "지금" 이 바뀐다. */
+function open(lang, globals) {
+  const a = boot(lang, globals || {});
+  const clock = {t: NOW};
+  a.js("svsNow=function(){return __clock.t;}");
+  a.js("0").constructor;   // (샌드박스가 살아 있는지만 확인)
+  return {a, clock, set(t) { clock.t = t; a.js("__clock.t=" + t); }};
+}
+function openAt(lang, globals) {
+  const g = Object.assign({__clock: {t: NOW}}, globals || {});
+  const a = boot(lang, g);
+  a.js("svsNow=function(){return __clock.t;}");
+  return {a, at(t) { a.js("__clock.t=" + t); return this; }};
+}
+const strip = h => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+function seed(a) {
+  a.js(`(function(){
+    svsAddCity(SVS,{x:8,y:5,side:"us",name:"Novasong",tag:"ICE",march:44});
+    svsAddCity(SVS,{x:6,y:4,side:"us",name:"Polarborn",tag:"ICE",march:60});
+    svsAddCity(SVS,{x:12,y:8,side:"en",name:"Rimemark",tag:"WLF",march:50});
+    svsAddCity(SVS,{x:12,y:9,side:"en",name:"Hailborn"});
+    svsAddCity(SVS,{x:3,y:3,side:"us",name:"Joiner",lead:false});
+  })()`);
+}
+const PIECES = ["svMap", "svSel", "svLive", "svMx", "svRoster", "svOut"];
+const screen = a => PIECES.map(id => a.el(id).innerHTML).join("\n");
+
+{
+  const {a, at} = openAt("ko");
+  a.tab("svs");
+  ok(a.el("tab-svs").hidden === false && a.el("tab-comp").hidden === true && a.el("tab-gear").hidden === true, "SvS 탭을 열면 나머지 둘이 감춰진다");
+  ok(a.el("tabSvs").classList.contains("on") && !a.el("tabComp").classList.contains("on") && !a.el("tabGear").classList.contains("on"), "탭 버튼 표시");
+  ok(a.js("GEAR_TAB") === "svs", "GEAR_TAB = svs");
+  ok(/SvS/.test(a.el("tabSvs").innerHTML), "탭 버튼에 이름이 있다", a.el("tabSvs").innerHTML);
+  // 빈 지도
+  const map0 = a.el("svMap").innerHTML;
+  ok(map0.startsWith("<svg ") && map0.endsWith("</svg>"), "지도는 SVG 하나");
+  ok((map0.match(/class="svcell/g) || []).length === 288 && (map0.match(/ data-c="\d+,\d+"/g) || []).length === 288, "칸 288개 — 전부 누를 수 있다",
+     String((map0.match(/class="svcell/g) || []).length));
+  ok((map0.match(/class="svcell out/g) || []).length === 288 - (14 * 14 - 36), "바깥 두 줄은 흐리게", String((map0.match(/class="svcell out/g) || []).length));
+  ok((map0.match(/class="svtur"/g) || []).length === 4 && />캐슬</.test(map0), "캐슬과 포탑 넷");
+  ok(["북", "동", "남", "서"].every(d => (map0.match(new RegExp(">" + d + "<", "g")) || []).length === 2), "방위가 꼭짓점과 포탑에 한 번씩");
+  ok(!/NaN|undefined|Infinity/.test(map0), "지도 좌표에 NaN · undefined 없음");
+  ok(/빈 칸.*누르면/.test(strip(a.el("svSel").innerHTML)), "아무것도 안 골랐으면 안내가 뜬다", strip(a.el("svSel").innerHTML).slice(0, 60));
+  ok(/아직 놓은 도시가 없습니다/.test(a.el("svRoster").innerHTML), "명단이 비었다고 말한다");
+  ok(/진행 중인 랠리가 없습니다/.test(a.el("svLive").innerHTML), "트래커가 비었다고 말한다");
+  // 한계는 접지 않고 전부
+  {
+    const out = strip(a.el("svOut").innerHTML);
+    const cav = plain(a.js("SVS_CAVEATS"));
+    const missing = cav.filter(w => !out.includes(strip(w).slice(0, 24)));
+    ok(missing.length === 0 && !/<details/.test(a.el("svOut").innerHTML), "한계 7줄이 접히지 않고 전부 화면에 있다", missing.length + "건 누락");
+    ok(/도착 = 집결 시작 \+ 집결 5분 \+ 행군 시간/.test(out) && /상대 행군 − 우리 행군 \+ 간격/.test(out), "계산식이 화면에 적혀 있다", out.slice(0, 80));
+  }
+
+  // 빈 칸을 고르면 그 칸의 추정이 나온다
+  a.js("svsMapTap(null,[8,5])");
+  {
+    const sel = strip(a.el("svSel").innerHTML);
+    ok(/북동 성벽 1줄 3번/.test(sel) && /추정 44초/.test(sel) && /버프 없음/.test(sel), "빈 칸: 자리 이름과 캐슬까지 추정", sel.slice(0, 90));
+    ok(/class="svcell sel" data-c="8,5"/.test(a.el("svMap").innerHTML), "고른 칸이 지도에 표시된다");
+  }
+  // 폼으로 놓는다
+  a.js('SVS_FORM.side="en";SVS_FORM.name="Frost<b>";SVS_FORM.tag="RVN";SVS_FORM.march="52";svsAddHere()');
+  ok(a.js("SVS.cities.length") === 1 && a.js("SVS.cities[0].side") === "en" && a.js("SVS.cities[0].march") === 52, "「여기에 놓기」가 도시를 만든다");
+  ok(a.js("SVS_FORM.name") === "" && a.js("SVS_FORM.side") === "en" && a.js("SVS_FORM.tag") === "RVN", "연달아 놓을 때 편 · 태그는 남고 이름은 비운다");
+  ok(/Frost&lt;b&gt;/.test(a.el("svSel").innerHTML) && !/Frost<b>/.test(screen(a)), "이름의 꺾쇠는 글자로 나온다");
+  a.js('svsDelCity(SVS,"c1");svsDraw()');
+
+  // 도시를 채우고
+  seed(a);
+  a.js("svsDraw()");
+  const map1 = a.el("svMap").innerHTML;
+  ok((map1.match(/class="svcity /g) || []).length === 5 && (map1.match(/class="svcell/g) || []).length === 288 && (map1.match(/ data-c="\d+,\d+"/g) || []).length === 283 &&
+     (map1.match(/class="svcell occ/g) || []).length === 5 && !/data-c="8,5"/.test(map1),
+     "도시 5곳 · 누를 수 있는 빈 칸 283개(도시가 선 칸은 바닥만 그린다)", (map1.match(/ data-c="/g) || []).length + "/" + (map1.match(/class="svcell occ/g) || []).length);
+  ok((map1.match(/class="svcity us lead/g) || []).length === 2 && (map1.match(/class="svcity en lead/g) || []).length === 2 && /class="svcity us"/.test(map1),
+     "편과 리더 표시가 클래스로 갈린다");
+  ok(/Novasong \[ICE\] · 우리 · 랠리 리더 · 북동 성벽 1줄 3번 · 캐슬까지 44초 \(실측\)/.test(map1), "도시 툴팁: 이름 · 편 · 역할 · 자리 · 행군(실측)",
+     (map1.match(/<title>Novasong[^<]*/) || [""])[0]);
+  ok(/Hailborn · 상대 · 랠리 리더 · 남동 성벽 1줄 4번 · 캐슬까지 44초 \(추정 · 버프 없음\)/.test(map1), "실측이 없으면 툴팁이 「추정」이라고 적는다",
+     (map1.match(/<title>Hailborn[^<]*/) || [""])[0]);
+  // 명단
+  {
+    const ros = a.el("svRoster").innerHTML;
+    ok(ros.startsWith('<div class="xscroll"><table'), "명단 표는 .xscroll 안에 있다");
+    const names = [...ros.matchAll(/<b>(?:★ )?([A-Za-z]+)<\/b>/g)].map(m => m[1]);
+    ok(eq(names, ["Novasong", "Polarborn", "Joiner", "Hailborn", "Rimemark"]), "명단 순서: 우리 → 상대 · 리더 먼저 · 행군 짧은 순", names.join(","));
+    ok((ros.match(/data-m="c\d+"/g) || []).length === 5 && /data-m="c5"[^>]*value=""[^>]*placeholder="44"/.test(ros.replace(/data-m="c5"/, 'data-m="c5"')),
+       "도시마다 실측 입력칸 — 비어 있으면 추정이 placeholder 로", (ros.match(/<input[^>]*data-m="c5"[^>]*>/) || [""])[0]);
+  }
+  // 버프를 바꾸면 추정만 바뀐다
+  a.js("SVS.buff=25;svsDraw()");
+  ok(/Hailborn[^<]*캐슬까지 36초 \(추정 · 속도 버프 25%\)/.test(a.el("svMap").innerHTML) && /Novasong[^<]*캐슬까지 44초 \(실측\)/.test(a.el("svMap").innerHTML),
+     "속도 버프는 추정에만 든다(실측은 그대로)");
+  a.js("SVS.buff=0;svsDraw()");
+
+  // 도시를 고르면 고치는 폼
+  a.js('svsMapTap("c2",null)');
+  {
+    const sel = a.el("svSel").innerHTML;
+    ok(/data-f="name"[^>]*value="Novasong"/.test(sel) && /data-f="march"[^>]*value="44"/.test(sel) && /data-act="move"/.test(sel) && /data-act="del"/.test(sel),
+       "도시를 고르면 이름 · 행군 · 옮기기 · 지우기가 나온다");
+    ok(/class="svcity us lead sel"/.test(a.el("svMap").innerHTML), "고른 도시가 지도에 표시된다");
+  }
+  // 옮기기 — 실측이 있으면 옛 자리 값이라고 알린다
+  a.js('svsSelClick({getAttribute:function(k){return k==="data-act"?"move":null;}})');
+  ok(a.js("SVS_MOVE") === "c2" && /옮길 빈 칸을 지도에서 누르세요/.test(strip(a.el("svSel").innerHTML)), "옮기기를 누르면 빈 칸을 기다린다");
+  a.js("svsMapTap(null,[9,5])");
+  ok(a.js('svsCity(SVS,"c2").x') === 9 && a.js("SVS_MOVE") === null && /실측 행군 44초는 옛 자리에서 잰 값/.test(strip(a.el("svSel").innerHTML)),
+     "옮기면 실측이 옛 자리 값이라고 알린다", strip(a.el("svSel").innerHTML).slice(-70));
+  a.js('svsMoveCity(SVS,"c2",8,5);SVS_SEL=null;SVS_MSG="";svsDraw()');
+
+  // ── 전투 모드 ──
+  a.js('svsSetMode("live");svsDraw()');
+  ok(a.el("svMap").classList.contains("live") && /전투 모드/.test(strip(a.el("svSel").innerHTML)), "전투 모드 안내");
+  // 리더가 아닌 도시는 랠리를 안 건다
+  a.js('svsMapTap("c6",null)');
+  ok(a.js("SVS.rallies.length") === 0 && /랠리 리더로 표시한 도시만/.test(strip(a.el("svSel").innerHTML)), "리더가 아닌 도시를 누르면 랠리가 안 서고 이유를 말한다");
+  // 빈 칸을 눌러도 아무 일 없다
+  a.js("svsMapTap(null,[0,0])");
+  ok(a.js("SVS_SEL") === null && a.js("SVS.cities.length") === 5, "전투 모드에서는 빈 칸을 눌러도 아무 일 없다");
+  // 상대 리더를 누른다 → 랠리
+  a.js('svsMapTap("c4",null)');
+  ok(a.js("SVS.rallies.length") === 1 && a.js("SVS.rallies[0].t0") === NOW && a.js("SVS.rallies[0].march") === 50, "상대 리더를 누르면 지금 시작한 랠리가 선다");
+  {
+    const live = a.el("svLive").innerHTML, t = strip(live);
+    ok(/🔴 Rimemark/.test(t) && /집결 중/.test(t), "랠리 카드: 이름과 단계", t.slice(0, 120));
+    ok(/data-cd="dep:r7">5:00</.test(live) && /data-cd="land:r7">5:50</.test(live), "출발까지 5:00 · 캐슬 도착까지 5:50", (live.match(/data-cd="(dep|land):r7">[^<]*/g) || []).join(" "));
+    ok(live.includes(">" + S.svsUtc(NOW + sec(350)) + "<"), "도착 시각(UTC)");
+    // 카운터 표
+    const rows = [...live.matchAll(/<li class="svrow" data-st="(\w+)" data-cs="c:r7:(c\d+)">([\s\S]*?)<\/li>/g)].map(m => [m[2], m[1], strip(m[3])]);
+    ok(rows.length === 1 && rows[0][0] === "c2", "카운터 줄: 간격을 맞출 수 있는 리더만 줄로 편다", rows.map(r => r[0] + ":" + r[1]).join(" "));
+    ok(rows[0][1] === "soon" && rows[0][2] === "Novasong 행군 44초 · 지금 집결하면 상대 도착 −6.0초 집결 시작까지 8.0 집결함",
+       "Novasong: 8.0초 뒤 집결 · 지금 집결하면 상대보다 6초 먼저", rows[0][2]);
+    // 접는 줄 — 상대가 건 순간 이미 늦은 Polarborn 은 한 줄 아래 칩으로
+    const folds = [...live.matchAll(/<li class="svfold">([\s\S]*?)<\/li>/g)].map(m => m[1]);
+    ok(folds.length === 1 && live.indexOf('<li class="svfold">') > live.indexOf('data-cs="c:r7:c2"') &&
+       strip(folds[0]) === "그 밖 1명 — 간격을 못 맞춥니다. 이름을 누르면 지금 집결한 것으로 적습니다(숫자 = 그때 상대 도착 몇 초 뒤에 도착하는가 · 「랠리 중」 = 그 랠리가 도착할 때까지 잠김). Polarborn +10초",
+       "접는 줄: 펴는 줄 아래 한 줄 · 몇 명인지 · 칩의 숫자가 무엇인지 적는다", strip(folds[0] || ""));
+    ok(folds[0].includes('<button type="button" class="chip svlate" data-act="cdone" data-r="r7" data-id="c3">Polarborn <b data-cd="cf:r7:c3">+10초</b></button>'),
+       "접힌 리더는 누를 수 있는 칩이다(늦게라도 집결을 적는다) — 숫자는 틱이 고치는 노드", folds[0].slice(folds[0].indexOf("<button")));
+    ok(!/가장 빨라도|at best/.test(screen(a)), "「가장 빨라도」는 줄에서 뺐다 — 그 값은 카운터 가능 표가 싣는다");
+    ok(/상대 도착 2초 뒤에 우리 랠리가 도착하려면/.test(t), "카운터 머리말이 간격을 적는다");
+    // 표로 그리면 좁은 화면에서 옆으로 굴러가 「집결 시작까지」가 화면 밖으로 나간다(360px 에서 실제로 그랬다)
+    ok(live.includes('<ul class="svplan">') && !/<table/.test(live), "카운터는 표가 아니라 줄 목록이다");
+    // 누른 리더의 버튼은 잠긴다
+    ok(/data-act="trig" data-id="c4" data-bz="c4" disabled/.test(live) && !/data-id="c5" data-bz="c5" disabled/.test(live), "랠리 중인 리더의 버튼은 잠긴다");
+    ok(/Hailborn<i>44초 추정<\/i>/.test(live) && /Rimemark<i>50초<\/i>/.test(live), "리더 버튼이 행군 시간을 적고, 실측이 없으면 「추정」이라고 적는다");
+  }
+  {
+    const map = a.el("svMap").innerHTML;
+    ok(/class="svline en" data-ml="r7" data-phase="gather"/.test(map) && /class="svdot en" data-mr="r7" data-ml="r7" data-phase="gather"/.test(map) && /data-cd="land:r7"[^>]*>5:50</.test(map),
+       "지도에 랠리 선 · 점 · 남은 시간이 뜬다");
+    // 그리는 순서 — 캐슬 바닥 → 랠리 선 → 캐슬 이름 → 도시 → 이름 → 점. 선이 캐슬 바닥 아래로 가면 캐슬에 붙은 도시의 선이 안 보인다
+    const pos = k => map.indexOf(k);
+    ok(pos('class="svcastle2"') < pos('class="svline') && pos('class="svline') < pos('class="svctx"') && pos('class="svctx"') < pos('class="svcity ') &&
+       map.lastIndexOf('class="svpin"') < pos('class="svnm"') && map.lastIndexOf('class="svnm"') < pos('class="svdot'),
+       "지도 그리기 순서: 캐슬 바닥 → 선 → 도시 핀 → 이름 → 점");
+    ok(/class="svcity en lead act" data-id="c4"/.test(map), "랠리 중인 도시가 표시된다");
+    // 집결 중에는 점이 도시에 있다
+    const m = map.match(/data-mr="r7"[^>]*? data-x1="([\d.]+)" data-y1="([\d.]+)" data-x2="([\d.]+)" data-y2="([\d.]+)" cx="([\d.]+)" cy="([\d.]+)"/);
+    ok(m && m[1] === m[5] && m[2] === m[6], "집결 중에는 점이 도시 자리에 있다", m ? m.slice(1).join(",") : "없음");
+  }
+  // 같은 리더를 또 누르면
+  a.js('svsMapTap("c4",null)');
+  ok(a.js("SVS.rallies.length") === 1 && /이미 진행 중인 랠리가 있습니다/.test(strip(a.el("svSel").innerHTML)), "같은 리더를 또 누르면 랠리가 안 겹친다");
+
+  // 8초 뒤 — 「지금!」
+  at(NOW + sec(8));
+  ok(a.js('svsCdText("cw","r7","c2",svsNow())') === "지금!" && a.js('svsCdText("cw","r7","c3",svsNow())') === "지남" &&
+     a.js('svsCdText("land","r7","",svsNow())') === "5:42" && a.js('svsCdText("ci","r7","c2",svsNow())') === "+2.0초",
+     "8초 뒤: Novasong 「지금!」 · 지금 집결하면 +2.0초", ["cw:r7:c2", "ci:r7:c2", "land:r7"].map(k => a.js('svsCdText("' + k.split(":").join('","') + '",svsNow())')).join(" / "));
+  ok(a.js('svsCdText("cf","r7","c3",svsNow())') === "+18초" && a.js('svsCdText("cf","r7","zz",svsNow())') === "" && a.js('svsCdText("cf","zz","c3",svsNow())') === "",
+     "접힌 칩의 숫자는 1초 단위(지금 집결하면 상대 도착 +18초) · 없는 랠리 · 리더는 빈 글자", a.js('svsCdText("cf","r7","c3",svsNow())'));
+  ok(a.js('svsCdText("cf","r7","c3",svsNow()+400)') === "+18초" && a.js('svsCdText("cf","r7","c3",svsNow()+600)') === "+19초",
+     "칩의 숫자는 반올림이다(+18.4초 → +18 · +18.6초 → +19) — 줄의 「지금 집결하면」(소수 첫째 자리)과 0.5초 넘게 안 벌어진다", a.js('svsCdText("cf","r7","c3",svsNow()+400)') + " / " + a.js('svsCdText("cf","r7","c3",svsNow()+600)'));
+  // 0.5초 늦게 「집결함」
+  at(NOW + sec(8.5));
+  a.js('svsLiveClick({getAttribute:function(k){return {"data-act":"cdone","data-r":"r7","data-id":"c2"}[k]||null;}})');
+  ok(a.js("SVS.rallies.length") === 2 && a.js("SVS.rallies[1].vs") === "r7" && near(a.js("svsDelta(SVS.rallies[1])"), 2.5), "「집결함」이 우리 랠리를 상대 랠리에 묶는다");
+  {
+    const live = a.el("svLive").innerHTML;
+    const row = strip((live.match(/<li class="svrow" data-st="done" data-cs="c:r7:c2">([\s\S]*?)<\/li>/) || ["", ""])[1]);
+    ok(row === "Novasong 행군 44초 상대 도착 +2.5초 집결함", "그 줄이 「상대 도착 +2.5초 · 집결함」으로 바뀐다", row);
+    ok(/🔵 Novasong/.test(strip(live)) && /상대 도착 대비 \+2\.5초/.test(strip(live)), "우리 랠리 카드가 상대 도착 대비 차이를 보인다");
+    ok(live.indexOf("🔴 Rimemark") < live.indexOf("🔵 Novasong") && live.indexOf("🔴 Rimemark") > 0, "상대 랠리 카드가 위 · 우리 랠리 카드가 아래");
+  }
+  // 수기 보정 버튼
+  a.js('svsLiveClick({getAttribute:function(k){return {"data-act":"t0","data-r":"r7","data-v":"-5"}[k]||null;}})');
+  ok(a.js("SVS.rallies[0].t0") === NOW - sec(5) && near(a.js("svsDelta(SVS.rallies[1])"), 7.5), "시작 −5: 상대 랠리가 5초 일찍 시작한 것으로 · 우리 차이 +7.5초");
+  a.js('svsLiveClick({getAttribute:function(k){return {"data-act":"mm","data-r":"r7","data-v":"1"}[k]||null;}})');
+  ok(a.js("SVS.rallies[0].march") === 51 && a.js('svsCity(SVS,"c4").march') === 51 && /data-use="c4">51초</.test(a.el("svRoster").innerHTML),
+     "행군 +1: 랠리 · 도시 실측 · 명단이 같이 51초가 된다");
+  // 행군 중에는 점이 움직인다
+  at(NOW - sec(5) + sec(300) + sec(25.5));
+  a.js("svsDraw()");
+  {
+    const m = a.el("svMap").innerHTML.match(/data-mr="r7"[^>]*? data-x1="([\d.]+)" data-y1="([\d.]+)" data-x2="([\d.]+)" data-y2="([\d.]+)" cx="([\d.]+)" cy="([\d.]+)"/);
+    ok(m && near(+m[5], (+m[1] + +m[3]) / 2, 0.11) && near(+m[6], (+m[2] + +m[4]) / 2, 0.11), "행군 절반이면 점이 도시와 캐슬의 가운데에 있다", m ? m.slice(1).join(",") : "없음");
+    ok(/data-ml="r7" data-phase="march"/.test(a.el("svMap").innerHTML) && /행군 중/.test(strip(a.el("svLive").innerHTML)), "단계가 「행군 중」으로 바뀐다");
+    ok(a.js('svsCdText("dep","r7","",svsNow())') === "출발함", "출발한 뒤 「출발까지」 칸은 「출발함」");
+  }
+  // 취소
+  a.js('svsLiveClick({getAttribute:function(k){return {"data-act":"cancel","data-r":"r7"}[k]||null;}})');
+  ok(a.js("SVS.rallies.length") === 1 && a.js("SVS.rallies[0].vs") === null, "상대 랠리를 취소하면 카드가 사라지고 우리 랠리의 겨눔이 풀린다");
+
+  // 즉석 랠리
+  a.el("svAdName").value = "Ghost"; a.el("svAdM").value = "";
+  a.js("svsAdhoc()");
+  ok(a.js("SVS.rallies.length") === 1 && /행군 시간\(초\)을 넣으세요/.test(a.el("svAdMsg").textContent), "즉석 랠리는 행군 시간이 없으면 안 선다");
+  a.el("svAdM").value = "58";
+  a.js("svsAdhoc()");
+  ok(a.js("SVS.rallies.length") === 2 && a.js("SVS.rallies[1].city") === null && a.js("SVS.rallies[1].march") === 58 && a.el("svAdName").value === "" && /🔴 Ghost/.test(strip(a.el("svLive").innerHTML)),
+     "즉석 상대 랠리가 선다(지도에 없는 리더)");
+  ok(!/data-ml="r9"/.test(a.el("svMap").innerHTML), "즉석 랠리는 지도에 선을 안 긋는다(도시가 없다)");
+  {
+    // 카드는 머리(이름)로 가린다 — 다른 카드의 연쇄 표시에도 상대 이름이 들어간다(「역카운터 들어옴 · Ghost …」)
+    const cards = a.el("svLive").innerHTML.split('<div class="svr ').slice(1).map(c => ({head: c.split("</header>")[0], text: strip(c.split('<p class="jlab">')[0])}));
+    const ghost = (cards.find(c => /Ghost/.test(c.head)) || {}).text, ours = (cards.find(c => !/Ghost/.test(c.head)) || {}).text;
+    ok(!!ghost && /행군 보정은 이 랠리에만 적용됩니다\(지도에 없는 리더\)/.test(ghost) && !/다음 랠리에도 남습니다/.test(ghost),
+       "즉석 랠리 카드: 행군 보정이 이 랠리에만 든다고 적는다(남을 도시가 없다)", (ghost || "").slice(-60));
+    ok(!!ours && /행군 보정은 이 리더의 다음 랠리에도 남습니다/.test(ours) && !/이 랠리에만/.test(ours), "지도에 있는 리더의 카드: 다음 랠리에도 남는다고 적는다", (ours || "").slice(-60));
+  }
+
+  // 비우기는 두 번 눌러야 한다
+  const wipe = 'svsLiveClick({getAttribute:function(k){return k==="data-act"?"wipe":null;}})';
+  a.js(wipe);
+  ok(a.js("SVS.rallies.length") === 2 && /한 번 더 누르면 지웁니다/.test(a.el("svLive").innerHTML), "비우기 — 첫 누름은 확인만");
+  a.js(wipe);
+  ok(a.js("SVS.rallies.length") === 0 && a.js("SVS.log.length") === 0 && a.js("SVS.cities.length") === 5, "둘째 누름에 랠리 · 기록만 지운다(배치는 남는다)");
+}
+
+// ── 12-1. 접는 줄 화면 ───────────────────────────────────────────────────
+section("접는 줄 화면");
+{
+  const {a, at} = openAt("ko");
+  a.tab("svs");
+  seed(a);                                                                // c1 Novasong 44 · c2 Polarborn 60 · c3 Rimemark(상대) 50 · c4 Hailborn(상대) 추정 44
+  a.js('svsAddCity(SVS,{x:7,y:4,side:"us",name:"Dawnfall",march:47});svsSetMode("live");svsDraw()');   // c6
+  const press = (rid, id) => a.js('svsLiveClick({getAttribute:function(k){return {"data-act":"cdone","data-r":"' + rid + '","data-id":"' + id + '"}[k]||null;}})');
+  const card = rid => (a.el("svLive").innerHTML.split('<div class="svr ').slice(1).find(c => c.includes('data-ph="' + rid + '"')) || "");
+  const openRows = rid => [...card(rid).matchAll(/<li class="svrow" data-st="(\w+)" data-cs="c:r\d+:(c\d+)">/g)].map(m => m[2] + ":" + m[1]).join(" ");
+  const foldOf = rid => (card(rid).match(/<li class="svfold">([\s\S]*?)<\/li>/) || ["", ""])[1];
+  const chips = rid => [...foldOf(rid).matchAll(/<(button|span)[^>]*class="chip svlate( ok)?"[^>]*?( disabled)?>([\s\S]*?)<\/\1>/g)].map(m => [m[1], strip(m[4]), m[3] ? "잠김" : m[2] ? "집결함" : "열림"].join("|"));
+
+  a.js("svsTrigger(SVS,{city:\"c1\"},svsNow()-200000)");                   // r7 — Novasong 은 자기 랠리 중(도착 +144초)
+  a.js('svsMapTap("c3",null)');                                           // r8 — 상대 Rimemark 가 건다
+  ok(a.js("SVS.rallies.length") === 2 && a.js("SVS.rallies[1].id") === "r8", "(전제) 우리 랠리 하나 + 상대 랠리 하나");
+  ok(openRows("r8") === "c6:soon", "편 줄은 간격을 맞출 수 있는 Dawnfall 하나", openRows("r8"));
+  ok(/^그 밖 2명 — 간격을 못 맞춥니다\./.test(strip(foldOf("r8"))) && eq(chips("r8"), ["button|Novasong 랠리 중|잠김", "button|Polarborn +10초|열림"]),
+     "접는 줄: 랠리 중인 리더의 칩은 잠겨 있다 · 덜 늦는 리더가 앞", chips("r8").join(" / "));
+  // 잠긴 칩이 열리는 길 — 그 리더의 랠리가 도착하면 위의 리더 버튼(data-bz)이 열리면서 트래커를 다시 그린다. 칩의 리더는 전부 그 버튼을 갖고 있어야 한다
+  ok(["c1", "c2"].every(id => a.el("svLive").innerHTML.includes('data-act="trig" data-id="' + id + '" data-bz="' + id + '"')), "접힌 리더는 전부 위쪽에 리더 버튼이 있다(그 버튼이 열릴 때 칩도 다시 그려진다)");
+  // 잠긴 칩은 눌러도 랠리가 안 선다(엔진이 막는다 — 화면의 클릭 처리도 disabled 를 거른다)
+  press("r8", "c1");
+  ok(a.js("SVS.rallies.length") === 2, "랠리 중인 리더의 칩을 눌러도 랠리는 안 선다");
+  ok(/if\(!b\|\|b\.disabled\)return;/.test(src("svs-render.js")), "클릭 처리가 잠긴 버튼을 거른다(소스)");
+
+  // 늦은 리더의 칩을 누른다 — 2초 뒤
+  at(NOW + sec(2));
+  const before = [openRows("r8"), chips("r8").map(c => c.split("|")[1].split(" ")[0]).join(",")];
+  press("r8", "c2");
+  ok(a.js("SVS.rallies.length") === 3 && a.js("SVS.rallies[2].vs") === "r8" && near(a.js("svsDelta(SVS.rallies[2])"), 12), "접힌 리더의 칩을 누르면 지금 집결한 것으로 적는다(상대 도착 +12.0초)");
+  ok(eq(chips("r8"), ["button|Novasong 랠리 중|잠김", "span|✓ Polarborn +12.0초|집결함"]), "그 칩은 제자리에서 ✓ 표시가 된다 — 버튼이 아니라 이어 눌러도 아무 일 없다", chips("r8").join(" / "));
+  ok(openRows("r8") === before[0] && chips("r8").map(c => c.split("|")[1].replace("✓ ", "").split(" ")[0]).join(",") === before[1] && /^그 밖 2명/.test(strip(foldOf("r8"))),
+     "누른 뒤에도 편 줄 · 접는 줄의 순서와 수는 그대로다(같은 카드 안에서 아무것도 안 밀린다)", openRows("r8") + " / " + chips("r8").join(","));
+  ok(!/data-act/.test((foldOf("r8").match(/<span class="chip svlate ok"[\s\S]*?<\/span>/) || [""])[0]), "✓ 표시는 누르는 동작이 없다");
+  ok(/🔵 Polarborn/.test(strip(a.el("svLive").innerHTML)) && /상대 도착 대비 \+12\.0초/.test(strip(card("r9"))), "우리 랠리 카드가 따로 서고 차이를 보인다");
+
+  // 묶어 둔 랠리가 도착하면 — 칩이 열리고 숫자가 뜬다(다시 그렸을 때. 틱의 제자리 갱신은 브라우저 검사가 본다)
+  at(NOW + sec(144));
+  ok(a.js('svsCdText("cf","r8","c1",svsNow())') === "+138초", "Novasong 의 랠리가 도착하면 칩 글자가 「랠리 중」에서 숫자로 바뀐다", a.js('svsCdText("cf","r8","c1",svsNow())'));
+  a.js("svsDraw()");
+  ok(eq(chips("r8"), ["button|Novasong +138초|열림", "span|✓ Polarborn +12.0초|집결함"]) && openRows("r8") === "c6:late", "다시 그리면 칩이 열려 있다 · 놓친 Dawnfall 은 줄 그대로 「지남」", chips("r8").join(" / ") + " · " + openRows("r8"));
+  // 랠리가 기록으로 내려간 뒤에도 Novasong 은 접힌 채다
+  at(NOW + sec(175));
+  a.js("svsTick()");
+  ok(a.js("SVS.rallies.length") === 2 && a.js("SVS.log.length") === 1 && a.js("SVS.log[0].city") === "c1", "(전제) Novasong 의 랠리가 기록으로 내려갔다");
+  ok(openRows("r8") === "c6:late" && eq(chips("r8").map(c => c.split("|")[1].split(" ")[0]), ["Novasong", "✓"]), "기록으로 내려간 뒤에도 줄은 그대로다", openRows("r8") + " / " + chips("r8").join(","));
+
+  // 편 줄이 하나도 없으면 「그 밖」이 아니라 「모두」
+  {
+    const b = openAt("ko");
+    b.a.tab("svs");
+    b.a.js('svsAddCity(SVS,{x:6,y:4,side:"us",name:"Slow",march:60});svsAddCity(SVS,{x:12,y:8,side:"en",name:"Fast",march:50});svsSetMode("live");svsMapTap("c2",null)');
+    const one = strip((b.a.el("svLive").innerHTML.match(/<li class="svfold">([\s\S]*?)<\/li>/) || ["", ""])[1]);
+    ok(/^우리 리더 1명 — 간격을 못 맞춥니다\./.test(one) && !/모두|그 밖/.test(one) && !/<li class="svrow" data-st/.test(b.a.el("svLive").innerHTML), "리더가 하나뿐이고 그 리더가 못 가면 「우리 리더 1명」", one.slice(0, 40));
+    b.a.js('svsAddCity(SVS,{x:6,y:3,side:"us",name:"Slower",march:70});svsDraw()');
+    const two = strip((b.a.el("svLive").innerHTML.match(/<li class="svfold">([\s\S]*?)<\/li>/) || ["", ""])[1]);
+    ok(/^우리 리더 2명 모두 — 간격을 못 맞춥니다\./.test(two) && /Slow \+10초 Slower \+20초$/.test(two), "둘 다 못 가면 「우리 리더 2명 모두」 · 덜 늦는 순", two);
+    // 이름의 꺾쇠 — 잠긴 칩 · 열린 칩 · ✓ 표시 어디서도 태그로 안 나온다
+    b.a.js('svsCity(SVS,"c1").name="S<u>w";svsCity(SVS,"c4").name="<q>x";svsLiveClick({getAttribute:function(k){return {"data-act":"cdone","data-r":"r3","data-id":"c4"}[k]||null;}})');
+    const fl = (b.a.el("svLive").innerHTML.match(/<li class="svfold">([\s\S]*?)<\/li>/) || ["", ""])[1];
+    ok(fl.includes(">S&lt;u&gt;w <b data-cd=") && fl.includes("✓ &lt;q&gt;x <b>+20.0초</b></span>") && !/<u>|<q>/.test(fl), "접는 줄의 이름(칩 · ✓ 표시)도 글자로 나온다", fl.slice(fl.indexOf("</span>") + 7));
+  }
+}
+
+// ── 12-2. 카운터 가능 표 화면 ─────────────────────────────────────────────
+section("카운터 가능 표 화면");
+{
+  const {a} = openAt("ko");
+  a.tab("svs");
+  const mxOf = () => a.el("svMx").innerHTML;
+  const grid = () => {
+    const h = mxOf();
+    return {
+      head: [...(h.match(/<thead>([\s\S]*?)<\/thead>/) || ["", ""])[1].matchAll(/<th>([\s\S]*?)<\/th>/g)].map(m => strip(m[1])),
+      rows: [...(h.match(/<tbody>([\s\S]*?)<\/tbody>/) || ["", ""])[1].matchAll(/<tr><th>([\s\S]*?)<\/th>([\s\S]*?)<\/tr>/g)]
+        .map(m => [strip(m[1])].concat([...m[2].matchAll(/<td data-k="(\w+)">([\s\S]*?)<\/td>/g)].map(c => c[1] + ":" + strip(c[2])))),
+    };
+  };
+  ok(/랠리 리더가 지도에 하나씩은 있어야 표가 나옵니다/.test(mxOf()) && !/<table/.test(mxOf()), "리더가 없으면 표 대신 안내");
+  a.js('svsAddCity(SVS,{x:8,y:5,side:"us",name:"Solo",march:44});svsDraw()');
+  ok(!/<table/.test(mxOf()), "한쪽에만 리더가 있어도 표는 안 나온다");
+  a.js('svsDelCity(SVS,"c1");svsDraw()');
+  seed(a);                                                                // c2 Novasong 44 · c3 Polarborn 60 · c4 Rimemark(상대) 50 · c5 Hailborn(상대) 추정 44 · c6 Joiner
+  a.js("svsDraw()");
+  ok(mxOf().startsWith('<div class="xscroll"><table class="svmx">'), "표는 .xscroll 안에 있다");
+  {
+    const g = grid();
+    ok(eq(g.head, ["우리 ↓ · 상대 →", "Hailborn 44초 추정", "Rimemark 50초"]), "열 = 상대 리더(행군 짧은 순) · 실측이 없으면 「추정」", g.head.join(" | "));
+    ok(eq(g.rows, [["Novasong 44초", "ok:2초 뒤", "ok:8초 뒤"], ["Polarborn 60초", "no:✕ 도착 +16초", "no:✕ 도착 +10초"]]),
+       "행 = 우리 리더 · 칸 = 상대가 건 뒤 몇 초에 집결하는가 · 못 맞추면 ✕ 와 가장 빠른 도착", JSON.stringify(g.rows));
+    ok(!/Joiner/.test(mxOf()), "리더가 아닌 도시는 표에 없다");
+    const t = strip(mxOf());
+    ok(/N초 뒤 = 상대가 랠리를 건 순간부터 N초 뒤에 집결을 시작하면 상대 도착 2초 뒤에 도착합니다/.test(t), "표 아래에 칸 읽는 법 — 간격을 그대로 적는다");
+    ok(/data-k="idle">⚠️ 어느 상대에게도, 상대가 건 뒤에 집결해서는 간격 2초를 못 맞추는 우리 리더: <b>Polarborn<\/b><\/p>/.test(mxOf()) && !/data-k="bare"/.test(mxOf()),
+       "어느 상대도 못 받는 우리 리더를 짚는다 · 받을 리더가 있는 상대는 안 짚는다");
+    ok(/행군 시간만으로 낸 표입니다/.test(t) && /누가 누구를 받을지는 이 표가 정해 주지 않습니다/.test(t) && /한 리더는 한 번에 랠리 하나만 엽니다/.test(t), "표의 한계를 적는다(배정은 안 해 준다)");
+  }
+  // 간격을 바꾸면 표가 따라온다 — 0초 칸은 「즉시」
+  a.js("SVS.gap=10;svsCommit({roster:true,sel:true,map:true,live:true})");
+  {
+    const g = grid();
+    ok(eq(g.rows, [["Novasong 44초", "ok:10초 뒤", "ok:16초 뒤"], ["Polarborn 60초", "no:✕ 도착 +16초", "edge:즉시 도착 +10초"]]),
+       "간격 10초: 다른 조각을 안 그리는 저장에도 표는 다시 그린다 · 0초 칸은 「즉시」", JSON.stringify(g.rows));
+    ok(/상대 도착 10초 뒤에 도착합니다/.test(strip(mxOf())) && /간격 10초를 못 맞추는 우리 리더: <b>Polarborn<\/b>/.test(mxOf()), "설명과 경고의 간격도 따라온다 · 「즉시」 칸은 받을 수 있는 것으로 안 센다");
+    // 이 화면의 「즉시」 칸은 0초 칸이다 — 같이 걸면 간격(+10초)을 **정확히** 맞춘다. "그래도 … 뒤에" 처럼 모자란다는 말투면 이 칸에서 거짓이다
+    ok(/즉시 = 상대가 건 그 순간에 같이 집결해야 합니다 — 그러면 적힌 만큼 뒤에 도착합니다\./.test(strip(mxOf())) && !/그래도/.test(strip(mxOf())),
+       "「즉시」의 설명은 0초 칸(간격을 정확히 맞추는 칸)에서도 참이다", (strip(mxOf()).match(/즉시 =[^.]*\./) || [""])[0]);
+  }
+  a.js("SVS.gap=2.5;svsCommit()");
+  ok(grid().rows[0][2] === "ok:8.5초 뒤", "소수 간격은 소수 첫째 자리까지", grid().rows[0][2]);
+  // 행군을 고치면(명단의 실측 칸이 하는 일) 표가 따라온다
+  a.js('SVS.gap=2;svsCity(SVS,"c5").march=20;svsCommit({roster:true})');
+  {
+    const g = grid();
+    ok(eq(g.head.slice(1), ["Hailborn 20초", "Rimemark 50초"]) && eq(g.rows.map(r => r[1]), ["no:✕ 도착 +24초", "no:✕ 도착 +40초"]), "실측을 넣으면 「추정」이 사라지고 칸이 바뀐다", JSON.stringify(g));
+    ok(/data-k="bare">⚠️ 상대가 건 뒤에 집결해서는 간격 2초를 맞출 우리 리더가 없는 상대: <b>Hailborn<\/b><\/p>/.test(mxOf()), "받을 우리 리더가 없는 상대를 짚는다");
+  }
+  // 랠리가 진행 중이어도 표는 그대로다(시각이 안 드는 표) — 틱도 안 건드린다
+  {
+    const h0 = mxOf();
+    a.js('svsSetMode("live");svsMapTap("c4",null)');
+    ok(a.js("SVS.rallies.length") === 1 && mxOf() === h0, "랠리가 서도 표는 같다");
+    ok(!/data-cd|data-cs|data-cf/.test(h0), "표에는 틱이 고칠 노드가 없다");
+  }
+  // 이름의 꺾쇠
+  a.js('svsAddCity(SVS,{x:13,y:8,side:"en",name:"<i>x",march:30});svsAddCity(SVS,{x:7,y:4,side:"us",name:"a<b>&",march:90});svsDraw()');
+  ok(mxOf().includes("&lt;i&gt;x") && mxOf().includes("a&lt;b&gt;&amp;") && !/<i>x|a<b>&/.test(mxOf()), "표의 이름도 글자로 나온다(머리 · 경고 줄 둘 다)");
+  ok((mxOf().match(/a&lt;b&gt;&amp;/g) || []).length === 2 && (mxOf().match(/&lt;i&gt;x/g) || []).length === 2, "그 이름이 머리와 경고 줄에 한 번씩 있다", String((mxOf().match(/&lt;i&gt;x/g) || []).length));
+}
+
+// ── 12-3. 연쇄 화면 — 캐슬 도착 순서 · 카드의 연쇄 표시 · 연집 카운터 · 수성 ─────────
+// 손으로 센 시나리오(seed + Dawnfall 47 · 간격 2초 · 첫 랠리 r7):
+//   r7  Rimemark 50   NOW 에 검      → 도착 +350
+//   r8  Hailborn 44추정 NOW+1 에 검  → 도착 +345      (r8 → r7 순으로 도착하는 상대 연집)
+//   r9  Novasong 44   NOW+8 에 집결  → 도착 +352      r7 을 받는 카운터(+2)
+//   r10 Ghost 45(즉석) NOW+12        → 도착 +357      역카운터(+5)
+//   r11 Dawnfall 47   NOW+12 에 집결 → 도착 +359      그 역카운터를 받는 카운터(+2)
+section("연쇄 화면");
+{
+  const flat = h => h.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+  const mk = lang => {
+    const o = openAt(lang || "ko"), a = o.a;
+    a.tab("svs");
+    seed(a);
+    a.js('svsAddCity(SVS,{x:7,y:4,side:"us",name:"Dawnfall",march:47});svsSetMode("live");svsDraw()');   // c6
+    const live = () => a.el("svLive").innerHTML;
+    const card = rid => (live().split('<div class="svr ').slice(1).find(c => c.includes('data-ph="' + rid + '"')) || "");
+    return {
+      a, at: o.at.bind(o), live, card,
+      click: (act, id, rid) => a.js('svsLiveClick({getAttribute:function(k){return {"data-act":"' + act + '","data-r":' + JSON.stringify(rid || null) + ',"data-id":' + JSON.stringify(id || null) + '}[k]||null;}})'),
+      tags: rid => [...((card(rid).match(/<div class="svlk">([\s\S]*?)<\/div>/) || ["", ""])[1]).matchAll(/<span class="tag (t-\w+)" data-k="(\w+)">([\s\S]*?)<\/span>/g)].map(m => m[2] + ":" + m[1] + ":" + flat(m[3])),
+      ord: () => [...((live().match(/<ol class="svord">([\s\S]*?)<\/ol>/) || ["", ""])[1]).matchAll(/<li class="svo (en|us)" data-od="(r\d+)" data-phase="(\w+)"><b class="svot" data-cd="land:(r\d+)">([^<]*)<\/b><span class="svon">([\s\S]*?)<\/span><span class="svoi">([\s\S]*?)<\/span><\/li>/g)]
+        .map(m => [m[2], m[1], m[3], flat(m[6]), flat(m[7])].join("|")),
+      note: k => flat((live().match(new RegExp('<p class="[^"]*" data-k="' + k + '">([\\s\\S]*?)</p>')) || ["", ""])[1]),
+      jlab: rid => flat((card(rid).match(/<p class="jlab">([\s\S]*?)<\/p>/) || ["", ""])[1]),
+      rows: rid => [...card(rid).matchAll(/<li class="svrow" data-st="(\w+)" data-cs="c:r\d+:(c\d+)">/g)].map(m => m[2] + ":" + m[1]).join(" "),
+      folded: rid => [...((card(rid).match(/<li class="svfold">([\s\S]*?)<\/li>/) || ["", ""])[1]).matchAll(/data-(?:id|fd)="(c\d+)"/g)].map(m => m[1]).join(" "),
+    };
+  };
+  {
+    const {a, at, live, card, click, tags, ord, note} = mk();
+    ok(!/class="svord"/.test(live()) && !/data-k="terms"/.test(live()), "랠리가 없으면 도착 순서 목록이 없다");
+    a.js('svsMapTap("c3",null)');                                              // r7
+    ok(a.js("SVS.rallies[0].id") === "r7" && !/class="svord"/.test(live()) && !/data-k="(tail|gaps|terms)"/.test(live()), "랠리가 하나면 목록은 안 뜬다(카드가 곧 그 순서다)");
+    ok(eq(tags("r7"), ["nocover:t-bad:받는 우리 랠리 없음"]), "상대 랠리 하나: 카드에 「받는 우리 랠리 없음」", tags("r7").join(" / "));
+    ok(card("r7").indexOf('<div class="svlk">') > card("r7").indexOf("</header>") && card("r7").indexOf('<div class="svlk">') < card("r7").indexOf('<div class="svnum">'), "연쇄 표시는 카드 머리 바로 아래 · 숫자 위에 있다");
+
+    at(NOW + sec(1)); a.js('svsMapTap("c4",null)');                            // r8 — 행군 추정 44초 → r7 보다 먼저 도착
+    ok(a.js('svsMarch(SVS,svsCity(SVS,"c4"))') === 44 && a.js("(svsLand(SVS.rallies[1])-" + NOW + ")/1000") === 345, "(전제) Hailborn 은 추정 44초 — +345초에 도착");
+    ok(eq(ord(), ["r8|en|gather|🔴 Hailborn|연집 1/2", "r7|en|gather|🔴 Rimemark|+5.0초 · 연집 2/2"]), "랠리가 둘이면 도착 순서 목록 — 이른 순 · 앞 도착과의 차이 · 연집 자리", ord().join(" / "));
+    ok(/<p class="jlab">⏱ 캐슬 도착 순서 <span>이른 순 · \+N초 = 바로 앞 도착과의 차이<\/span><\/p><ol class="svord">/.test(live()), "목록 머리말이 +N초를 풀이한다");
+    ok(note("tail") === "⚠️ 맨 뒤 도착 2건이 상대(Hailborn · Rimemark)입니다 — 그 뒤에 도착하는 우리 랠리가 없습니다." && !/data-k="gaps"/.test(live()),
+       "맨 뒤 묶음이 상대 연집이면 건수와 이름을 적는다 · 받은 도착이 없으면 합계 줄은 없다", note("tail"));
+    ok(/^연집 = 같은 편 도착이 사이에 반대편 도착 없이 이어지는 묶음 · 카운터 = 상대 도착 바로 다음의 우리 도착 · 역카운터 = 우리 도착 바로 다음의 상대 도착\. 도착 시각만 본 순서입니다 — 어느 랠리가 이기는지는 계산하지 않습니다\.$/.test(note("terms")),
+       "세 낱말의 뜻과 한계를 목록 아래에 적는다", note("terms"));
+    ok(eq(tags("r8"), ["wave:t-off:연집 1/2", "nocover:t-bad:받는 우리 랠리 없음"]) && eq(tags("r7"), ["wave:t-off:연집 2/2", "nocover:t-bad:받는 우리 랠리 없음"]), "카드에도 연집 자리가 붙는다", tags("r8").concat(tags("r7")).join(" / "));
+    ok(live().includes('data-cd="land:r8">' + a.js('svsCdText("land","r8","",svsNow())') + "</b>") && a.js('svsCdText("land","r8","",svsNow())') !== "", "목록의 남은 시간은 카드와 같은 카운트다운 노드다(틱이 고친다)");
+    ok(live().indexOf('class="svhold"') < live().indexOf('class="svord"') && live().indexOf('class="svord"') < live().indexOf('id="svCards"'), "자리: 리더 버튼 → 수성 칩 → 도착 순서 → 카드");
+
+    at(NOW + sec(8)); click("cdone", "c1", "r7");                              // r9 — Novasong 이 r7 을 받는다
+    ok(a.js("SVS.rallies[2].id") === "r9" && near(a.js("svsDelta(SVS.rallies[2])"), 2), "(전제) Novasong 의 카운터가 상대 도착 +2초에 선다");
+    ok(eq(ord(), ["r8|en|gather|🔴 Hailborn|연집 1/2", "r7|en|gather|🔴 Rimemark|+5.0초 · 연집 2/2", "r9|us|gather|🔵 Novasong|+2.0초 · 카운터"]), "카운터가 서면 목록 맨 뒤에 「카운터」", ord().join(" / "));
+    ok(!/data-k="tail"/.test(live()) && note("gaps") === "상대 도착 뒤 우리 랠리가 도착하기까지 — 합계 2.0초 (연집은 마지막 도착부터 센 값 · 첫 도착부터 세면 7.0초).",
+       "맨 뒤가 우리면 경고가 사라지고 합계 줄이 선다 — 연집이면 두 가지로 센 값을 다 적는다", note("gaps"));
+    ok(eq(tags("r8"), ["wave:t-off:연집 1/2", "cover:t-ok:받는 우리 랠리 · Novasong +7.0초"]) && eq(tags("r7"), ["wave:t-off:연집 2/2", "cover:t-ok:받는 우리 랠리 · Novasong +2.0초"]) &&
+       eq(tags("r9"), ["role:t-off:카운터 · 상대 도착 +2.0초"]), "상대 카드: 받는 우리 랠리와 그 차이 · 우리 카드: 카운터", [tags("r8"), tags("r7"), tags("r9")].map(t => t.join(",")).join(" / "));
+
+    at(NOW + sec(12)); a.js('svsTrigger(SVS,{side:"en",name:"Ghost",march:45},svsNow());svsCommit()');   // r10 — 즉석 상대 랠리(역카운터)
+    ok(ord()[3] === "r10|en|gather|🔴 Ghost|+5.0초 · 역카운터" && note("tail") === "⚠️ 맨 뒤 도착이 상대(Ghost)입니다 — 그 뒤에 도착하는 우리 랠리가 없습니다.",
+       "역카운터가 들어오면 목록에 「역카운터」 · 다시 경고(한 건)", ord()[3] + " / " + note("tail"));
+    ok(note("gaps") === "상대 도착 뒤 우리 랠리가 도착하기까지 — 합계 2.0초 (연집은 마지막 도착부터 센 값 · 첫 도착부터 세면 7.0초) · 맨 뒤 상대 도착은 받는 랠리가 없어 뺐습니다.",
+       "합계 줄이 맨 뒤 도착을 뺐다고 적는다", note("gaps"));
+    ok(eq(tags("r9"), ["role:t-off:카운터 · 상대 도착 +2.0초", "hit:t-bad:역카운터 들어옴 · Ghost +5.0초"]) && eq(tags("r10"), ["role:t-off:역카운터 · 우리 도착 +5.0초", "nocover:t-bad:받는 우리 랠리 없음"]),
+       "우리 카드에 「역카운터 들어옴」 · 그 상대 카드는 「역카운터」 + 「받는 우리 랠리 없음」", tags("r9").concat(tags("r10")).join(" / "));
+
+    click("cdone", "c6", "r10");                                               // r11 — Dawnfall 이 그 역카운터를 받는다
+    ok(a.js("SVS.rallies.length") === 5 && ord()[4] === "r11|us|gather|🔵 Dawnfall|+2.0초 · 카운터" && !/data-k="tail"/.test(live()) &&
+       note("gaps") === "상대 도착 뒤 우리 랠리가 도착하기까지 — 합계 4.0초 (연집은 마지막 도착부터 센 값 · 첫 도착부터 세면 9.0초).",
+       "역카운터를 다시 받으면 경고가 사라지고 합계가 는다", ord()[4] + " / " + note("gaps"));
+    ok(eq(tags("r10"), ["role:t-off:역카운터 · 우리 도착 +5.0초", "cover:t-ok:받는 우리 랠리 · Dawnfall +2.0초"]) && eq(tags("r11"), ["role:t-off:카운터 · 상대 도착 +2.0초"]), "카드 표시가 따라온다", tags("r10").concat(tags("r11")).join(" / "));
+    ok([...live().matchAll(/<div class="svr (?:en|us)" data-ph="(r\d+)"/g)].map(m => m[1]).join() === "r8,r7,r10,r9,r11", "카드의 순서는 그대로다(상대 도착 순 → 우리 도착 순) — 목록만 섞어 보인다",
+       [...live().matchAll(/<div class="svr (?:en|us)" data-ph="(r\d+)"/g)].map(m => m[1]).join());
+    // 목록의 +N초 중 「카운터」 줄만 더하면 합계다
+    ok(ord().filter(o => /카운터$/.test(o) && !/역카운터/.test(o)).reduce((s, o) => s + parseFloat(o.split("|")[4]), 0) === 4, "합계 = 목록의 카운터 줄에 적힌 +N초를 더한 값");
+
+    // 도착한 랠리 — 다시 그리면 「도착」 · 흐려지는 속성. 기록으로 내려가면 목록에서 빠지고 다음 랠리가 맨 앞
+    at(NOW + sec(346)); a.js("svsDraw()");
+    ok(ord()[0] === "r8|en|landed|🔴 Hailborn|연집 1/2" && live().includes('data-cd="land:r8">도착</b>') && ord()[1].startsWith("r7|en|march|"), "도착한 랠리의 줄은 data-phase=landed · 「도착」 — 아직 행군 중인 줄은 march", ord().slice(0, 2).join(" / "));
+    at(NOW + sec(376)); a.js("svsTick()");
+    ok(a.js("SVS.log.length") === 1 && eq(ord().map(o => o.split("|").slice(0, 2).join("|") + "|" + o.split("|")[4]), ["r7|en|", "r9|us|+2.0초 · 카운터", "r10|en|+5.0초 · 역카운터", "r11|us|+2.0초 · 카운터"]) &&
+       note("gaps") === "상대 도착 뒤 우리 랠리가 도착하기까지 — 합계 4.0초.", "기록으로 내려가면 목록에서 빠진다 — 연집이 풀려 합계 줄의 괄호도 사라진다", ord().join(" / ") + " · " + note("gaps"));
+    ok(eq(tags("r7"), ["cover:t-ok:받는 우리 랠리 · Novasong +2.0초"]), "남은 카드의 연집 표시도 사라진다", tags("r7").join(" / "));
+  }
+  {
+    // 연집 카운터 — 같은 상대 랠리를 받는 둘째 리더부터는 연집 간격만큼 뒤를 겨눈다
+    const {a, at, live, click, jlab, rows, folded} = mk();
+    a.js('SVS.stagger=1.5;svsMapTap("c3",null)');                              // r7 — 도착 +350
+    ok(jlab("r7") === "카운터 상대 도착 2초 뒤에 우리 랠리가 도착하려면" && rows("r7") === "c6:soon c1:soon" && folded("r7") === "c2", "아무도 안 걸었으면 연집 간격이 있어도 문구는 간격만", jlab("r7") + " · " + rows("r7") + " · " + folded("r7"));
+    at(NOW + sec(8)); click("cdone", "c1", "r7");                              // r8 — Novasong 이 +352 에 도착
+    ok(jlab("r7") === "카운터 · 2번째 자리 상대 도착 3.5초 뒤에 우리 랠리가 도착하려면 (간격 2초 + 연집 간격 1.5초 × 1)", "하나 걸면 남은 줄은 둘째 자리를 겨눈다고 적는다(산수까지)", jlab("r7"));
+    ok(rows("r7") === "c6:go c1:done" && folded("r7") === "c2", "줄의 순서 · 접힘은 그대로 — Dawnfall 은 1.5초 밀린 자리(+6.5초)라 아직 「지금」 구간이다", rows("r7") + " · " + folded("r7"));
+    ok(near(a.js('svsCounter(SVS,svsRally(SVS,"r7"),svsNow()).filter(function(w){return w.id==="c6";})[0].wait'), -1.5), "Dawnfall 의 집결 시각은 +6.5초(밀리기 전 +5초)");
+    click("cdone", "c6", "r7");                                                // r9 — Dawnfall 이 지금(+8) 집결 → +355 도착
+    ok(jlab("r7") === "카운터 · 3번째 자리 상대 도착 5초 뒤에 우리 랠리가 도착하려면 (간격 2초 + 연집 간격 1.5초 × 2)" && rows("r7") === "c6:done c1:done", "둘이 걸면 셋째 자리(+5초)", jlab("r7") + " · " + rows("r7"));
+    // 머리말은 「연집 N번째」라고 적지 않는다 — 자리는 상대 도착 기준이라, 앞 카운터를 늦게 눌렀으면 뒤 자리의 랠리가 먼저 도착할 수 있다(독립 검증 F1).
+    // 여기서도 Dawnfall 은 둘째 자리(+3.5초)를 1.5초 늦게 눌러 +5초에 도착했다 — 그래도 다음은 「3번째 자리」(+5초)다. 자리는 세는 값이지 도착 순서가 아니다
+    ok(!/연집 \d+번째/.test(live()) && !/chain #\d/.test(live()) && near(a.js("svsDelta(SVS.rallies[2])"), 5), "카운터 머리말이 「연집 N번째」(도착 순서를 말하는 문구)를 쓰지 않는다");
+    ok(/^연집 간격 — 우리 랠리의 도착 목표를 띄우는 간격\. 동시 도착과, 같은 상대 랠리를 받는 둘째 카운터부터 적용 \(초 · 0 = 같은 순간\)$/.test(flat(a.el("svLbStag").innerHTML)),
+       "설정 칸의 이름이 「도착 목표」의 간격이라고 적는다(실제 도착의 간격이라고 하지 않는다)", flat(a.el("svLbStag").innerHTML));
+    // 간격이 0 이면 몇이 걸었든 문구는 그대로
+    a.js("SVS.stagger=0;svsDraw()");
+    ok(jlab("r7") === "카운터 상대 도착 2초 뒤에 우리 랠리가 도착하려면", "연집 간격 0 이면 「N번째 자리」가 안 붙는다(전원이 같은 순간을 겨눈다)", jlab("r7"));
+    // 영어
+    const e = mk("en");
+    e.a.js('SVS.stagger=1.5;svsMapTap("c3",null)'); e.at(NOW + sec(8)); e.click("cdone", "c1", "r7");
+    ok(e.jlab("r7") === "Counter · slot #2 for our rally to land 3.5s after theirs (gap 2s + chain interval 1.5s × 1)" && eq(e.tags("r7"), ["cover:t-ok:covered · Novasong +2.0s"]) &&
+       eq(e.tags("r8"), ["role:t-off:counter · +2.0s after theirs"]) && e.ord()[1] === "r8|us|gather|🔵 Novasong|+2.0s · counter" && /^From an enemy landing to our next landing — 2\.0s in total\.$/.test(e.note("gaps")),
+       "영어 화면의 연집 문구 · 카드 표시 · 목록 · 합계", [e.jlab("r7"), e.tags("r7"), e.tags("r8"), e.ord()[1], e.note("gaps")].join(" / "));
+  }
+  {
+    // 수성 — 칩 · 리더 버튼 · 카운터 줄 · 표 · 동시 도착 · 지도
+    const {a, live, click, rows, folded} = mk();
+    const holdChips = () => [...((live().match(/<div class="svhold">([\s\S]*?)<\/div>/) || ["", ""])[1]).matchAll(/<button type="button" class="chip svhd( on)?" data-act="hold" data-id="(c\d+)" aria-pressed="(true|false)">([\s\S]*?)<\/button>/g)].map(m => m[2] + ":" + flat(m[4]) + ":" + m[3] + (m[1] ? ":on" : ""));
+    ok(eq(holdChips(), ["c1:Novasong:false", "c2:Polarborn:false", "c6:Dawnfall:false"]) && !/Joiner/.test((live().match(/<div class="svhold">[\s\S]*?<\/div>/) || [""])[0]),
+       "수성 칩: 우리 랠리 리더마다 하나(리더가 아닌 도시는 없다) · 처음에는 전부 꺼져 있다", holdChips().join(" / "));
+    ok(/표시한 리더는 랠리를 열지 않는 것으로 보고 카운터 줄 · 동시 도착\(진행 중이면 그 줄도\) · 카운터 가능 표에서 뺍니다\. 이미 「집결함」인 카운터 줄과 진행 중인 랠리는 그대로 둡니다\. 다시 누르면 풉니다\./.test(flat(live())),
+       "칩 옆에 무엇이 달라지고 무엇이 남는지 적는다");
+    a.js('svsMapTap("c3",null)');                                              // r7
+    ok(rows("r7") === "c6:soon c1:soon" && folded("r7") === "c2", "(전제) 표시 전: 펴는 줄 둘 · 접는 줄 하나", rows("r7") + " · " + folded("r7"));
+    click("hold", "c1");
+    ok(a.js("SVS.hold") === "c1" && eq(holdChips(), ["c1:🛡 Novasong:true:on", "c2:Polarborn:false", "c6:Dawnfall:false"]), "칩을 누르면 켜진다(aria-pressed · 🛡)", holdChips().join(" / "));
+    ok(rows("r7") === "c6:soon" && folded("r7") === "c2" && !/Novasong/.test((live().split('id="svCards"')[1] || "").split('<p class="jlab">🎯')[0]), "카운터 줄에서 그 리더가 빠진다(펴는 줄에도 접는 줄에도 없다)", rows("r7") + " · " + folded("r7"));
+    ok(live().includes('<button type="button" class="svgo us" data-act="trig" data-id="c1" disabled>🛡 Novasong<i>수성 중</i></button>') && !live().includes('data-bz="c1"') && live().includes('data-bz="c2"'),
+       "리더 버튼은 잠기고 「수성 중」 — data-bz 가 없다(틱이 '랠리가 끝났다' 로 읽고 계속 다시 그리지 않게)");
+    {
+      const mxh = a.el("svMx").innerHTML;
+      ok(/data-k="hold">🛡 수성 중으로 표시한 <b>Novasong<\/b> 은\(는\) 표에서 뺐습니다\.<\/p>/.test(mxh) && !/<tr><th>Novasong/.test(mxh) && /<tr><th>Dawnfall/.test(mxh), "카운터 가능 표에서 빠지고 그 사실을 적는다");
+    }
+    ok(/class="svcity us lead hold/.test(a.el("svMap").innerHTML) && (a.el("svMap").innerHTML.match(/ hold/g) || []).length === 1 && /Novasong \[ICE\][^"]* · 수성 중 · /.test(a.el("svMap").innerHTML), "지도의 그 도시에 표시(class · 툴팁)",
+       (a.el("svMap").innerHTML.match(/aria-label="Novasong[^"]*"/) || [""])[0]);
+    {
+      const sync = live().slice(live().indexOf('<p class="jlab">🎯'));
+      ok(!/data-act="pick" data-id="c1"/.test(sync) && /data-act="pick" data-id="c2"/.test(sync) && /data-act="pick" data-id="c6"/.test(sync), "동시 도착의 고르기 칩에도 없다");
+    }
+    // 지도에서 눌러도 랠리가 안 서고 이유를 말한다 · 버튼을 눌러도(엔진이 막는다)
+    a.js('svsMapTap("c1",null)'); click("trig", "c1"); click("cdone", "c1", "r7");
+    ok(a.js("SVS.rallies.length") === 1 && /Novasong — 수성 중으로 표시한 리더입니다\. 랠리를 걸려면 트래커의 수성 표시를 푸세요\./.test(flat(a.el("svSel").innerHTML)), "지도에서 눌러도 랠리가 안 서고 이유를 말한다", flat(a.el("svSel").innerHTML).slice(0, 80));
+    // 다른 리더로 옮긴다 → 한 명만
+    click("hold", "c6");
+    ok(a.js("SVS.hold") === "c6" && eq(holdChips().map(c => c.split(":").slice(2).join(":")), ["false", "false", "true:on"]) && rows("r7") === "c1:soon" && live().includes('data-bz="c1"'), "다른 리더를 누르면 옮겨 간다(한 명만)", holdChips().join(" / ") + " · " + rows("r7"));
+    // 다시 누르면 풀린다
+    click("hold", "c6");
+    ok(a.js("SVS.hold") === null && holdChips().every(c => /:false$/.test(c)) && rows("r7") === "c6:soon c1:soon" && !/data-k="hold"/.test(a.el("svMx").innerHTML) && !/ hold/.test(a.el("svMap").innerHTML), "다시 누르면 풀리고 전부 돌아온다", rows("r7"));
+    // 저장된다 — 새로 고쳐도 남는다
+    click("hold", "c2");
+    ok(JSON.parse(JSON.stringify(a.js("svsClean(JSON.parse(JSON.stringify(SVS))).hold"))) === "c2", "수성 표시는 상태에 남는다(정리해서 다시 읽어도)");
+    // 붙여넣기(배치)는 표시를 안 받는다
+    ok(a.js('svsReadJson(JSON.stringify(Object.assign(JSON.parse(JSON.stringify(SVS)),{hold:"c2"}))).hold') === null, "붙여넣은 배치의 수성 표시는 받지 않는다");
+    // 리더 표시를 끄면(선택 패널) 수성 표시도 사라진다
+    a.js('svsSetMode("edit");svsMapTap("c2",null);svsSelInput({getAttribute:function(k){return k==="data-f"?"lead":null;},checked:false})');
+    ok(a.js("SVS.hold") === null && !/data-id="c2"/.test((live().match(/<div class="svhold">[\s\S]*?<\/div>/) || [""])[0]), "리더 표시를 끄면 수성 표시도 칩도 사라진다");
+  }
+  {
+    // 이미 「집결함」인 줄은 수성으로 표시해도 그 카드에 남는다(독립 검증 F3) — 줄은 사라지고 머리말만 그 랠리를 세는 화면이 되지 않게
+    const {a, at, live, click, jlab, rows, folded, tags} = mk();
+    a.js('SVS.stagger=1.5;svsMapTap("c3",null)');                              // r7 — 도착 +350
+    at(NOW + sec(8)); click("cdone", "c1", "r7");                              // r8 — Novasong 의 카운터(+352)
+    const before = rows("r7") + " / " + folded("r7") + " / " + jlab("r7");
+    click("hold", "c1");
+    ok(a.js("SVS.hold") === "c1" && before === "c6:go c1:done / c2 / 카운터 · 2번째 자리 상대 도착 3.5초 뒤에 우리 랠리가 도착하려면 (간격 2초 + 연집 간격 1.5초 × 1)" &&
+       rows("r7") + " / " + folded("r7") + " / " + jlab("r7") === before, "카운터를 건 리더를 수성으로 표시해도 그 카드의 줄 · 접는 줄 · 머리말이 그대로다", rows("r7") + " / " + folded("r7") + " / " + jlab("r7"));
+    ok(eq(tags("r7"), ["cover:t-ok:받는 우리 랠리 · Novasong +2.0초"]) && a.js("SVS.rallies.length") === 2, "그 리더의 랠리도 카드 · 연쇄 표시도 그대로다", tags("r7").join(" / "));
+    at(NOW + sec(9)); a.js('svsMapTap("c4",null)');                            // r9 — 다른 상대 랠리
+    ok(a.js("SVS.rallies[2].id") === "r9" && !/c1:/.test(rows("r9")) && !/c1/.test(folded("r9")) && /c6:/.test(rows("r9")), "새 상대 카드에는 수성 중인 리더의 줄이 없다(앞으로는 못 부른다)", rows("r9") + " / " + folded("r9"));
+    click("cancel", null, "r8");
+    // (Dawnfall 의 첫 자리 집결은 +5초 — 지금은 +9초라 「지남」이다. 자리가 1.5초 당겨진 것이다)
+    ok(a.js("SVS.rallies.length") === 2 && rows("r7") === "c6:late" && jlab("r7") === "카운터 상대 도착 2초 뒤에 우리 랠리가 도착하려면", "그 카운터를 취소하면 줄도 사라지고 머리말도 첫 자리로 돌아온다", rows("r7") + " / " + jlab("r7"));
+  }
+  {
+    // 우리 리더가 수성 중인 한 명뿐일 때 — 세 군데의 문구가 「리더가 없다」 가 아니라 「그 리더를 빼면 없다」 다
+    const o = openAt("ko"), a = o.a;
+    a.tab("svs");
+    a.js('svsAddCity(SVS,{x:8,y:5,side:"us",name:"Keeper",march:44});svsAddCity(SVS,{x:12,y:8,side:"en",name:"Raider",march:50});svsSetHold(SVS,"c1");svsSetMode("live");svsMapTap("c2",null)');
+    const lv = a.el("svLive").innerHTML, mxh = a.el("svMx").innerHTML;
+    ok(/<p class="note">수성 중으로 표시한 리더를 빼면 받을 우리 랠리 리더가 없습니다\.<\/p>/.test(lv) && !/지도에 우리 랠리 리더가 없습니다\. 「배치」에서/.test(lv), "카운터 줄 자리: 수성 중인 리더를 빼면 없다고 적는다(지도에 없다고 하지 않는다)");
+    ok(mxh === '<p class="note" data-k="hold">🛡 수성 중인 <b>Keeper</b> 을(를) 빼면 우리 랠리 리더가 없어 표를 낼 수 없습니다.</p>', "카운터 가능 표 자리도 같은 사정을 적는다", mxh);
+    ok(/우리 랠리 리더가 둘 이상 있어야 합니다\. \(수성 중으로 표시한 리더는 세지 않습니다\)/.test(flat(lv)), "동시 도착 자리: 수성 중인 리더는 세지 않는다고 적는다");
+    a.js('svsSetHold(SVS,null);svsDraw()');
+    ok(!/수성 중으로 표시한 리더/.test(flat(a.el("svLive").innerHTML).replace(/표시한 리더는 랠리를 열지 않는 것으로[^.]*\./, "")) && /<table class="svmx">/.test(a.el("svMx").innerHTML), "표시를 풀면 세 문구가 사라지고 표가 나온다");
+  }
+  {
+    // 이름의 꺾쇠 — 도착 순서 목록 · 경고 줄 · 카드 표시 · 수성 칩 · 표의 수성 줄 어디서도 태그로 안 나온다
+    const o = openAt("ko"), a = o.a;
+    a.tab("svs");
+    a.js('svsAddCity(SVS,{x:8,y:5,side:"us",name:"a<b>&",march:44});svsAddCity(SVS,{x:6,y:4,side:"us",name:"<u>k",march:47});svsAddCity(SVS,{x:12,y:8,side:"en",name:"<i>x",march:50});' +
+      'svsSetMode("live");svsMapTap("c3",null);svsTrigger(SVS,{side:"en",name:"<q>z",march:52},svsNow());svsCommit()');   // r4 · r5 — 상대 둘(경고 줄에 이름 둘)
+    const l1 = a.el("svLive").innerHTML;
+    ok(/data-k="tail">⚠️ 맨 뒤 도착 <b>2건<\/b>이 상대\(<b>&lt;i&gt;x<\/b> · <b>&lt;q&gt;z<\/b>\)입니다/.test(l1), "경고 줄의 이름", (l1.match(/data-k="tail">[\s\S]*?<\/p>/) || [""])[0]);
+    a.js('svsTrigger(SVS,{city:"c1",vs:"r5"},svsNow()+10000);svsSetHold(SVS,"c2");svsCommit()');   // r6 — 우리 카운터 · c2 는 수성
+    const l2 = a.el("svLive").innerHTML + a.el("svMx").innerHTML;
+    ok(!/<i>x|<q>z|a<b>&|<u>k/.test(l2), "꺾쇠가 태그로 안 나온다");
+    ok(l2.includes('<span class="svon">🔵 <b>a&lt;b&gt;&amp;</b></span>') && l2.includes('data-k="cover">받는 우리 랠리 · a&lt;b&gt;&amp; ') && l2.includes('aria-pressed="true">🛡 &lt;u&gt;k</button>') &&
+       l2.includes("🛡 &lt;u&gt;k<i>수성 중</i>") && l2.includes("수성 중으로 표시한 <b>&lt;u&gt;k</b>"), "목록 · 카드 표시 · 수성 칩 · 리더 버튼 · 표의 수성 줄에 글자로 나온다");
+    a.js('svsTrigger(SVS,{side:"en",name:"<s>w",march:60},svsNow()+10000);svsCommit()');
+    ok(a.el("svLive").innerHTML.includes('data-k="hit">역카운터 들어옴 · &lt;s&gt;w ') && !/<s>w/.test(a.el("svLive").innerHTML), "「역카운터 들어옴」의 이름도 글자로 나온다");
+  }
+}
+
+// ── 13. 흐르는 시간 — 틱은 글자만 고친다 ──────────────────────────────────
+section("틱");
+{
+  const {a, at} = openAt("ko");
+  a.tab("svs");
+  seed(a);
+  a.js('svsSetMode("live");svsMapTap("c3",null)');                      // 상대 Rimemark(c3) 도착 NOW+350
+  ok(a.js("SVS.rallies.length") === 1, "랠리 하나");
+  // 바뀐 게 없으면 조각을 갈아끼우지 않는다
+  for (const id of ["svMap", "svSel", "svLive", "svMx", "svRoster"]) a.el(id).innerHTML = "MARK";
+  at(NOW + sec(100));
+  a.js("svsTick()");
+  ok(["svMap", "svSel", "svLive", "svMx", "svRoster"].every(id => a.el(id).innerHTML === "MARK"), "구조가 안 바뀌면 틱은 아무 조각도 다시 그리지 않는다");
+  // 누르는 중에는 도착한 랠리를 내려도 화면은 그대로 둔다
+  a.js("SVS_DOWN=true");
+  at(NOW + sec(350 + 30));
+  a.js("svsTick()");
+  ok(a.js("SVS.rallies.length") === 0 && a.js("SVS.log.length") === 1 && a.el("svLive").innerHTML === "MARK" && a.js("SVS_DIRTY") === true,
+     "누르는 중에는 다시 그리기를 미룬다(상태는 이미 기록으로 내려갔다)");
+  a.js("SVS_DOWN=false;svsTick()");
+  ok(a.el("svLive").innerHTML !== "MARK" && a.el("svMap").innerHTML !== "MARK" && a.js("SVS_DIRTY") === false, "손을 떼면 지도와 트래커를 다시 그린다");
+  ok(a.el("svSel").innerHTML === "MARK" && a.el("svRoster").innerHTML === "MARK" && a.el("svMx").innerHTML === "MARK", "시간 때문에 다시 그릴 때 선택 패널 · 명단은 안 건드린다(타이핑 중인 칸이 있다)");
+  ok(/지난 랠리 1건/.test(a.el("svLive").innerHTML) && /Rimemark/.test(a.el("svLive").innerHTML), "기록에 내려간 랠리가 보인다");
+  // 다른 탭에서는 틱이 돌지 않는다
+  a.js('svsTrigger(SVS,{city:"c3"},svsNow())');
+  a.tab("comp");
+  at(NOW + sec(5000));
+  a.js("svsTick()");
+  ok(a.js("SVS.rallies.length") === 1, "다른 탭을 보는 동안에는 틱이 상태를 안 건드린다");
+  a.tab("svs");
+  ok(a.js("SVS.rallies.length") === 0 && a.js("SVS.log.length") === 2, "돌아오면 그사이 도착한 랠리를 기록으로 내린다");
+  // 틱 소스 — innerHTML 을 쓰지 않는다
+  {
+    const code = src("svs-render.js");
+    const m = code.match(/function svsTick\(\)\{[\s\S]*?\n\}\n/);
+    ok(m && !/innerHTML/.test(m[0]) && /textContent/.test(m[0]) && /svsDrawTimed\(\)/.test(m[0]), "svsTick 은 innerHTML 을 직접 안 쓴다(글자와 속성만 고친다)");
+    const t = code.match(/function svsDrawTimed\(\)\{[\s\S]*?\n\}\n/);
+    ok(t && !/svsDrawSel|svsDrawRoster/.test(t[0]), "시간에 따른 다시 그리기는 지도 · 트래커만");
+    ok(/SVS_DIRTY&&!SVS_DOWN/.test(m[0]), "누르는 중에는 미룬다");
+  }
+  // 스텁에는 setInterval 이 없다 — 그래도 탭은 열린다(위에서 열렸다). 있으면 한 번만 건다
+  {
+    let n = 0;
+    const b = boot("ko", {setInterval: () => { n++; return 7; }});
+    b.tab("svs"); b.tab("comp"); b.tab("svs");
+    ok(n === 1, "타이머는 한 번만 건다", String(n));
+  }
+}
+
+// ── 14. 동시 도착 화면 ───────────────────────────────────────────────────
+section("동시 도착 화면");
+{
+  const {a, at} = openAt("ko");
+  a.tab("svs");
+  a.js(`(function(){
+    svsAddCity(SVS,{x:8,y:5,side:"us",name:"A44",march:44});
+    svsAddCity(SVS,{x:6,y:4,side:"us",name:"B55",march:55});
+    svsAddCity(SVS,{x:6,y:3,side:"us",name:"C70",march:70});
+  })()`);
+  a.js("svsDraw()");
+  ok(/같이 도착시킬 리더를 둘 이상 고르세요/.test(a.el("svLive").innerHTML), "고르기 전 안내");
+  const click = (act, id) => a.js('svsLiveClick({getAttribute:function(k){return {"data-act":"' + act + '","data-id":"' + (id || "") + '"}[k]||null;}})');
+  click("pick", "c1"); click("pick", "c2"); click("pick", "c3");
+  {
+    const live = a.el("svLive").innerHTML, t = strip(live);
+    ok((live.match(/class="chip svpk on"/g) || []).length === 3 && (live.match(/aria-pressed="true"/g) || []).length === 3, "고른 리더가 눌린 상태로 보인다");
+    const plan = [...live.matchAll(/<li class="svrow" data-po="c\d+"><div class="svwho">([\s\S]*?)<\/li>/g)].map(m => strip(m[1]));
+    ok(eq(plan, ["1. C70 행군 70초 · 같이 도착 집결 시작 먼저 ↑ ↓", "2. B55 행군 55초 · 같이 도착 집결 시작 +15초 ↑ ↓", "3. A44 행군 44초 · 같이 도착 집결 시작 +26초 ↑ ↓"]),
+       "계획: 먼저 / +15초 / +26초", plan.join(" | "));
+    ok(/가장 먼저 여는 리더가 집결을 시작한 순간부터 센 시간/.test(t), "「+N초」가 무엇부터 센 값인지 적는다");
+    ok(/▶ C70 집결을 지금 시작/.test(t), "첫 리더의 집결을 여는 버튼");
+  }
+  a.js("SVS.stagger=2;svsDraw()");
+  ok(/1\. C70 행군 70초 · 가장 먼저 도착 집결 시작 먼저 ↑ ↓ 2\. B55 행군 55초 · 첫 도착 \+2초에 도착 집결 시작 \+17초 ↑ ↓ 3\. A44 행군 44초 · 첫 도착 \+4초에 도착 집결 시작 \+30초/.test(strip(a.el("svLive").innerHTML)) &&
+     /2초 간격으로 도착하도록/.test(strip(a.el("svLive").innerHTML)), "간격 2초면 +17초 · +30초에 집결하고 2초씩 늦게 도착");
+  click("pick", "c1");
+  ok(a.js("SVS.pick.length") === 2, "다시 누르면 빠진다");
+  click("pick", "c1");
+  click("syncgo");
+  ok(a.js("SVS.sync.land") === NOW + sec(370) && a.js("SVS.rallies.length") === 1 && a.js("SVS.rallies[0].city") === "c3", "시작 — 목표가 박히고 첫 랠리가 선다");
+  {
+    const live = a.el("svLive").innerHTML;
+    const rows = [...live.matchAll(/<li class="svrow" data-st="(\w+)" data-cs="s::(c\d+)">([\s\S]*?)<\/li>/g)].map(m => [m[2], m[1], strip(m[3])]);
+    ok(eq(rows.map(r => [r[0], r[1]]), [["c3", "done"], ["c2", "wait"], ["c1", "wait"]]), "진행 줄: 첫 리더는 집결함 · 나머지는 대기", rows.map(r => r[0] + ":" + r[1]).join(" "));
+    ok(rows[0][2] === "C70 행군 70초 목표 +0.0초 집결함" && rows[1][2] === "B55 행군 55초 · 지금 집결하면 목표 −17.0초 집결 시작까지 0:17 집결함" &&
+       rows[2][2] === "A44 행군 44초 · 지금 집결하면 목표 −30.0초 집결 시작까지 0:30 집결함", "남은 리더: 17초 · 30초 뒤", rows.map(r => r[2]).join(" | "));
+    ok(live.includes("첫 도착 목표 " + S.svsUtc(NOW + sec(370)) + " UTC"), "목표 시각이 적혀 있다");
+  }
+  at(NOW + sec(17.4));
+  click("sdone", "c2");
+  ok(a.js("SVS.rallies.length") === 2 && near(a.js("svsDelta(SVS.rallies[1])"), 0.4), "0.4초 늦게 누르면 목표 +0.4초");
+  ok(/목표 도착 대비 \+0\.4초/.test(strip(a.el("svLive").innerHTML)), "랠리 카드가 목표 도착 대비 차이를 보인다");
+  click("syncend");
+  ok(a.js("SVS.sync") === null && a.js("SVS.rallies.length") === 2, "끝내면 계획만 사라지고 랠리는 남는다");
+  // 리더가 하나뿐이면
+  a.js('svsDelCity(SVS,"c1");svsDelCity(SVS,"c2");svsDraw()');
+  ok(/우리 랠리 리더가 둘 이상 있어야 합니다/.test(a.el("svLive").innerHTML), "리더가 하나면 동시 도착을 못 한다고 말한다");
+}
+// 진행 중에 바뀌는 것들 (독립 검증 F1 ~ F5)
+{
+  const open3 = stagger => {
+    const o = openAt("ko");
+    o.a.tab("svs");
+    o.a.js('(function(){' +
+      'svsAddCity(SVS,{x:8,y:5,side:"us",name:"A44",march:44});' +
+      'svsAddCity(SVS,{x:6,y:4,side:"us",name:"B55",march:55});' +
+      'svsAddCity(SVS,{x:6,y:3,side:"us",name:"C70",march:70});' +
+      'SVS.pick=["c1","c2","c3"];SVS.stagger=' + stagger + ';svsSetMode("live");svsSyncStart(SVS,svsNow());svsDraw();})()');
+    o.rows = () => [...o.a.el("svLive").innerHTML.matchAll(/<li class="svrow" data-st="(\w+)" data-cs="s::(c\d+)">([\s\S]*?)<\/li>/g)].map(m => [m[2], m[1], strip(m[3])]);
+    o.live = () => strip(o.a.el("svLive").innerHTML);
+    return o;
+  };
+  {
+    const o = open3(10), a = o.a;                                        // 목표 370 · 380 · 390
+    ok(eq(o.rows().map(r => r[0] + ":" + r[1]), ["c3:done", "c2:wait", "c1:wait"]) && /10초 간격으로 도착하도록/.test(o.live()), "(전제) 10초 간격 동시 도착이 진행 중",
+       o.rows().map(r => r[0] + ":" + r[1]).join(" "));
+    const rest = () => o.rows().filter(r => r[0] !== "c3").map(r => r[2]);
+    const before = rest();
+    ok(eq(before, ["B55 행군 55초 · 지금 집결하면 목표 −25.0초 집결 시작까지 0:25 집결함", "A44 행군 44초 · 지금 집결하면 목표 −46.0초 집결 시작까지 0:46 집결함"]),
+       "(전제) 남은 리더: 25초 · 46초 뒤", before.join(" | "));
+    // 설정의 간격을 바꿔도 진행 중인 것은 그대로다 — 머리말이 설정값을 읽으면 거짓말이 된다
+    a.js("SVS.stagger=3;svsDraw()");
+    ok(/10초 간격으로 도착하도록/.test(o.live()) && !/3초 간격으로 도착하도록/.test(o.live()) && eq(rest(), before),
+       "진행 중에 간격 설정을 바꿔도 머리말 · 줄은 진행 중인 10초 그대로다");
+    ok(/설정의 연집 간격\(3초\)은 다음 동시 도착부터 적용됩니다 — 지금 것은 10초 그대로입니다/.test(o.live()) && !/동시 도착 간격/.test(o.live()),
+       "바꾼 값은 다음 동시 도착부터라고 적는다 — 설정 칸의 이름(연집 간격) 그대로 부른다");
+    a.js("SVS.stagger=10;svsDraw()");
+    ok(!/다음 동시 도착부터/.test(o.live()), "설정이 진행 중인 값과 같으면 그 문장은 없다");
+    // 편을 바꾸면 그 리더만 빠진다 — 남은 리더의 목표는 그대로
+    ok(/행군 보정은 이 리더의 다음 랠리에도 남습니다/.test(o.live()), "(전제) 첫 리더의 랠리 카드");
+    a.js('SVS_SEL={id:"c3"};svsSelClick({getAttribute:function(k){return k==="data-cside"?"en":null;}})');
+    ok(a.js('svsCity(SVS,"c3").side') === "en" && eq(plain(a.js("SVS.pick")), ["c1", "c2"]) &&
+       eq(plain(a.js("SVS.sync.items")).map(it => [it.id, it.goal - NOW]), [["c2", sec(380)], ["c1", sec(390)]]),
+       "편을 바꾼 리더는 고른 목록 · 동시 도착에서 빠진다", JSON.stringify(plain(a.js("SVS.sync"))));
+    ok(eq(o.rows().map(r => r[2]), before), "남은 리더의 줄(목표 · 집결 시각)은 한 글자도 안 바뀐다", o.rows().map(r => r[2]).join(" | "));
+    // 리더 표시를 꺼도 같다 — 편 바꾸기와 같은 잣대
+    a.js('SVS_SEL={id:"c2"};svsSelInput({getAttribute:function(k){return k==="data-f"?"lead":null;},checked:false})');
+    ok(a.js('svsCity(SVS,"c2").lead') === false && eq(plain(a.js("SVS.pick")), ["c1"]) && eq(plain(a.js("SVS.sync.items")).map(it => it.id), ["c1"]),
+       "리더 표시를 끈 도시도 고른 목록 · 동시 도착에서 빠진다", JSON.stringify([plain(a.js("SVS.pick")), plain(a.js("SVS.sync"))]));
+    // 우리 리더가 하나만 남아도 진행 중인 줄과 [끝내기] 는 보인다
+    ok(a.js('svsLeads(SVS,"us").length') === 1 && eq(o.rows().map(r => r[2]), [before[1]]) && /data-act="syncend"/.test(a.el("svLive").innerHTML) &&
+       !/둘 이상 있어야 합니다/.test(o.live()), "우리 리더가 하나만 남아도 진행 줄과 [동시 도착 끝내기] 가 보인다", o.live().slice(0, 120));
+    // 도시를 지운 랠리의 카드 — 행군 보정이 남을 곳이 없다
+    a.js('svsDelCity(SVS,"c3");svsDraw()');
+    ok(a.js("SVS.rallies.length") === 1 && /행군 보정은 이 랠리에만 적용됩니다/.test(o.live()) && !/다음 랠리에도 남습니다/.test(o.live()),
+       "도시를 지운 랠리의 카드도 「이 랠리에만」이라고 적는다");
+    a.js('svsDelCity(SVS,"c1");svsDraw()');
+    ok(a.js("SVS.sync") === null && /우리 랠리 리더가 둘 이상 있어야 합니다/.test(o.live()), "남은 리더까지 지우면 동시 도착이 끝난다");
+  }
+  {
+    const o = open3(20), a = o.a;                                        // 목표 370 · 390 · 410 — 첫 랠리는 400초에 기록으로
+    o.at(NOW + sec(401));
+    a.js("svsTick()");
+    const r = o.rows();
+    ok(a.js("SVS.rallies.length") === 0 && a.js("SVS.log.length") === 1 && a.js("SVS.sync") !== null, "(전제) 첫 랠리는 기록으로 · 동시 도착은 진행 중");
+    ok(r.length === 3 && r[0][0] === "c3" && r[0][1] === "done" && r[0][2] === "C70 행군 70초 목표 +0.0초 집결함" &&
+       !/data-act="sdone"[^>]*data-id="c3"/.test(a.el("svLive").innerHTML),
+       "랠리가 기록으로 내려간 리더의 줄: 「목표 +0.0초 · 집결함」 — 다시 누를 버튼이 없다", JSON.stringify(r[0]));
+    ok(r[1][1] === "late" && r[2][1] === "late" && (a.el("svLive").innerHTML.match(/data-act="sdone" data-r=/g) || []).length === 2, "아직 안 건 리더 둘은 「지남」으로 버튼이 남는다");
+  }
+}
+
+// ── 15. 저장 · 붙여넣기 ─────────────────────────────────────────────────
+// ── 랠리 콜 화면 ──────────────────────────────────────────────────────────
+section("랠리 콜 화면");
+{
+  const {a, at} = openAt("ko");
+  a.tab("svs");
+  a.js(`(function(){
+    SVS=svsNewState();svsSetMode("live");
+    svsAddCity(SVS,{x:8,y:5,side:"us",name:"A44",march:44});
+    svsAddCity(SVS,{x:6,y:4,side:"us",name:"B55",march:55});
+    svsAddCity(SVS,{x:6,y:3,side:"us",name:"C70",march:70});
+    svsAddCity(SVS,{x:12,y:8,side:"en",name:"E50",march:50});
+    SVS_CALLMSG=null;SVS_CHAT="";SVS_AT="";SVS_CUE_LOG.length=0;
+  })()`);
+  a.js("svsDraw()");
+  const live = () => a.el("svLive").innerHTML;
+  const press = (o) => a.js("svsLiveClick({getAttribute:function(k){return " + JSON.stringify(o) + "[k]||null;}})");
+  ok(!/data-act="callnow"/.test(live()), "고르기 전에는 콜 입력이 없다");
+  press({"data-act": "pick", "data-id": "c1"});
+  ok(/data-act="callnow"/.test(live()) && /data-act="callat"/.test(live()) && !/data-act="syncgo"/.test(live()) && /랠리 콜은 한 명부터/.test(strip(live())) === false,
+     "한 명만 골라도 콜 입력이 나온다(▶ 지금 시작은 둘부터)");
+  press({"data-act": "pick", "data-id": "c2"}); press({"data-act": "pick", "data-id": "c3"});
+  {
+    const t = strip(live());
+    ok(/착탄 순서: 행군이 긴 리더 먼저 \(기본\)/.test(t), "기본 순서 안내", t.slice(0, 80));
+    ok(/data-act="pup" data-id="c3" disabled/.test(live()) && /data-act="pdn" data-id="c1" disabled/.test(live()), "맨 위 ↑ · 맨 아래 ↓ 는 잠긴다");
+    ok(/data-cd="nowl:"/.test(live()) && /첫 도착 \d\d:\d\d:\d\d UTC/.test(t), "지금 콜이면 첫 도착이 언제인지 미리 보인다");
+  }
+  // ↑ — A44 를 맨 앞으로 두 번
+  press({"data-act": "pup", "data-id": "c1"}); press({"data-act": "pup", "data-id": "c1"});
+  {
+    const order = [...live().matchAll(/<li class="svrow" data-po="(c\d+)">/g)].map(m => m[1]).join();
+    ok(order === "c1,c3,c2" && a.js("SVS.order") === "manual" && /직접 정한 순서/.test(strip(live())) && /data-act="pauto"/.test(live()), "↑ 두 번 — A44 가 첫 착탄 · 직접 정한 순서 · 되돌리기 버튼", order);
+    ok(/▶ C70 집결을 지금 시작/.test(strip(live())), "▶ 버튼은 가장 먼저 여는 리더(C70)를 부른다");
+  }
+  press({"data-act": "pauto"});
+  ok(a.js("SVS.order") === "march" && [...live().matchAll(/data-po="(c\d+)"/g)].map(m => m[1]).join() === "c3,c2,c1", "행군 순으로 되돌린다");
+
+  // 지금 콜 — 준비 15초. 첫 도착 = 올림(NOW + 15 + 300 + 70)
+  press({"data-act": "callnow"});
+  ok(a.js("SVS.sync.kind") === "now" && a.js("SVS.sync.land") === NOW + sec(385) && a.js("SVS.rallies.length") === 0, "지금 콜 — 아무 랠리도 시작하지 않고 목표만 박는다",
+     String((a.js("SVS.sync.land") - NOW) / 1000));
+  {
+    const tiles = [...live().matchAll(/<div class="svcc" data-cc="(c\d+)" data-cp="(\w+)">/g)].map(m => m[1] + ":" + m[2]);
+    ok(eq(tiles, ["c3:soon", "c2:soon", "c1:soon"]), "리더 카운트다운 칸 셋 — 착탄 순서대로 · 15~41초 남아 「곧」", tiles.join(" "));
+    ok(/📣 지금 콜/.test(live()) && /data-cd="clock:"/.test(live()) && /data-act="mute"/.test(live()), "콜 머리 — 종류 · 게임 시각 · 소리");
+    ok(/data-act="cnudge" data-v="-5"/.test(live()) && /data-act="cnudge" data-v="5"/.test(live()) && /data-act="chat"/.test(live()), "콜 전체 밀기 ±1 · ±5 · 채팅용 복사");
+    ok(a.js('svsCdText("cc","","c3",' + (NOW + sec(5)) + ")") === "0:10" && a.js('svsCdText("cc","","c3",' + (NOW + sec(14.1)) + ")") === "0:01" &&
+       a.js('svsCdText("cc","","c3",' + (NOW + sec(15)) + ")") === "지금!" && a.js('svsCdText("cc","","c3",' + (NOW + sec(23)) + ")") === "지금!" &&
+       a.js('svsCdText("cc","","c3",' + (NOW + sec(15)) + ")") !== "0:00", "카운트다운은 올림 — 0:00 이 되는 순간이 여는 순간(그때부터 「지금!」)");
+  }
+  // 채팅용 복사
+  press({"data-act": "chat"});
+  {
+    const txt = a.js("SVS_CHAT");
+    const lines = txt.split("\n");
+    ok(lines.length === 5 && /^📣 지금 콜 — 첫 도착 \d\d:\d\d:\d\d UTC$/.test(lines[0]) && /^1\. C70 — 집결 \d\d:\d\d:\d\d · 행군 70초 → 도착 \d\d:\d\d:\d\d$/.test(lines[1]) &&
+       /^3\. A44 /.test(lines[3]) && /게임 시각 UTC/.test(lines[4]), "채팅용 문장 — 첫 도착 · 착탄 순서 · 집결 시각 · 행군", JSON.stringify(lines));
+    ok(/<textarea class="svchat" readonly/.test(live()) && /data-k="chatmsg"/.test(live()), "문장이 화면에도 남는다(복사가 막힌 브라우저에서 손으로 복사)");
+  }
+  // 밀기
+  press({"data-act": "cnudge", "data-v": "5"});
+  ok(a.js("SVS.sync.land") === NOW + sec(390) && a.js("SVS_CHAT") === "", "+5초 — 목표가 밀리고 묵은 채팅 문장은 지운다");
+  press({"data-act": "cnudge", "data-v": "-1"});
+  ok(a.js("SVS.sync.land") === NOW + sec(389), "−1초");
+  // 시계 보정 — 표시 시각만 움직이고 카운트다운은 그대로
+  {
+    const before = a.js('svsCdText("cc","","c3",' + NOW + ")"), t0 = a.js("svsGT(SVS.sync.land)");
+    a.js("SVS.clock=2;svsDrawLive()");
+    ok(a.js("svsGT(SVS.sync.land)") !== t0 && a.js('svsCdText("cc","","c3",' + NOW + ")") === before && /시계 보정 \+2\.0초/.test(strip(live())),
+       "시계 보정 +2초 — 표시 시각은 2초 뒤로 · 남은 시간은 그대로", t0 + " → " + a.js("svsGT(SVS.sync.land)"));
+    a.js("SVS.clock=0");
+  }
+  press({"data-act": "syncend"});
+  ok(a.js("SVS.sync") === null, "콜 끝내기");
+
+  // 소리 신호 — 지난 검사와 지금 사이에 지난 것만. 한 명(C70)짜리 지금 콜로 시계를 0.1초씩 민다
+  {
+    a.js("SVS.pick=['c3'];svsDraw()");
+    press({"data-act": "callnow"});
+    const st0 = a.js("svsSyncRows(SVS," + NOW + ")[0].start"), goal = a.js("SVS.sync.land");
+    ok(st0 === NOW + sec(15) && goal === NOW + sec(385), "한 명짜리 지금 콜 — 준비 15초 뒤 집결 · 385초 뒤 도착");
+    a.js("SVS_CUE_LOG.length=0;SVS_CUE_AT=0");
+    for (let t = st0 - sec(31); t <= st0 + 200; t += 100) a.js("svsCueTick(" + t + ")");
+    ok(a.js("SVS_CUE_LOG.join()") === "warn,ready,tick,tick,tick2,tick2,tick2,go", "−30 예고 · −10 준비 · −5 −4 틱 · −3 −2 −1 높은 틱 · 0 GO", a.js("SVS_CUE_LOG.join()"));
+    a.js("SVS_CUE_LOG.length=0");
+    a.js("svsCueTick(" + (st0 + sec(60)) + ")");
+    ok(a.js("SVS_CUE_LOG.length") === 0, "3초 넘게 건너뛰면 몰아서 울리지 않는다");
+    for (let t = goal - sec(1); t <= goal + 200; t += 100) a.js("svsCueTick(" + t + ")");
+    ok(a.js("SVS_CUE_LOG.join()") === "end", "목표 도착 시각에 끝 소리", a.js("SVS_CUE_LOG.join()"));
+    const m0 = a.js("SVS_MUTE");
+    press({"data-act": "mute"});
+    ok(a.js("SVS_MUTE") === !m0 && /data-act="mute"/.test(live()), "소리 버튼이 음소거를 뒤집는다");
+    press({"data-act": "mute"});
+    ok(a.js("SVS_MUTE") === m0, "다시 누르면 돌아온다");
+    press({"data-act": "syncend"});
+  }
+
+  // 시각 지정 — 너무 이른 시각은 막고 가장 이른 시각을 제안한다
+  a.js('SVS_AT="' + S.svsUtc(NOW + sec(300 + 70 + 1)) + '"');
+  press({"data-act": "callat"});
+  {
+    const t = strip(live());
+    ok(a.js("SVS.sync") === null && /data-k="blocked"/.test(live()) && /C70 이\(가\) 0:01 안에 집결을 열어야 해서 콜을 막았습니다\(최소 3초\)/.test(t),
+       "시각 지정: C70 이 1초 안에 열어야 하면 막는다", (t.match(/⛔[^.]*\./) || [""])[0]);
+    ok(new RegExp("가장 이른 첫 도착은 " + S.svsUtc(NOW + sec(373)) + " UTC 입니다").test(t) && /data-act="callearly"/.test(live()), "가장 이른 첫 도착(+373초)과 그 시각으로 거는 버튼");
+  }
+  press({"data-act": "callearly", "data-r": ""});
+  ok(a.js("SVS.sync.kind") === "at" && a.js("SVS.sync.land") === NOW + sec(373) && !/data-k="blocked"/.test(live()), "제안한 시각으로 콜이 선다");
+  press({"data-act": "syncend"});
+  a.js('SVS_AT="25:00"');
+  press({"data-act": "callat"});
+  ok(a.js("SVS.sync") === null && /data-k="badtime"/.test(live()), "못 읽는 시각은 그렇다고 말한다");
+  a.js('SVS_AT="' + S.svsUtc(NOW + sec(600)) + '"');
+  press({"data-act": "callat"});
+  ok(a.js("SVS.sync.kind") === "at" && a.js("SVS.sync.land") === NOW + sec(600), "넉넉한 시각이면 바로 선다");
+  press({"data-act": "syncend"});
+
+  // 카운터 콜 — 상대 카드에서. 상대 도착 + 2초
+  a.js("SVS.pick=['c1'];svsTrigger(SVS,{city:'c4'}," + NOW + ");svsDraw()");
+  const rid = a.js("SVS.rallies[0].id");
+  ok(new RegExp('data-act="ccall" data-r="' + rid + '"').test(live()) && /고른 리더 1명으로 카운터 콜/.test(strip(live())) && /첫 도착 = 상대 도착 \+2초/.test(strip(live())),
+     "상대 카드에 카운터 콜 버튼 — 첫 도착 = 상대 도착 +2초");
+  press({"data-act": "ccall", "data-r": rid});
+  ok(a.js("SVS.sync.kind") === "counter" && a.js("SVS.sync.vs") === rid && a.js("SVS.sync.land") === NOW + sec(352), "카운터 콜이 선다");
+  ok(!/data-act="ccall"/.test(live()) && /받는 상대 랠리 <b>E50<\/b>/.test(live()), "콜이 서면 버튼은 사라지고 콜 머리에 받는 상대가 보인다");
+  // 열었음 — 그 상대 랠리를 겨눈 카운터로도 센다(카드의 카운터 줄이 「집결함」)
+  at(NOW + sec(8));
+  press({"data-act": "sdone", "data-id": "c1"});
+  ok(a.js("SVS.rallies[1].vs") === rid && a.js("SVS.rallies[1].goal") === NOW + sec(352) && /열었음 ✓/.test(live()), "열었음 — 목표와 상대 랠리를 같이 들고 선다");
+  press({"data-act": "syncend"});
+  // 막힌 카운터 콜은 그 카드 안에 안내가 뜬다
+  a.js("SVS.pick=['c3']");
+  press({"data-act": "ccall", "data-r": rid});
+  ok(a.js("SVS.sync") === null && new RegExp('data-ph="' + rid + '"[\\s\\S]*data-k="blocked"').test(live()) && /상대 도착 \+\d+\.\d초/.test(strip(live())),
+     "막힌 카운터 콜 — 그 상대 카드에 가장 이른 시각(상대 도착 +N초)");
+
+  // 영어
+  {
+    const e = openAt("en").a;
+    e.tab("svs");
+    e.js(`(function(){SVS=svsNewState();svsSetMode("live");
+      svsAddCity(SVS,{x:8,y:5,side:"us",name:"A44",march:44});svsAddCity(SVS,{x:6,y:4,side:"us",name:"B55",march:55});
+      SVS.pick=["c1","c2"];svsDraw();})()`);
+    const h = e.el("svLive").innerHTML;
+    ok(/Rally call/.test(h) && /Call now/.test(h) && /Lead-in/.test(h) && !/[가-힣]/.test(strip(h)), "영어 화면 — 콜 입력에 한글이 없다", (strip(h).match(/[가-힣]+/) || [""])[0]);
+    e.js("svsLiveClick({getAttribute:function(k){return {'data-act':'callnow'}[k]||null;}})");
+    const h2 = e.el("svLive").innerHTML;
+    ok(/Now call/.test(h2) && /Opened/.test(h2) && !/[가-힣]/.test(strip(h2)), "영어 화면 — 콜 진행 중에도 한글이 없다", (strip(h2).match(/[가-힣]+/) || [""])[0]);
+  }
+}
+
+section("저장 · 붙여넣기");
+{
+  const KEY = S.SVS_LS;
+  // 처음 — 저장값이 없으면 빈 지도
+  const ls = fakeStore();
+  let o = openAt("ko", {localStorage: ls});
+  o.a.tab("svs");
+  ok(o.a.js("SVS.cities.length") === 0 && o.a.js("SVS_MODE") === "edit", "저장값이 없으면 빈 지도 · 배치 모드");
+  o.a.js("svsMapTap(null,[8,5])");
+  o.a.js('SVS_FORM.name="Keep";SVS_FORM.march="47";svsAddHere()');
+  ok(ls._m.has(KEY) && JSON.parse(ls._m.get(KEY)).cities[0].name === "Keep", "도시를 놓으면 곧바로 저장된다", String(ls._m.get(KEY)).slice(0, 60));
+  o.a.js('svsSetMode("live");svsMapTap("c1",null)');
+  ok(JSON.parse(ls._m.get(KEY)).rallies.length === 1, "랠리도 저장된다(새로 고쳐도 카운트다운이 이어진다)");
+  // 다시 연다 — 되살아난다
+  const saved = ls._m.get(KEY);
+  o = openAt("ko", {localStorage: fakeStore({[KEY]: saved})});
+  o.a.tab("svs");
+  ok(o.a.js("SVS.cities.length") === 1 && o.a.js("SVS.cities[0].march") === 47 && o.a.js("SVS.rallies.length") === 1 && o.a.js("SVS.rallies[0].t0") === NOW,
+     "다시 열면 배치와 진행 중인 랠리가 되살아난다");
+  ok(/🔵 Keep/.test(strip(o.a.el("svLive").innerHTML)), "되살린 랠리가 카드로 보인다");
+  ok(o.a.js("SVS_MODE") === "live" && o.a.el("svMap").classList.contains("live"), "진행 중인 랠리가 있으면 전투 모드로 열린다");
+  ok(o.a.el("svGap").value === "2" && o.a.el("svBuff").value === "0" && o.a.el("svStag").value === "0", "설정 입력칸에 값이 채워진다");
+  // 한참 뒤에 열면 — 도착한 랠리는 기록으로
+  o = openAt("ko", {localStorage: fakeStore({[KEY]: saved})});
+  o.at(NOW + sec(9999));
+  o.a.tab("svs");
+  ok(o.a.js("SVS.rallies.length") === 0 && o.a.js("SVS.log.length") === 1, "한참 뒤에 열면 도착한 랠리는 기록으로 내려가 있다");
+  // 깨진 저장값
+  for (const bad of ["{not json", "null", "[]", "42", '{"cities":"x","rallies":{}}'])
+    {
+      const b = openAt("ko", {localStorage: fakeStore({[KEY]: bad})});
+      b.a.tab("svs");
+      ok(b.a.js("SVS.cities.length") === 0 && b.a.el("svMap").innerHTML.startsWith("<svg "), "깨진 저장값으로도 열린다 — " + bad);
+    }
+  // 저장이 막힌 브라우저
+  {
+    const b = openAt("ko", {localStorage: {getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); }}});
+    b.a.tab("svs");
+    b.a.js("svsMapTap(null,[8,5]);svsAddHere()");
+    ok(b.a.js("SVS.cities.length") === 1 && /class="svcity /.test(b.a.el("svMap").innerHTML), "저장이 막혀도 화면은 돈다");
+  }
+  // 소스 — localStorage 는 두 줄, 둘 다 try 안
+  {
+    const lines = src("svs-render.js").split("\n").filter(l => /localStorage\./.test(l));
+    ok(lines.length === 4 && lines.every(l => /try\{/.test(l)), "localStorage 접근은 svsSave · svsLoad · 소리 켬/끔(읽기 · 쓰기) 네 줄뿐이고 전부 try 안", lines.length + "줄");
+    ok(/SVS=svsClean\(d\)/.test(src("svs-render.js")), "읽은 값은 svsClean 을 거친다");
+  }
+  // 붙여넣기 — 배치만 받는다
+  {
+    const b = openAt("ko", {localStorage: fakeStore()});
+    b.a.tab("svs");
+    seed(b.a);
+    b.a.js('svsTrigger(SVS,{city:"c3"},svsNow())');
+    const json = JSON.stringify(plain(b.a.js("svsPlanOf(SVS)")));
+    ok(!/rallies|log|sync/.test(json), "내보낸 JSON 에 랠리 · 기록이 없다");
+    const c = openAt("ko", {localStorage: fakeStore()});
+    c.a.tab("svs");
+    ok(c.a.js("svsApplyJson(" + JSON.stringify(json) + ")") === true && c.a.js("SVS.cities.length") === 5 && c.a.js("SVS.rallies.length") === 0, "붙여넣으면 같은 배치가 선다");
+    ok(c.a.js('svsApplyJson("{oops")') === false && c.a.js('svsApplyJson("[]")') === false && c.a.js('svsApplyJson("{\\"x\\":1}")') === false && c.a.js("SVS.cities.length") === 5,
+       "못 읽는 JSON 은 거절하고 지금 배치를 그대로 둔다");
+    // 남이 보낸 JSON 에 랠리가 끼어 있어도 받지 않는다
+    const evil = JSON.stringify({cities: [{x: 0, y: 0, side: "en", name: "X"}], rallies: [{id: "r1", side: "en", t0: NOW, march: 30}], log: [{land: NOW, march: 30}]});
+    ok(c.a.js("svsApplyJson(" + JSON.stringify(evil) + ")") === true && c.a.js("SVS.cities.length") === 1 && c.a.js("SVS.rallies.length") === 0 && c.a.js("SVS.log.length") === 0,
+       "붙여넣은 JSON 의 랠리 · 기록은 버린다");
+    // [적용] — 전투 중이면 두 번 눌러야 하고, 무엇을 지우는지 미리 말한다 (독립 검증 F6)
+    {
+      const d = openAt("ko", {localStorage: fakeStore()});
+      d.a.tab("svs");
+      seed(d.a);
+      const tap = t => d.a.js("svsApplyTap(" + JSON.stringify(t) + ")");
+      ok(tap(json) === "ok" && d.a.js("SVS.cities.length") === 5, "진행 중인 랠리가 없으면 [적용] 한 번에 적용된다");
+      d.a.js('svsTrigger(SVS,{city:"c3"},svsNow())');
+      ok(tap("{oops") === "bad" && d.a.js("SVS.rallies.length") === 1 && d.a.js("SVS_ARMED") === null, "못 읽는 JSON 은 확인을 묻기 전에 거절한다");
+      ok(tap(json) === "arm" && d.a.js("SVS.rallies.length") === 1, "진행 중인 랠리가 있으면 첫 누름은 확인만 — 랠리가 그대로다");
+      d.at(NOW + sec(6));
+      ok(tap(json) === "arm" && d.a.js("SVS.rallies.length") === 1, "5초가 지나면 처음부터 다시 묻는다");
+      ok(tap(json) === "ok" && d.a.js("SVS.rallies.length") === 0 && d.a.js("SVS.cities.length") === 5, "이어서 한 번 더 누르면 적용하고 랠리를 지운다");
+      d.a.js('SVS.pick=["c1","c2"];svsSyncStart(SVS,svsNow());svsCancel(SVS,SVS.rallies[0].id)');
+      ok(d.a.js("SVS.rallies.length") === 0 && d.a.js("SVS.sync") !== null && tap(json) === "arm", "랠리가 없어도 동시 도착이 진행 중이면 묻는다");
+      const code = src("svs-render.js");
+      ok(/지금 배치를 덮어쓰고, 진행 중인 랠리 · 동시 도착 · 기록도 지웁니다/.test(code) && !/지금 배치를 덮어씁니다\./.test(code),
+         "붙여넣기 안내가 랠리 · 동시 도착 · 기록도 지운다고 미리 말한다");
+      ok(/진행 중이던 랠리 · 동시 도착 · 기록은 지웠습니다/.test(code) && /svsApplyTap\(ta\.value\)/.test(code), "[적용] 버튼은 svsApplyTap 을 거치고, 지운 것을 결과에 적는다");
+    }
+  }
+}
+
+// ── 16. 글자 지우기 — 이름에 무엇이 와도 마크업이 안 깨진다 ───────────────────
+section("이름 이스케이프");
+{
+  const {a} = openAt("ko");
+  a.tab("svs");
+  const bad = `"><img src=x onerror=1>'&`;      // 16자 안
+  a.js("svsAddCity(SVS,{x:8,y:5,side:'en',name:" + JSON.stringify(bad) + ",tag:'<i>\"',march:50})");
+  a.js("svsAddCity(SVS,{x:6,y:4,side:'us',name:" + JSON.stringify(`A"B'C<D>&E`) + ",march:44})");
+  a.js('SVS.pick=["c2"];svsTrigger(SVS,{city:"c1"},svsNow());svsTrigger(SVS,{side:"en",name:' + JSON.stringify("<svg/onload=1>") + ',march:40},svsNow());svsMapTap("c1",null)');
+  a.js("svsDraw()");
+  const all = screen(a);
+  ok(!/<img|<i>"|<svg\/onload|onerror=1>/.test(all.replace(/&lt;/g, "")) && !/<img /.test(all), "꺾쇠가 태그로 안 나온다");
+  ok(all.includes("&quot;&gt;&lt;img") && all.includes("A&quot;B&#39;C&lt;D&gt;&amp;E"), "따옴표 · 꺾쇠 · & 가 전부 바뀐다");
+  // 속성 안에서 따옴표가 새지 않는다 — aria-label · value 를 뽑아 보면 원래 글자가 그대로 돌아온다
+  const un = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const val = (a.el("svSel").innerHTML.match(/data-f="name"[^>]*? value="([^"]*)"/) || [])[1];
+  ok(val !== undefined && un(val) === bad.slice(0, 16), "고치는 폼의 value 속성이 이름을 그대로 담는다", String(val));
+  const aria = [...a.el("svMap").innerHTML.matchAll(/aria-label="([^"]*)"/g)].map(m => un(m[1]));
+  ok(aria.some(t => t.startsWith(bad.slice(0, 16) + " [")), "지도 aria-label 속성이 안 깨진다", aria[1]);
+  // 이름이 들어가는 자리를 전부 띄워 놓고 훑는다 — 동시 도착 계획 · 진행 · 카운터 · 기록 · 안내문
+  {
+    const b = openAt("ko");
+    b.a.tab("svs");
+    const nm = i => "<zz" + i + ">'\"&";
+    b.a.js("(function(){var n=" + JSON.stringify([nm(1), nm(2), nm(3)]) + ";" +
+      "svsAddCity(SVS,{x:8,y:5,side:'us',name:n[0],tag:'<t1>',march:44});svsAddCity(SVS,{x:6,y:4,side:'us',name:n[1],tag:'<t2>',march:60});" +
+      "svsAddCity(SVS,{x:12,y:8,side:'en',name:n[2],tag:'<t3>',march:50});SVS.pick=['c1','c2'];svsDraw();})()");
+    const seen = [];
+    const shot = tag => { const h = screen(b.a); seen.push(tag + ":" + (/<zz\d|<t\d>/.test(h) ? "RAW" : "ok")); return h; };
+    ok(/data-act="syncgo"/.test(shot("계획")), "(전제) 동시 도착 계획과 시작 버튼이 떠 있다");
+    b.a.js('svsSetMode("live");svsMapTap("c3",null);svsMapTap("c3",null)');     // 랠리 + 「이미 진행 중」 안내
+    shot("카운터");
+    b.a.js("svsSyncStart(SVS,svsNow());svsDraw()");
+    ok(/data-cs="s::c1"/.test(shot("동시 도착 진행")), "(전제) 동시 도착 진행 줄이 떠 있다");
+    b.at(NOW + sec(9999)); b.a.js("svsTick()");
+    ok(/id="svLog"/.test(shot("기록")), "(전제) 기록이 떠 있다");
+    b.a.js('svsSetMode("edit");svsMapTap("c1",null)'); shot("고른 도시");
+    b.a.js('SVS_MOVE="c1";svsDrawSel()'); shot("옮기는 중");
+    b.a.js('SVS_MOVE=null;svsMapTap(null,[0,0]);SVS_FORM.name=' + JSON.stringify(nm(4)) + ';svsAddHere()'); shot("놓은 뒤 안내");
+    ok(seen.every(x => x.endsWith(":ok")), "이름 · 태그의 꺾쇠가 어느 화면에서도 태그로 안 나온다", seen.join(" "));
+  }
+  // 태그 수가 맞는다 — 열린 g 와 닫힌 g
+  const mp = a.el("svMap").innerHTML;
+  ok((mp.match(/<g /g) || []).length === (mp.match(/<\/g>/g) || []).length && (mp.match(/<g /g) || []).length === 2, "지도 마크업의 짝이 맞는다");
+}
+
+// ── 17. 영어 화면 — 한글이 남지 않는다 ────────────────────────────────────
+section("영어 화면");
+function fill(a) {
+  seed(a);
+  a.js(`(function(){
+    var now=svsNow();
+    SVS.pick=["c1","c2"]; SVS.stagger=2;                // 우리 리더 둘
+    svsTrigger(SVS,{city:"c4"},now);                    // 상대 랠리
+    svsTrigger(SVS,{city:"c2",vs:SVS.rallies[0].id},now+8000);
+    svsTrigger(SVS,{side:"en",name:"Ghost",march:40},now-400000);   // 곧 기록으로
+    svsExpire(SVS,now+1);
+    svsDraw();
+  })()`);
+}
+const STATIC_IDS = ["tabSvs", "svIntro", "svLbMap", "svZf", "svLbLive", "svAdGo", "svLbMx", "svLbRoster", "svLbName", "svLbGap", "svLbStag", "svLbBuff",
+  "svExport", "svImport", "svApply", "svReset", "svLegend"];
+const hangulIn = (a, ids) => ids.map(id => [id, (a.el(id).innerHTML + " " + a.el(id).placeholder).match(/[가-힣][가-힣 ·]*/g)]).filter(x => x[1]).map(x => x[0] + ":" + x[1][0]);
+{
+  // ① 처음부터 영어
+  const {a} = openAt("en");
+  a.tab("svs");
+  fill(a);
+  for (const mode of ["live", "edit"]) {
+    a.js('svsSetMode("' + mode + '");svsDraw()');
+    const left = hangulIn(a, PIECES.concat(STATIC_IDS, ["svAdName", "svAdM"]));
+    ok(left.length === 0, "?lang=en 으로 열면 한글이 없다 (" + mode + ")", left.slice(0, 4).join(" | "));
+  }
+  // 고른 도시 · 빈 칸 · 옮기는 중 · 동시 도착 진행 중
+  a.js('svsMapTap("c2",null)');
+  ok(hangulIn(a, ["svSel"]).length === 0 && /Selected city/.test(a.el("svSel").innerHTML), "고른 도시 폼(영어)", hangulIn(a, ["svSel"]).join());
+  a.js("svsMapTap(null,[0,0])");
+  ok(hangulIn(a, ["svSel"]).length === 0 && /N corner · row 6/.test(strip(a.el("svSel").innerHTML)), "빈 칸 폼(영어)", strip(a.el("svSel").innerHTML).slice(0, 80));
+  a.js('SVS_MOVE="c2";svsDrawSel()');
+  ok(hangulIn(a, ["svSel"]).length === 0 && /tap an empty cell/.test(a.el("svSel").innerHTML), "옮기는 중(영어)");
+  a.js('SVS_MOVE=null;SVS.rallies=[];svsSyncStart(SVS,svsNow());svsDraw()');
+  ok(hangulIn(a, PIECES).length === 0 && /First landing target/.test(a.el("svLive").innerHTML), "동시 도착 진행 중(영어)", hangulIn(a, PIECES).join());
+  ok(/Castle/.test(a.el("svMap").innerHTML) && /NE wall · row 1 · slot 3/.test(a.el("svMap").innerHTML), "지도 라벨(영어)");
+  ok(a.js('svsCdText("cw","zz","zz",0)') === "" && a.js('svsCdText("dep","zz","",0)') === "", "없는 랠리의 카운트다운은 빈 글자");
+
+  // ② 한국어로 열고 English 를 누른 경로
+  const k = openAt("ko");
+  k.a.tab("svs");
+  fill(k.a);
+  ok(hangulIn(k.a, PIECES).length > 0, "(대조) 한국어 화면에는 한글이 있다");
+  k.a.el("svAdM").value = ""; k.a.js("svsAdhoc()");
+  ok(/행군 시간/.test(k.a.el("svAdMsg").textContent), "(대조) 즉석 랠리 안내가 한글로 떠 있다");
+  k.a.setLang("en");
+  ok(k.a.el("svAdMsg").textContent === "", "지나간 안내(#svAdMsg)도 언어를 바꾸면 지운다", k.a.el("svAdMsg").textContent);
+  const left2 = hangulIn(k.a, PIECES.concat(STATIC_IDS, ["svAdName", "svAdM"]));
+  ok(left2.length === 0, "한국어로 열고 English 를 눌러도 한글이 안 남는다", left2.slice(0, 4).join(" | "));
+  ok(k.a.el("svIoMsg").textContent === "", "지나간 안내(#svIoMsg)는 언어를 바꾸면 지운다");
+  k.a.setLang("ko");
+  ok(/캐슬/.test(k.a.el("svMap").innerHTML) && /랠리 트래커/.test(k.a.el("svLbLive").innerHTML), "다시 한국어로 돌아온다");
+}
+
+// ── 18. 탭 전환 · 딥링크 ────────────────────────────────────────────────
+section("탭 · 딥링크");
+{
+  let url = "";
+  const a = boot("ko", {URL, history: {replaceState(_s, _t, u) { url = String(u); }}});   // 스텁에는 URL 이 없다 — 주소를 보려면 넣어 준다
+  a.tab("svs");
+  ok(/[?&]tab=svs\b/.test(url), "SvS 탭은 ?tab=svs 로 주소에 남는다", url);
+  a.tab("gear");
+  ok(/[?&]tab=gear\b/.test(url) && a.el("tab-svs").hidden === true && a.el("tab-gear").hidden === false, "장비 탭 딥링크는 그대로다", url);
+  a.tab("comp");
+  ok(!/tab=/.test(url) && a.el("tab-comp").hidden === false && a.el("tab-svs").hidden === true && a.el("tab-gear").hidden === true, "편성 탭은 주소에 안 적는다", url);
+  a.tab("bogus");
+  ok(a.js("GEAR_TAB") === "comp" && a.el("tab-comp").hidden === false, "모르는 탭 이름은 편성으로");
+  ok(a.js('gearTabOf("svs")') === "svs" && a.js('gearTabOf("gear")') === "gear" && a.js("gearTabOf(null)") === "comp" && a.js('gearTabOf("__proto__")') === "comp", "딥링크 값은 아는 탭만 받는다");
+  // 마크업
+  const html = src("part1.html");
+  ok(/<button id="tabComp" class="on"><\/button><button id="tabGear"><\/button><button id="tabSvs"><\/button>/.test(html), "탭 버튼 셋");
+  ok(/<div id="tab-svs" hidden>/.test(html), "#tab-svs 는 처음에 감춰져 있다");
+  const ids = ["svMode", "svWrap", "svMap", "svLegend", "svSel", "svLive", "svMx", "svAdName", "svAdM", "svAdGo", "svAdMsg", "svRoster",
+    "svName", "svGap", "svStag", "svBuff", "svExport", "svImport", "svApply", "svReset", "svIoMsg", "svJson", "svOut", "svZo", "svZi", "svZf", "svZv"].concat(STATIC_IDS.filter(i => i !== "tabSvs"));
+  const miss = ids.filter(id => !new RegExp('id="' + id + '"').test(html));
+  ok(miss.length === 0, "화면 코드가 찾는 id 가 전부 마크업에 있다", miss.join(","));
+  // 화면 코드가 찾는 id 를 소스에서 뽑아 반대로도 본다
+  const used = [...new Set([...src("svs-render.js").matchAll(/(?:svEl|set|on|ph|lab|put|numIn)\("(sv[A-Za-z]+|tabSvs|tab-svs)"/g)].map(m => m[1]))];
+  const miss2 = used.filter(id => !new RegExp('id="' + id + '"').test(html));
+  ok(used.length >= 25 && miss2.length === 0, "svs-render.js 가 부르는 id " + used.length + "개가 전부 마크업에 있다", miss2.join(","));
+  // 지도 상자만 굴러간다 · 표는 .xscroll
+  ok(/\.svwrap\{[^}]*overflow:auto/.test(html), "지도는 자기 상자 안에서만 굴러간다(.svwrap)");
+  const tables = [...src("svs-render.js").matchAll(/<table/g)].length, wrapped = [...src("svs-render.js").matchAll(/<div class="xscroll"><table/g)].length;
+  ok(tables === wrapped && tables === 3, "svs-render.js 의 표 " + tables + "개(명단 · 기록)가 전부 .xscroll 안", tables + "/" + wrapped);
+  // 닫는 script 태그를 주석에도 글자 그대로 쓰지 않는다
+  for (const f of ["svs-data.js", "svs-engine.js", "svs-render.js"])
+    ok(!/<\/script/i.test(src(f)), f + " 에 닫는 script 태그 글자가 없다");
+}
+
+// ── 결과 ───────────────────────────────────────────────────────────────
+summary();
+if (fail) process.exit(1);
