@@ -46,12 +46,12 @@ function svsTbl(x,y,pets){
  var a=svsTblAt(x,y);
  return a?SVS_TBL[pets?"on":"off"][a.ring-1][a.k]:null;
 }
-/* 표 밖 칸의 추정에 쓰는 속도 버프(%) — 입력한 버프 + 펫 버프 */
-function svsEstBuff(st){return (st.buff||0)+(st.pets?SVS_PET_BUFF:0);}
-/* 실측이 없을 때 이 칸에서 쓰는 값 — 표가 덮으면 표, 아니면 추정 */
-function svsAuto(st,x,y){
- var t=svsTbl(x,y,st.pets);
- return t!=null?t:svsEst(x,y,svsEstBuff(st));
+/* 표 밖 칸의 추정에 쓰는 속도 버프(%) — 입력한 버프 + 펫 버프. pets 를 안 주면 전체 기본값(st.pets) */
+function svsEstBuff(st,pets){return (st.buff||0)+((pets===undefined?st.pets:pets)?SVS_PET_BUFF:0);}
+/* 실측이 없을 때 이 칸에서 쓰는 값 — 표가 덮으면 표, 아니면 추정. pets 를 안 주면 전체 기본값(빈 칸 · 새 도시) */
+function svsAuto(st,x,y,pets){
+ var p=pets===undefined?!!st.pets:!!pets, t=svsTbl(x,y,p);
+ return t!=null?t:svsEst(x,y,svsEstBuff(st,p));
 }
 /* 그 값의 출처 — "tbl" 표 · "est" 추정 */
 function svsAutoSrc(x,y){return svsTblAt(x,y)?"tbl":"est";}
@@ -81,7 +81,8 @@ function svsTurret(dir){
 }
 
 /* ── 상태 ──────────────────────────────────────────────────────────────
-   cities   [{id,side:"us"|"en",name,tag,x,y,lead,march}]   march = 실측(초) 또는 null(추정을 쓴다)
+   cities   [{id,side:"us"|"en",name,tag,x,y,lead,march,pets}]   march = 실측(초) 또는 null(추정을 쓴다)
+            pets  = 이 리더의 펫 버프 true/false, 또는 null(전체 기본값 st.pets 를 따른다)
    rallies  [{id,side,city,name,tag,t0,march,vs,vsLand,goal}]
             vs     = 이 랠리가 카운터로 겨눈 상대 랠리 id (우리 랠리만)
             vsLand = 그 상대 랠리의 도착 시각 — 상대 카드가 먼저 기록으로 내려가도 차이를 잴 수 있게 들고 있는다
@@ -99,7 +100,9 @@ function svsTurret(dir){
    sync.kind "first" | "now" | "at" | "counter"   첫 리더가 지금 연 동시 도착 · 지금 콜 · 시각 지정 콜 · 카운터 콜
    sync.vs   카운터 콜이 받는 상대 랠리 id
    buff     속도 버프(%)                  표 밖 칸의 추정에만 쓴다. 기본값은 표의 가정(펫 없음 25%)
-   pets     펫 버프 켬/끔                 칸별 행군 표를 펫 있음 표로 바꾸고, 표 밖 추정에 펫 버프를 더한다 */
+   pets     펫 버프 전체 기본값             칸별 행군 표를 펫 있음 표로 바꾸고, 표 밖 추정에 펫 버프를 더한다.
+            도시마다 cities[].pets 가 true/false 면 그 리더만 덮어쓰고, null 이면 이 값을 따른다(새 도시 · 옛 저장값).
+            전체 토글(svsSetPets)은 이 값을 바꾸고 덮어쓴 것을 전부 지운다 — 「모두 켬/끔」 이다 */
 function svsNewState(){
  return {v:1,name:"",buff:SVS_BUFF_DEF,pets:false,gap:SVS_GAP,stagger:0,cities:[],rallies:[],sync:null,pick:[],hold:null,log:[],seq:0,
          order:"march",leadIn:SVS_LEADIN,clock:0};
@@ -117,8 +120,28 @@ function svsRally(st,id){
  for(var i=0;i<st.rallies.length;i++)if(st.rallies[i].id===id)return st.rallies[i];
  return null;
 }
-/* 이 도시의 행군 시간 — 실측값이 있으면 그것, 없으면 자리에서 낸 값(칸별 표 → 추정) */
-function svsMarch(st,c){return c.march!=null?c.march:svsAuto(st,c.x,c.y);}
+/* 이 도시의 펫 버프 — 따로 정했으면 그 값, 아니면 전체 기본값 */
+function svsCityPets(st,c){return typeof c.pets==="boolean"?c.pets:!!st.pets;}
+/* 이 도시의 행군 시간 — 실측값이 있으면 그것(펫과 무관), 없으면 자리와 그 리더의 펫으로 낸 값(칸별 표 → 추정) */
+function svsMarch(st,c){return c.march!=null?c.march:svsAuto(st,c.x,c.y,svsCityPets(st,c));}
+/* 전체 펫 토글 — 기본값을 바꾸고 리더마다 덮어쓴 것을 지운다(모든 도시가 on 을 따른다) */
+function svsSetPets(st,on){
+ st.pets=!!on;
+ st.cities.forEach(function(c){c.pets=null;});
+}
+/* 한 리더의 펫 — 전체 기본값과 같으면 덮어쓰기를 지운다(그래야 「섞임」 이 정확하다) */
+function svsSetCityPets(st,id,on){
+ var c=svsCity(st,id);
+ if(!c)return false;
+ c.pets=!!on===!!st.pets?null:!!on;
+ return true;
+}
+/* 랠리 리더들의 펫 상태 — 전체 토글이 보여 줄 값.
+   state = "on" 모두 켬 · "off" 모두 끔 · "mixed" 섞임 (리더가 없으면 기본값으로 on/off) · on/n = 켠 리더 수 / 리더 수 */
+function svsPetMix(st){
+ var ls=st.cities.filter(function(c){return c.lead;}), on=ls.filter(function(c){return svsCityPets(st,c);}).length;
+ return {on:on,n:ls.length,state:!ls.length?(st.pets?"on":"off"):on===ls.length?"on":on?"mixed":"off"};
+}
 function svsLeads(st,side){return st.cities.filter(function(c){return c.side===side&&c.lead;});}
 /* 랠리를 열 수 있는 우리 리더 — 수성 중으로 표시한 리더는 뺀다(카운터 줄 · 카운터 가능 표 · 동시 도착이 이것을 읽는다) */
 function svsCallable(st){return svsLeads(st,"us").filter(function(c){return c.id!==st.hold;});}
@@ -138,8 +161,9 @@ function svsMarchIn(v){
 function svsAddCity(st,o){
  if(st.cities.length>=SVS_CITY_MAX||!svsFree(o.x,o.y)||svsCityAt(st,o.x,o.y))return null;
  var c={id:svsId(st,"c"),side:o.side==="en"?"en":"us",name:svsText(o.name,SVS_NAME_MAX),tag:svsText(o.tag,SVS_TAG_MAX),
-        x:o.x,y:o.y,lead:o.lead!==false,march:svsMarchIn(o.march)};
+        x:o.x,y:o.y,lead:o.lead!==false,march:svsMarchIn(o.march),pets:null};
  st.cities.push(c);
+ if(typeof o.pets==="boolean")svsSetCityPets(st,c.id,o.pets);
  return c;
 }
 function svsMoveCity(st,id,x,y){
@@ -337,7 +361,7 @@ function svsSyncPlan(st,ids,stagger){
  var cs=[];
  ids.forEach(function(id){
   var c=svsCity(st,id);
-  if(c&&c.side==="us"&&c.id!==st.hold)cs.push({id:c.id,name:c.name,tag:c.tag,march:svsMarch(st,c)});
+  if(c&&c.side==="us"&&c.id!==st.hold)cs.push({id:c.id,name:c.name,tag:c.tag,march:svsMarch(st,c),pets:svsCityPets(st,c)});
  });
  // 착탄 순서 — 기본은 행군이 긴 리더가 먼저. 사용자가 순서를 바꿨으면(order="manual") 고른 순서 그대로다
  if(st.order!=="manual")cs.sort(function(p,q){return q.march-p.march;});
@@ -479,7 +503,7 @@ function svsSyncRows(st,now){
   var done=!!live||it.delta!=null;   // 랠리가 기록으로 내려간 뒤에도 「집결함」이다
   var start=svsStartFor(goal,m), wait=(start-now)/SVS_MS;
   var busy=!done&&svsBusy(st,it.id,now);
-  rows.push({id:it.id,name:c.name,tag:c.tag,march:m,goal:goal,start:start,wait:wait,
+  rows.push({id:it.id,name:c.name,tag:c.tag,march:m,pets:svsCityPets(st,c),set:c.march!=null,goal:goal,start:start,wait:wait,
              state:done?"done":busy?"busy":svsState(wait),
              ifNow:(now+(SVS_GATHER+m)*SVS_MS-goal)/SVS_MS,
              done:live?live.id:null,delta:live?(svsLand(live)-goal)/SVS_MS:it.delta});
@@ -572,7 +596,8 @@ function svsClean(d){
   if(!svsFree(x,y)||cells[x+","+y])return;
   cells[x+","+y]=true;
   var city={id:null,side:c.side==="en"?"en":"us",name:svsText(c.name,SVS_NAME_MAX),tag:svsText(c.tag,SVS_TAG_MAX),
-            x:x,y:y,lead:c.lead!==false,march:svsMarchIn(c.march)};
+            x:x,y:y,lead:c.lead!==false,march:svsMarchIn(c.march),
+            pets:typeof c.pets==="boolean"&&c.pets!==st.pets?c.pets:null};   // 옛 저장값(필드 없음)은 전체 기본값을 따른다
   if(typeof c.id==="string"&&/^c\d{1,9}$/.test(c.id)&&!ids[c.id]){city.id=c.id;ids[c.id]=true;maxSeq(c.id);}
   else fresh.push(city);
   st.cities.push(city);
@@ -628,5 +653,5 @@ function svsClean(d){
 /* 내보내기용 — 배치와 설정만. 진행 중인 랠리와 기록은 싣지 않는다(남의 화면에서는 뜻이 없다) */
 function svsPlanOf(st){
  return {v:1,name:st.name,buff:st.buff,pets:st.pets,gap:st.gap,stagger:st.stagger,
-         cities:st.cities.map(function(c){return {id:c.id,side:c.side,name:c.name,tag:c.tag,x:c.x,y:c.y,lead:c.lead,march:c.march};})};
+         cities:st.cities.map(function(c){return {id:c.id,side:c.side,name:c.name,tag:c.tag,x:c.x,y:c.y,lead:c.lead,march:c.march,pets:c.pets};})};
 }

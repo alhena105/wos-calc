@@ -52,7 +52,7 @@ const EXPORTS = "SVS_GATHER,SVS_MS,SVS_CASTLE,SVS_ROWS,SVS_ROWS_MAIN,SVS_T0,SVS_
   "SVS_SOON,SVS_GO,SVS_KEEP,SVS_MARCH_MAX,SVS_BUFF_MAX,SVS_CITY_MAX,SVS_LOG_MAX,SVS_NAME_MAX,SVS_TAG_MAX,SVS_TITLE_MAX,SVS_LS," +
   "SVS_DIRS,SVS_CAVEATS,I18N_TABLES," +
   "svsN,svsC0,svsC1,svsInGrid,svsInCastle,svsFree,svsDist,svsEst,svsRing,svsWhere,svsTurret," +
-  "svsNewState,svsCity,svsCityAt,svsRally,svsMarch,svsLeads,svsText,svsMarchIn,svsAddCity,svsMoveCity,svsDelCity,svsDrop," +
+  "svsNewState,svsCity,svsCityAt,svsRally,svsMarch,svsCityPets,svsSetPets,svsSetCityPets,svsPetMix,svsLeads,svsText,svsMarchIn,svsAddCity,svsMoveCity,svsDelCity,svsDrop," +
   "svsDepart,svsLand,svsPhase,svsStartFor,svsBusy,svsTrigger,svsNudge,svsCancel,svsDelta,svsExpire,svsState," +
   "svsCounter,svsMatrix,svsSyncPlan,svsSyncStart,svsSyncEnd,svsSyncRows,svsMs,svsCd,svsSigned,svsUtc,svsClean,svsPlanOf," +
   "svsCallable,svsSetHold,svsAimed,svsAimOff,svsChain," +
@@ -1352,6 +1352,101 @@ section("칸별 행군 표 (오너 그림 대조)");
   }
 }
 
+section("리더마다 펫 버프 (엔진)");
+{
+  // 리더 셋 — 1줄 모서리(표 48 / 40) · 2줄 가운데(표 45 / 37) · 4줄(표 밖 — 추정 25% / 55%)
+  const mk = () => {
+    const st = S.svsNewState();
+    S.svsAddCity(st, {x: 5, y: 5, side: "us", name: "P1"});
+    S.svsAddCity(st, {x: 13, y: 8, side: "us", name: "P2"});
+    S.svsAddCity(st, {x: 8, y: 2, side: "us", name: "P3"});
+    return st;
+  };
+  const E25 = S.svsEst(8, 2, 25), E55 = S.svsEst(8, 2, 55);
+  ok(E25 > E55, "전제 — 표 밖 칸은 펫을 켜면 추정이 짧아진다", E25 + " → " + E55);
+  const marches = st => st.cities.map(c => S.svsMarch(st, c));
+  const own = st => st.cities.map(c => c.pets);
+  {
+    const st = mk();
+    ok(eq(own(st), [null, null, null]) && eq(marches(st), [48, 45, E25]) && eq(plain(S.svsPetMix(st)), {on: 0, n: 3, state: "off"}),
+       "새 도시는 전체 기본값(끔)을 따른다 — pets=null", JSON.stringify([own(st), marches(st)]));
+    // 섞임 — P1 · P3 만 켠다
+    ok(S.svsSetCityPets(st, "c1", true) && S.svsSetCityPets(st, "c3", true) && !S.svsSetCityPets(st, "zz", true), "한 리더씩 켠다(없는 도시는 false)");
+    ok(eq(own(st), [true, null, true]) && eq(marches(st), [40, 45, E55]), "섞임 — P1 펫 표 40 · P2 펫 없음 표 45 · P3 펫 추정", JSON.stringify(marches(st)));
+    ok(eq(plain(S.svsPetMix(st)), {on: 2, n: 3, state: "mixed"}) && st.pets === false, "전체 상태 = 섞임 2/3 · 기본값은 그대로 끔");
+    // 콜 — 리더마다 자기 펫의 행군으로 집결 시각을 거꾸로 센다
+    st.pick = ["c1", "c2", "c3"];
+    const plan = plain(S.svsSyncPlan(st, st.pick, 0));
+    ok(eq(plan.map(p => [p.id, p.march, p.pets]), [["c3", E55, true], ["c2", 45, false], ["c1", 40, true]]), "동시 도착 계획 — 리더마다 자기 펫의 행군 · 행군 긴 순", JSON.stringify(plan.map(p => [p.id, p.march])));
+    const T = 1.7e12;
+    const l0 = S.svsCallNowLand(st, T);
+    ok((l0 - T) / 1000 === S.SVS_LEADIN + S.SVS_GATHER + E55, "지금 콜의 첫 도착 = 준비 + 집결 + 가장 긴 행군(P3 의 펫 추정)", String((l0 - T) / 1000));
+    ok(S.svsCallStart(st, l0, T, {kind: "now"}), "콜을 건다");
+    const rows = plain(S.svsSyncRows(st, T));
+    ok(eq(rows.map(w => [w.id, w.march, w.pets, (w.goal - w.start) / 1000]), [["c3", E55, true, 300 + E55], ["c2", 45, false, 345], ["c1", 40, true, 340]]),
+       "콜의 줄 — 집결 시작 = 도착 − (집결 + 그 리더의 행군) · pets 를 싣는다", JSON.stringify(rows.map(w => [w.id, w.march, w.pets])));
+    // 콜이 서 있는 동안 한 리더의 펫을 바꾸면 그 리더의 집결 시각만 다시 센다(목표 도착은 그대로)
+    const g2 = rows[1].goal;
+    S.svsSetCityPets(st, "c2", true);
+    const rows2 = plain(S.svsSyncRows(st, T));
+    ok(rows2[1].goal === g2 && rows2[1].march === 37 && rows2[1].start === g2 - sec(300 + 37) && rows2[0].start === rows[0].start,
+       "콜 중에 P2 펫을 켜면 P2 의 집결만 8초 늦어진다(목표는 그대로)", JSON.stringify([rows[1].start, rows2[1].start]));
+  }
+  // 전체 토글 — 모두 켬 / 모두 끔. 리더마다 덮어쓴 것을 지운다
+  {
+    const st = mk();
+    S.svsSetCityPets(st, "c2", true);
+    S.svsSetPets(st, true);
+    ok(st.pets === true && eq(own(st), [null, null, null]) && eq(marches(st), [40, 37, E55]) && S.svsPetMix(st).state === "on", "전체 켬 — 모든 리더가 펫 표 · 덮어쓰기 없음");
+    S.svsSetCityPets(st, "c1", false);   // 그 뒤 한 리더만 끈다
+    ok(eq(own(st), [false, null, null]) && eq(marches(st), [48, 37, E55]) && eq(plain(S.svsPetMix(st)), {on: 2, n: 3, state: "mixed"}), "전체 켬 뒤 P1 만 끔 — P1 만 펫 없음 표 · 섞임 2/3");
+    S.svsSetCityPets(st, "c1", true);    // 다시 켜면 기본값과 같아 덮어쓰기가 지워진다
+    ok(eq(own(st), [null, null, null]) && S.svsPetMix(st).state === "on", "다시 켜면 기본값과 같으니 덮어쓰기를 지운다");
+    S.svsSetCityPets(st, "c3", false);
+    S.svsSetPets(st, false);
+    ok(st.pets === false && eq(own(st), [null, null, null]) && eq(marches(st), [48, 45, E25]) && S.svsPetMix(st).state === "off", "전체 끔 — 섞임이었어도 모두 끔 · 덮어쓰기 없음");
+    S.svsSetPets(st, true);
+    const c4 = S.svsAddCity(st, {x: 6, y: 4, side: "us", name: "New"});
+    ok(c4.pets === null && S.svsMarch(st, c4) === 41, "새로 놓는 도시는 마지막 전체 설정(켬)을 따른다 — 2줄 셋째 칸 펫 표 41초");
+    const c5 = S.svsAddCity(st, {x: 7, y: 4, side: "us", name: "Own", pets: false});
+    ok(c5.pets === false && S.svsMarch(st, c5) === 47, "놓을 때 pets 를 주면 그 리더만 따로(펫 없음 표 47초)");
+    // 리더가 아닌 도시는 섞임을 세지 않는다
+    const c6 = S.svsAddCity(st, {x: 3, y: 3, side: "us", name: "J", lead: false, pets: false});
+    ok(S.svsPetMix(st).n === 5 && c6.pets === false, "섞임은 랠리 리더만 센다");
+    ok(eq(plain(S.svsPetMix(S.svsNewState())), {on: 0, n: 0, state: "off"}), "리더가 없으면 기본값으로 on/off");
+  }
+  // 실측은 펫과 무관하게 덮는다
+  {
+    const st = mk();
+    st.cities[0].march = 52; st.cities[2].march = 70;
+    S.svsSetCityPets(st, "c1", true);
+    ok(eq(marches(st), [52, 45, 70]), "실측은 그 리더의 펫이 켜져도 그대로");
+    S.svsSetPets(st, true);
+    ok(eq(marches(st), [52, 37, 70]), "전체 켬에도 실측은 그대로 · 실측 없는 P2 만 펫 표");
+    st.cities[0].march = null;
+    ok(S.svsMarch(st, st.cities[0]) === 40, "실측을 비우면 그 리더의 펫 표(40초)");
+  }
+  // 저장값 — 옛 저장값 · 꼴이 틀린 값 · 왕복
+  {
+    const old = S.svsClean({pets: true, buff: 25, cities: [{id: "c1", side: "us", x: 5, y: 5}, {id: "c2", side: "us", x: 13, y: 8}]});
+    ok(eq(old.cities.map(c => c.pets), [null, null]) && eq(old.cities.map(c => S.svsMarch(old, c)), [40, 37]),
+       "옛 저장값(도시에 pets 없음 · 전체 켬) — 모든 리더가 전체 설정을 따라 펫 표", JSON.stringify(old.cities));
+    const old2 = S.svsClean({cities: [{id: "c1", side: "us", x: 5, y: 5}]});
+    ok(old2.pets === false && old2.cities[0].pets === null && S.svsMarch(old2, old2.cities[0]) === 48, "옛 저장값(pets 자체가 없음) — 전부 끔");
+    const junk = S.svsClean({pets: false, cities: [{x: 5, y: 5, pets: true}, {x: 13, y: 8, pets: "yes"}, {x: 8, y: 2, pets: false}, {x: 6, y: 4, pets: 1}]});
+    ok(eq(junk.cities.map(c => c.pets), [true, null, null, null]), "도시 pets 는 true/false 만 받고, 기본값과 같으면 null 로 둔다", JSON.stringify(junk.cities.map(c => c.pets)));
+    const st = mk();
+    S.svsSetPets(st, true);
+    S.svsSetCityPets(st, "c2", false);
+    const plan = JSON.parse(JSON.stringify(S.svsPlanOf(st)));
+    ok(eq(plan.cities.map(c => c.pets), [null, false, null]) && plan.pets === true, "내보내기에 리더마다 펫이 실린다");
+    const back = S.svsClean(plan);
+    ok(eq(back.cities.map(c => S.svsMarch(back, c)), [40, 45, E55]) && S.svsPetMix(back).state === "mixed", "붙여넣으면 섞인 펫 상태 그대로");
+    const full = S.svsClean(JSON.parse(JSON.stringify(st)));
+    ok(eq(full.cities.map(c => c.pets), [null, false, null]) && eq(plain(S.svsClean(plain(full))), plain(full)), "저장값 왕복 — 리더마다 펫이 남고 다시 정리해도 같다");
+  }
+}
+
 section("저장값 정리 (svsClean)");
 {
   const blank = plain(S.svsNewState());
@@ -2410,7 +2505,7 @@ section("칸별 행군 표 화면");
   ok(Object.keys(tt()).length === 64 && tt()["4,4"] === 61 && tt()["8,5"] === 36 && tt()["5,5"] === 48, "빈 지도: 표가 덮는 64칸에 표 값이 적힌다(펫 없음)", Object.keys(tt()).length);
   {
     const b = a.el("svBasis").innerHTML;
-    ok(/data-act="pets" aria-pressed="false">🐾 펫 버프 끔/.test(b), "펫 버프 토글 — 처음은 끔", b.slice(0, 120));
+    ok(/data-act="pets" aria-pressed="false"[^>]*>🐾 펫 버프 끔/.test(b), "펫 버프 토글 — 처음은 끔", b.slice(0, 120));
     ok(/캐슬에 붙은 2줄\(64칸\)은 <b>칸별 표<\/b>: 모든 행군 보너스 최대 \(속도 25%\)/.test(b) && /그 밖은 <b>추정<\/b>\(속도 버프 25%\)/.test(b), "가정을 적는다 — 행군 보너스 최대 · 속도 25% · 표 밖은 추정", strip(b));
   }
   a.js(`(function(){
@@ -2453,10 +2548,10 @@ section("칸별 행군 표 화면");
   ok(/Lead1<i>48초 표<\/i>/.test(live()) && /Lead2<i>45초 표<\/i>/.test(live()) && /Lead3<i>47초 표<\/i>/.test(live()), "리더 버튼이 표 값을 「표」 라고 적는다");
   const toggle = () => a.js("SVS.pets=!SVS.pets;SVS_CHAT='';svsCommit()");
   toggle();
-  ok(a.js("SVS.pets") === true && /aria-pressed="true">🐾 펫 버프 켬/.test(a.el("svBasis").innerHTML) && /펫 최대 \(속도 55%\)/.test(a.el("svBasis").innerHTML) && /속도 버프 55% · 펫 포함/.test(a.el("svBasis").innerHTML),
+  ok(a.js("SVS.pets") === true && /aria-pressed="true"[^>]*>🐾 펫 버프 모두 켬/.test(a.el("svBasis").innerHTML) && /펫 최대 \(속도 55%\)/.test(a.el("svBasis").innerHTML) && /속도 버프 55% · 펫 포함/.test(a.el("svBasis").innerHTML),
      "펫 켬 — 토글 · 가정 문구(펫 최대 · 55% · 표 밖 추정 55%)");
   ok(tt()["4,4"] === 50 && tt()["8,5"] === 30 && tt()["7,5"] === 32, "펫 켬 — 지도의 표 값이 펫 있음 그림으로", JSON.stringify([tt()["4,4"], tt()["8,5"]]));
-  ok(/Lead1<i>40초 표<\/i>/.test(live()) && /Lead2<i>37초 표<\/i>/.test(live()) && /Lead3<i>39초 표<\/i>/.test(live()), "펫 켬 — 리더 버튼 40 · 37 · 39초");
+  ok(/Lead1<i>40초 표 🐾<\/i>/.test(live()) && /Lead2<i>37초 표 🐾<\/i>/.test(live()) && /Lead3<i>39초 표 🐾<\/i>/.test(live()), "펫 켬 — 리더 버튼 40 · 37 · 39초 (🐾 표시)");
   ok(/data-auto="c1">40초 표</.test(a.el("svRoster").innerHTML) && /data-use="c1">40초</.test(a.el("svRoster").innerHTML), "펫 켬 — 명단의 쓰는 값도 따라온다");
   toggle();
   ok(a.js("SVS.pets") === false && tt()["4,4"] === 61 && /Lead1<i>48초 표<\/i>/.test(live()), "다시 끄면 펫 없음 표로 돌아온다");
@@ -2464,12 +2559,106 @@ section("칸별 행군 표 화면");
   a.js('svsCity(SVS,"c2").march=44;svsCommit()');
   ok(/Lead2<i>44초<\/i>/.test(live()), "실측 44초는 「표」 표시 없이 그대로");
   toggle();
-  ok(/Lead2<i>44초<\/i>/.test(live()) && /Lead1<i>40초 표<\/i>/.test(live()), "펫을 켜도 실측은 그대로 · 표 칸만 바뀐다");
+  ok(/Lead2<i>44초<\/i>/.test(live()) && /Lead1<i>40초 표 🐾<\/i>/.test(live()), "펫을 켜도 실측은 그대로 · 표 칸만 바뀐다");
   toggle();
   // 영어
   a.js('setLang("en")');
   ok(/🐾 Pet buff off/.test(a.el("svBasis").innerHTML) && /every march bonus maxed \(speed 25%\)/.test(a.el("svBasis").innerHTML), "영어 — 토글과 가정", strip(a.el("svBasis").innerHTML).slice(0, 100));
   ok(/Lead1<i>48s table<\/i>/.test(a.el("svLive").innerHTML) && !/[가-힣]/.test(a.el("svBasis").innerHTML + a.el("svRoster").innerHTML), "영어 — 「table」 표시 · 한글 없음");
+}
+
+section("리더마다 펫 버프 화면");
+{
+  const KEY = S.SVS_LS;
+  const ls = fakeStore();
+  let {a} = openAt("ko", {localStorage: ls});
+  a.tab("svs");
+  a.js(`(function(){
+    svsAddCity(SVS,{x:5,y:5,side:"us",name:"P1"});
+    svsAddCity(SVS,{x:13,y:8,side:"us",name:"P2"});
+    svsAddCity(SVS,{x:8,y:2,side:"us",name:"P3"});
+    svsCommit();
+  })()`);
+  const E25 = S.svsEst(8, 2, 25), E55 = S.svsEst(8, 2, 55);
+  const basis = () => a.el("svBasis").innerHTML, ros = () => a.el("svRoster").innerHTML, live = () => a.el("svLive").innerHTML;
+  const petBtn = (h, id) => (h.match(new RegExp('<button[^>]*data-act="cpet" data-id="' + id + '"[^>]*>[^<]*</button>')) || [""])[0];
+  ok(/aria-pressed="false"[^>]*>🐾 펫 버프 모두 끔/.test(basis()) && /data-k="petrule"/.test(basis()), "처음 — 전체 「모두 끔」 · 규칙 문구", strip(basis()).slice(0, 60));
+  ok(/<th>🐾 펫<\/th>/.test(ros()) && ["c1", "c2", "c3"].every(id => /aria-pressed="false"/.test(petBtn(ros(), id)) && />🐾 끔<\/button>$/.test(petBtn(ros(), id))), "명단 — 리더마다 🐾 끔 버튼");
+  // 섞임 — P1 · P3 만 켠다(명단의 🐾)
+  a.js('svsPetTap("c1");svsPetTap("c3")');
+  ok(/aria-pressed="mixed"[^>]*>🐾 펫 버프 섞임 \(2\/3 켬\)/.test(basis()) && /class="chip svpet mix"/.test(basis()), "전체 버튼이 섞임 2/3 을 보여 준다(aria-pressed=mixed)", strip(basis()).slice(0, 60));
+  ok(/펫 켠 리더는 펫 최대\(속도 55%\), 끈 리더는 속도 25%/.test(basis()) && /켠 리더 속도 버프 55% · 펫 포함 · 끈 리더 속도 버프 25%/.test(basis()), "섞임이면 기준 문구가 두 표를 다 적는다");
+  ok(/aria-pressed="true"[^>]*>🐾 켬\*<\/button>$/.test(petBtn(ros(), "c1")) && />🐾 끔<\/button>$/.test(petBtn(ros(), "c2")) && /class="chip svcpet on own"/.test(petBtn(ros(), "c3")),
+     "명단 — P1 · P3 켬(* = 따로 정함) · P2 끔");
+  ok(/data-use="c1">40초</.test(ros()) && /data-use="c2">45초</.test(ros()) && new RegExp('data-use="c3">' + E55 + "초<").test(ros()), "명단의 쓰는 값 — 리더마다 자기 펫 (40 · 45 · 추정)");
+  a.js('SVS_SEL={id:"c2"};svsDrawSel()');
+  ok(/data-act="cpet" data-id="c2"/.test(a.el("svSel").innerHTML) && /표 45초 \(펫 없음 · 속도 25%\)/.test(a.el("svSel").innerHTML), "고른 도시 패널에도 그 리더의 🐾 와 펫 기준");
+  a.js('svsSelClick({getAttribute:function(k){return k==="data-act"?"cpet":null;}})');
+  ok(a.js('svsMarch(SVS,svsCity(SVS,"c2"))') === 37 && /표 37초 \(펫 있음 · 속도 55%\)/.test(a.el("svSel").innerHTML) && /🐾 모두 켬|펫 버프 모두 켬/.test(basis()),
+     "고른 도시 패널의 🐾 — P2 를 켜면 37초 · 셋 다 켜져 「모두 켬」");
+  a.js('svsPetTap("c2")');   // 다시 끔 — 섞임
+  // 전투 모드 · 콜
+  a.js('svsSetMode("live");svsDraw()');
+  ok(/P1<i>40초 표 🐾<\/i>/.test(live()) && /P2<i>45초 표<\/i>/.test(live()) && new RegExp("P3<i>" + E55 + "초 추정 🐾</i>").test(live()), "리더 버튼 — 펫 켠 리더만 🐾");
+  const press = (o) => a.js("svsLiveClick({getAttribute:function(k){return " + JSON.stringify(o) + "[k]||null;}})");
+  press({"data-act": "pick", "data-id": "c1"}); press({"data-act": "pick", "data-id": "c2"}); press({"data-act": "pick", "data-id": "c3"});
+  ok(/✓ P1 · 40초 🐾/.test(live()) && /✓ P2 · 45초<\/button>/.test(live()), "고르기 칩에도 🐾");
+  press({"data-act": "callnow"});
+  ok(a.js("SVS.sync.land") === NOW + sec(S.SVS_LEADIN + 300 + E55), "지금 콜 — 가장 긴 행군은 P3 의 펫 추정");
+  ok(/<b>P1<\/b>[\s\S]*?행군 40초 🐾 · 도착/.test(live()) && /<b>P2<\/b>[\s\S]*?행군 45초 · 도착/.test(live()), "카운트다운 칸 — 리더마다 자기 행군 · 펫 켠 리더에 🐾");
+  press({"data-act": "chat"});
+  {
+    const lines = a.js("SVS_CHAT").split("\n");
+    ok(lines.length === 5 && /^1\. P3 🐾 — 집결 /.test(lines[1]) && /^2\. P2 — 집결 .* 행군 45초 /.test(lines[2]) && /^3\. P1 🐾 — 집결 .* 행군 40초 /.test(lines[3]) && /🐾 = 펫 버프 켬\)$/.test(lines[4]),
+       "채팅 문장 — 펫 켠 리더 이름 옆 🐾 · 맨 끝에 범례", JSON.stringify(lines));
+    // 각 리더의 집결 = 도착 − (300 + 자기 행군)
+    const rows = a.js("JSON.stringify(svsSyncRows(SVS," + NOW + ").map(function(w){return [w.id,(w.goal-w.start)/1000];}))");
+    ok(rows === JSON.stringify([["c3", 300 + E55], ["c2", 345], ["c1", 340]]), "콜의 집결 시각이 리더마다 자기 펫 행군으로", rows);
+  }
+  // 전체 토글 — 섞임 → 모두 켬 → 모두 끔
+  a.js("svsPetAllTap()");
+  ok(a.js("SVS.pets") === true && a.js("SVS.cities.map(function(c){return c.pets;}).join()") === ",," && /펫 버프 모두 켬/.test(basis()) && a.js("SVS_CHAT") === "",
+     "전체 버튼(섞임에서) — 모두 켬 · 리더마다 덮어쓴 것을 지움 · 묵은 채팅 문장 지움");
+  ok(/P2<i>37초 표 🐾<\/i>/.test(live()) && !/\*<\/button>/.test(ros()), "모두 켬 — P2 도 37초 🐾 · * 없음");
+  ok(a.js('svsSyncRows(SVS,' + NOW + ').map(function(w){return w.march;}).join()') === E55 + ",37,40", "진행 중인 콜도 새 펫으로 다시 센다");
+  a.js("svsPetAllTap()");
+  ok(a.js("SVS.pets") === false && /펫 버프 모두 끔/.test(basis()) && /P1<i>48초 표<\/i>/.test(live()), "다시 누르면 모두 끔");
+  // 전체 뒤 한 리더만 덮어쓰기
+  a.js("svsPetAllTap()");
+  a.js('svsPetTap("c2")');
+  ok(/섞임 \(2\/3 켬\)/.test(basis()) && /aria-pressed="false"[^>]*>🐾 끔\*<\/button>$/.test(petBtn(ros(), "c2")) && /P2<i>45초 표<\/i>/.test(live()) && /P1<i>40초 표 🐾<\/i>/.test(live()),
+     "전체 켬 뒤 P2 만 끔 — P2 만 펫 없음(끔*) · 섞임 2/3");
+  // 섞임에서 전체 버튼은 언제나 모두 켬 — 기본값이 이미 켬(true)이어도 끄지 않는다
+  a.js("svsPetAllTap()");
+  ok(a.js("SVS.pets") === true && a.js("SVS.cities.map(function(c){return svsMarch(SVS,c);}).join()") === "40,37," + E55 && /펫 버프 모두 켬/.test(basis()),
+     "섞임(기본값 켬)에서 전체 버튼 — 모두 켬(끄지 않는다)");
+  a.js('svsPetTap("c2")');
+  // 실측은 펫과 무관
+  a.js('svsCity(SVS,"c1").march=52;svsCommit()');
+  ok(/P1<i>52초<\/i>/.test(live()), "실측 52초 — 펫이 켜져 있어도 그대로 · 🐾 표시 없음");
+  a.js('svsPetTap("c1")');
+  ok(/P1<i>52초<\/i>/.test(live()), "실측이 있으면 그 리더의 펫을 꺼도 그대로");
+  a.js('svsPetTap("c1");svsCity(SVS,"c1").march=null;svsCommit()');
+  // 새로 고침 — 리더마다 펫이 남는다
+  const saved = ls._m.get(KEY);
+  ok(eq(JSON.parse(saved).cities.map(c => c.pets), [null, false, null]) && JSON.parse(saved).pets === true, "저장값에 리더마다 펫이 실린다", saved.slice(0, 200));
+  ({a} = openAt("ko", {localStorage: fakeStore({[KEY]: saved})}));
+  a.tab("svs");
+  ok(/섞임 \(2\/3 켬\)/.test(a.el("svBasis").innerHTML) && a.js('svsCity(SVS,"c2").pets') === false && a.js('svsMarch(SVS,svsCity(SVS,"c2"))') === 45 && a.js('svsMarch(SVS,svsCity(SVS,"c1"))') === 40,
+     "새로 고쳐도 섞인 펫 상태가 남는다");
+  // 옛 저장값 — 도시에 pets 가 없고 전체 켬
+  {
+    const oldSaved = JSON.stringify({v: 1, buff: 25, pets: true, cities: [{id: "c1", side: "us", x: 5, y: 5, lead: true, march: null}, {id: "c2", side: "us", x: 13, y: 8, lead: true, march: null}]});
+    const o = openAt("ko", {localStorage: fakeStore({[KEY]: oldSaved})});
+    o.a.tab("svs");
+    ok(/펫 버프 모두 켬/.test(o.a.el("svBasis").innerHTML) && o.a.js("SVS.cities.map(function(c){return svsMarch(SVS,c);}).join()") === "40,37" && !/\*<\/button>/.test(o.a.el("svRoster").innerHTML),
+       "옛 저장값(리더 펫 없음 · 전체 켬) — 모두 켬으로 열린다");
+  }
+  // 영어
+  a.js('setLang("en")');
+  ok(/Pet buff mixed \(2\/3 on\)/.test(a.el("svBasis").innerHTML) && /<th>🐾 Pets<\/th>/.test(a.el("svRoster").innerHTML) && />🐾 off\*<\/button>/.test(a.el("svRoster").innerHTML),
+     "영어 — 섞임 · 명단 머리 · 리더 버튼");
+  ok(!/[가-힣]/.test(a.el("svBasis").innerHTML + a.el("svRoster").innerHTML), "영어 — 펫 문구에 한글 없음");
 }
 
 section("저장 · 붙여넣기");

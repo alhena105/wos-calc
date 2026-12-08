@@ -1553,6 +1553,120 @@ section("SvS 칸별 행군 표 · 펫 버프");
   ok(errors.length === 0, "SvS 칸별 표 시나리오에서 에러 없음", errors.slice(0, 3).join(" | "));
 }
 
+// ── 3.11 SvS 리더마다 펫 버프 (2026-12-08) ─────────────────────────────
+// 전체 🐾 = 모든 리더를 한 번에(섞임이면 모두 켬) · 리더마다 🐾 = 그 리더만 덮어쓴다(*). 엔진 값은 svs-unit 이 본다.
+// 여기서는 진짜 클릭 · 포커스 · 콜 칸 · 채팅 문장 · 새로 고침 · 390/320px 넘침 · 영어 한글 0.
+section("SvS 리더마다 펫 버프");
+{
+  const pctx = await browser.newContext();
+  pctx.on("weberror", e => errors.push(String(e.error())));
+  pctx.setDefaultTimeout(6000);
+  try {
+    const p = await open("?tab=svs", pctx);
+    const use = id => p.textContent('#svRoster [data-use="' + id + '"]');
+    const pet = id => '#svRoster [data-act="cpet"][data-id="' + id + '"]';
+    const all = '#svBasis [data-act="pets"]';
+    const place = async (cell, name) => {
+      await p.click('#svMap [data-c="' + cell + '"]');
+      await p.click('#svSel [data-fside="us"]');
+      await p.fill('#svSel [data-n="name"]', name);
+      await p.click('#svSel [data-act="add"]');
+    };
+    await place("5,5", "Alpha");     // 1줄 모서리 — 표 48 / 40
+    await place("13,8", "Bravo");    // 2줄 가운데 — 표 45 / 37
+    await place("8,2", "Charlie");   // 4줄 — 표 밖(추정)
+    const ids = await p.evaluate(() => SVS.cities.map(c => c.name + "=" + c.id).join(" "));
+    const id = n => new RegExp(n + "=(c\\d+)").exec(ids)[1];
+    const A = id("Alpha"), B = id("Bravo"), C = id("Charlie");
+    const E25 = await p.evaluate(() => svsEst(8, 2, 25)), E55 = await p.evaluate(() => svsEst(8, 2, 55));
+    ok((await p.getAttribute(all, "aria-pressed")) === "false" && /모두 끔/.test(await p.textContent(all)) && (await p.getAttribute(pet(A), "aria-pressed")) === "false",
+       "처음 — 전체 「모두 끔」 · 리더마다 🐾 끔");
+
+    // ① 섞임 — Alpha · Charlie 만 켠다
+    await p.click(pet(A));
+    ok(await p.evaluate(i => document.activeElement && document.activeElement.getAttribute("data-act") === "cpet" && document.activeElement.getAttribute("data-id") === i, A),
+       "명단의 🐾 를 누른 뒤 포커스가 그 버튼에 남는다");
+    await p.click(pet(C));
+    ok((await p.getAttribute(all, "aria-pressed")) === "mixed" && /섞임 \(2\/3 켬\)/.test(await p.textContent(all)), "전체 버튼 — 섞임 2/3 (aria-pressed=mixed)", await p.textContent(all));
+    ok((await use(A)) === "40초" && (await use(B)) === "45초" && (await use(C)) === E55 + "초", "쓰는 값 — Alpha 40 · Bravo 45 · Charlie 펫 추정", [await use(A), await use(B), await use(C)].join(" "));
+    ok(/🐾 켬\*/.test(await p.textContent(pet(A))) && /🐾 끔$/.test((await p.textContent(pet(B))).trim()), "따로 정한 리더는 * 표시", await p.textContent(pet(A)));
+
+    // ② 전투 모드 — 리더 버튼 · 콜 칸 · 채팅 문장
+    await p.click('#svMode [data-v="live"]');
+    const go = i => p.textContent('#svLive .svgo[data-id="' + i + '"]');
+    ok(/40초 표 🐾/.test(await go(A)) && /45초 표$/.test((await go(B)).trim()) && new RegExp(E55 + "초 추정 🐾").test(await go(C)), "리더 버튼 — 펫 켠 리더만 🐾", [await go(A), await go(B), await go(C)].join(" | "));
+    for (const i of [A, B, C]) await p.click('#svLive [data-act="pick"][data-id="' + i + '"]');
+    await p.click('#svLive [data-act="callnow"]');
+    const cc = i => p.textContent('#svLive [data-cc="' + i + '"] .svccx');
+    ok(/행군 40초 🐾/.test(await cc(A)) && /행군 45초 · /.test(await cc(B)) && new RegExp("행군 " + E55 + "초 🐾").test(await cc(C)), "콜 칸 — 리더마다 자기 행군 · 펫 켠 리더에 🐾", await cc(B));
+    const starts = await p.evaluate(() => svsSyncRows(SVS, svsNow()).map(w => w.id + ":" + Math.round((w.goal - w.start) / 1000)).join(" "));
+    ok(starts === [C + ":" + (300 + E55), B + ":345", A + ":340"].join(" "), "콜의 집결 시각 = 도착 − (집결 + 그 리더의 행군)", starts);
+    await p.click('#svLive [data-act="chat"]');
+    const chat = (await p.inputValue("#svLive textarea.svchat")).split("\n");
+    ok(/^1\. Charlie 🐾 — /.test(chat[1]) && /^2\. Bravo — /.test(chat[2]) && /^3\. Alpha 🐾 — /.test(chat[3]) && /🐾 = 펫 버프 켬/.test(chat[4]), "채팅 문장 — 펫 켠 리더 옆 🐾 · 범례", JSON.stringify(chat));
+
+    // ③ 전체 버튼 — 섞임에서 누르면 모두 켬(콜도 다시 센다) · 다시 누르면 모두 끔
+    await p.click(all);
+    ok((await p.getAttribute(all, "aria-pressed")) === "true" && /모두 켬/.test(await p.textContent(all)) && (await use(B)) === "37초" && !/\*/.test(await p.textContent("#svRoster")),
+       "전체 버튼 — 모두 켬 · Bravo 37초 · * 없음");
+    ok(/행군 37초 🐾/.test(await cc(B)) && !(await p.$("#svLive textarea.svchat")), "진행 중인 콜 칸도 새 펫으로 · 묵은 채팅 문장은 지운다");
+    ok(await p.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-act") === "pets"), "전체 버튼을 누른 뒤 포커스가 그 버튼에 남는다");
+    await p.click(all);
+    ok((await p.getAttribute(all, "aria-pressed")) === "false" && (await use(A)) === "48초" && (await use(C)) === E25 + "초", "다시 누르면 모두 끔 (48 · 추정 25%)");
+
+    // ④ 전체 켬 뒤 한 리더만 덮어쓴다
+    await p.click(all);
+    await p.click(pet(B));
+    ok((await p.getAttribute(all, "aria-pressed")) === "mixed" && /🐾 끔\*/.test(await p.textContent(pet(B))) && (await use(B)) === "45초" && (await use(A)) === "40초",
+       "전체 켬 뒤 Bravo 만 끔 — 섞임 · Bravo 45초(끔*) · Alpha 40초");
+
+    // ⑤ 실측 — 펫과 무관
+    await p.fill('#svRoster [data-m="' + A + '"]', "52");
+    await p.waitForTimeout(80);
+    await p.click(pet(A));
+    ok((await use(A)) === "52초", "실측 52초는 그 리더의 펫을 꺼도 그대로", await use(A));
+    await p.click(pet(A));
+    await p.fill('#svRoster [data-m="' + A + '"]', "");
+    await p.waitForTimeout(80);
+
+    // ⑥ 새로 고침 — 리더마다 펫이 남는다
+    await p.reload(); await p.waitForSelector("#svMap svg", {state: "attached"});
+    ok((await p.getAttribute(all, "aria-pressed")) === "mixed" && (await use(A)) === "40초" && (await use(B)) === "45초" && /🐾 끔\*/.test(await p.textContent(pet(B))),
+       "새로 고쳐도 섞인 펫 상태가 남는다");
+
+    // ⑦ 넘침 — 390 · 320px (명단 · 고른 도시 · 기준 줄)
+    for (const w of [390, 320]) {
+      await p.setViewportSize({width: w, height: 900});
+      await p.click('#svMode [data-v="edit"]');
+      await p.click('#svMap .svcity[data-id="' + B + '"]');
+      const f = await p.evaluate(() => {
+        const cw = document.documentElement.clientWidth, bad = [];
+        document.querySelectorAll("#tab-svs *").forEach(e => {
+          if (e.closest(".svwrap") || e.closest(".xscroll")) return;
+          const r = e.getBoundingClientRect();
+          if (r.width && r.right > cw + 1) bad.push(e.tagName + "." + String(e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className).slice(0, 20) + ":" + Math.round(r.right));
+        });
+        const b = document.querySelector('#svSel [data-act="cpet"]').getBoundingClientRect(), g = document.querySelector('#svBasis [data-act="pets"]').getBoundingClientRect();
+        return {body: document.documentElement.scrollWidth, cw, bad: bad.slice(0, 4), btn: b.right <= cw && b.width > 30, all: g.right <= cw && g.height < 40};
+      });
+      ok(f.body <= f.cw && !f.bad.length && f.btn && f.all, w + "px: 본문 넘침 0 · 고른 도시의 🐾 · 전체 🐾 가 화면 안 · 한 줄", JSON.stringify(f));
+    }
+    await p.setViewportSize({width: 1280, height: 900});
+
+    // ⑧ 영어 — 한글 0
+    const e = await open("?tab=svs&lang=en", pctx);
+    await e.click('#svMap .svcity[data-id="' + B + '"]');
+    const ko = await e.evaluate(() => /[가-힣]/.test(document.getElementById("svBasis").innerText + document.getElementById("svSel").innerText + document.getElementById("svRoster").innerText));
+    ok(!ko && /mixed \(2\/3 on\)/.test(await e.textContent('#svBasis [data-act="pets"]')), "영어 화면: 섞임 · 리더 🐾 에 한글 없음");
+    await e.close();
+  } catch (e) {
+    ok(false, "SvS 리더마다 펫 시나리오가 끝까지 돈다", String(e).split("\n")[0].slice(0, 220));
+  } finally {
+    await pctx.close().catch(() => {});
+  }
+  ok(errors.length === 0, "SvS 리더마다 펫 시나리오에서 에러 없음", errors.slice(0, 3).join(" | "));
+}
+
 // ── 일반공격(솔로) (2026-11-17) ─────────────────────────────────────────
 // 판정 로직은 unit.mjs 가 본다. 여기서는 스텁이 못 보는 것 — 진짜 클릭 · 첫 클릭 · details 유지 · 넘침 · 저장 · 초상 로드.
 section("일반공격(솔로)");
