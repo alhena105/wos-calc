@@ -1078,6 +1078,162 @@ const SVS_H = {};   // 잰 높이 — 결과 요약에 찍는다
   console.log("   SvS 전투 탭 높이 — " + JSON.stringify(SVS_H) + " (옛 화면 390px 9,276px)");
 }
 
+// ── 3.9b SvS QA 수정 (2026-12-10) — Codex 시나리오 높이 · 하단 바 조정 · 일찍 연 안내 · 콜 이름 · 넘치는 트리거 줄 ───────────────
+// 시나리오는 Codex QA 와 같다: 상대 3(Rex · Sly · Tor) → 1조 카운터 3 → 2조 대기 콜 → 상대 3(Uma · Vex · Wiz) → 2조가 카운터로 선다.
+section("SvS QA 수정 — 높이 · 하단 바 · 열었음 차이 · 콜 이름 · 트리거 줄");
+const SVS_QA = {};
+{
+  const qctx = await browser.newContext({viewport: {width: 1280, height: 800}});
+  qctx.on("weberror", e => errors.push(String(e.error())));
+  qctx.setDefaultTimeout(6000);
+  try {
+    const p = await open("?tab=svs&lang=ko", qctx);
+    await p.waitForSelector("#svMap svg", {state: "attached"});
+    await p.evaluate(() => {
+      window.__T = Date.now();
+      svsNow = function () { return window.__T; };
+      SVS = svsNewState(); SVS.gap = 2;
+      const us = [["Ace", 30], ["Bolt", 32], ["Cyan", 34], ["Dax", 31], ["Eko", 33], ["Fyn", 35]];
+      const en = [["Rex", 46], ["Sly", 46], ["Tor", 46], ["Uma", 55], ["Vex", 55], ["Wiz", 55]];
+      const id = {};
+      us.forEach((u, i) => { id[u[0]] = svsAddCity(SVS, {x: 1 + i, y: 1, side: "us", name: u[0], march: u[1]}).id; });
+      en.forEach((u, i) => { id[u[0]] = svsAddCity(SVS, {x: 1 + i, y: 16, side: "en", name: u[0], march: u[1]}).id; });
+      const g1 = svsGroupAdd(SVS, "1조"), g2 = svsGroupAdd(SVS, "2조");
+      ["Ace", "Bolt", "Cyan"].forEach(n => svsGroupPut(SVS, g1.id, id[n]));
+      ["Dax", "Eko", "Fyn"].forEach(n => svsGroupPut(SVS, g2.id, id[n]));
+      const trig = n => { const r = svsTrigger(SVS, {city: id[n]}, window.__T); svsAfterEnemy(r, window.__T); return r; };
+      trig("Rex"); window.__T += 1000; trig("Sly"); window.__T += 1000; const tor = trig("Tor"); window.__T += 1000;
+      svsGroupCall(SVS, g1.id, "counter", window.__T, tor.id);
+      for (;;) {   // 콜 A 를 제때 다 연다
+        const rows = svsSyncRows(SVS, window.__T, "A").filter(w => w.state !== "done").sort((a, b) => a.start - b.start);
+        if (!rows.length) break;
+        window.__T = Math.max(window.__T, rows[0].start + 100);
+        svsTrigger(SVS, {city: rows[0].id, goal: rows[0].goal, vs: svsCallOf(SVS, "A").vs}, window.__T);
+      }
+      window.__T += 1000; svsGroupWait(SVS, g2.id, window.__T);
+      window.__T += 3000; trig("Uma"); window.__T += 1000; trig("Vex"); window.__T += 1000; trig("Wiz");
+      svsSave(); svsSetTab("fight"); svsDraw(); svsTick();
+    });
+    await p.waitForTimeout(250);
+    const tabH = () => p.evaluate(() => Math.round(document.getElementById("tab-svs").getBoundingClientRect().height));
+    const titles = () => p.evaluate(() => [...document.querySelectorAll("#svLive .grp")].map(g => g.querySelector(".gh b").innerText));
+    ok((await titles()).join(" | ") === "상대 연집 3 | 카운터 | 상대 역카운터 3 | 역역카운터", "Codex 시나리오 — 카운터 사슬의 이름은 그대로", (await titles()).join(" | "));
+
+    // ── 높이 · 계단 — 1280×800 ──
+    const h1280 = await tabH();
+    SVS_QA.h1280 = h1280;
+    ok(h1280 <= 800, "1280×800 — 전투 탭이 한 화면(800px) 안 (QA 전 942px)", h1280 + "px");
+    const lay = await p.evaluate(() => {
+      const tl = document.querySelector("#svLive .tl"), items = [...tl.children].filter(n => n.classList.contains("grp") || n.classList.contains("svslot"));
+      const bad = [], last = {en: null, us: null};
+      let maxB = 0;
+      items.forEach(n => {
+        const side = n.classList.contains("en") ? "en" : "us", r = n.getBoundingClientRect();
+        if (last[side] && last[side].bottom > r.top + 0.5) bad.push(side + ":" + Math.round(last[side].bottom) + ">" + Math.round(r.top));
+        last[side] = r; maxB = Math.max(maxB, r.bottom);
+      });
+      let nx = tl.nextElementSibling; while (nx && !nx.getClientRects().length) nx = nx.nextElementSibling;
+      return {bad, under: nx ? Math.round(nx.getBoundingClientRect().top - maxB) : 99, n: items.length,
+        sides: items.map(n => Math.round(n.getBoundingClientRect().left) < Math.round(tl.getBoundingClientRect().left + tl.clientWidth / 2) - 4 ? "L" : "R").join("")};
+    });
+    ok(lay.bad.length === 0 && lay.under >= 0, "계단 — 같은 편 묶음끼리 · 타임라인 아래 글과 겹치지 않는다", JSON.stringify(lay));
+    ok(lay.sides === "LRLRR", "넓은 화면 — 상대 왼쪽 · 우리 오른쪽(맨 끝 자리는 우리 편)", lay.sides);
+
+    // ── 390×844 — 높이 · 하단 바 조정 ──
+    await p.setViewportSize({width: 390, height: 844});
+    await p.evaluate(() => { svsDraw(); window.scrollTo(0, 0); });
+    await p.waitForTimeout(200);
+    const h390 = await tabH();
+    SVS_QA.h390 = h390;
+    ok(h390 <= 1266, "390×844 — 전투 탭이 1.5화면(1,266px) 안 (QA 전 1,238px)", h390 + "px");
+    const bar = () => p.evaluate(() => { const e = document.getElementById("svNx"), r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+      return {h: Math.round(r.height), fixed: cs.position === "fixed", bottom: Math.round(window.innerHeight - r.bottom), ctl: !!e.querySelector('[data-k="nxctl"]'), txt: e.innerText}; });
+    const b0 = await bar();
+    ok(b0.fixed && b0.bottom <= 1 && !b0.ctl && (await p.isVisible('#svNx [data-act="nxmore"]')), "좁은 화면 — 하단 바 고정 · 「콜 ▾」 단추 · 조정 줄은 접힘", JSON.stringify({h: b0.h, bottom: b0.bottom}));
+    ok(/B ⇄ ▾/.test(await p.innerText('#svNx [data-act="nxmore"]')), "콜이 둘이라 단추에 ⇄", await p.innerText('#svNx [data-act="nxmore"]'));
+    await p.click('#svNx [data-act="nxmore"]');
+    const b1 = await bar();
+    ok(b1.ctl && (await p.getAttribute('#svNx [data-act="nxmore"]', "aria-expanded")) === "true" && (await p.isVisible('#svNx [data-k="nxctl"] [data-act="cnudge"][data-v="1"]')),
+       "첫 클릭에 펼쳐진다 — −1 · +1 · 💬 · 끝", JSON.stringify({h: b1.h}));
+    { const cs = await p.$$eval('#svNx [data-act="nxcall"]', bs => bs.map(b => b.innerText.trim()));
+      ok(cs.length === 3 && cs[0] === "자동" && /^A /.test(cs[1]) && /^B /.test(cs[2]), "콜 바꾸기 — 자동 · A · B", cs.join(" | ")); }
+    const docH = await p.evaluate(() => document.documentElement.scrollHeight);
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const coverEnd = await p.evaluate(() => { const nx = document.getElementById("svNx").getBoundingClientRect(), tl = document.querySelector("#svLive .tl"), last = [...tl.children].pop().getBoundingClientRect(); return Math.round(nx.top - last.bottom); });
+    ok(coverEnd >= -2, "펼친 바가 맨 아래 타임라인을 가리지 않는다(탭 아래 여백)", coverEnd + "px");
+    await p.click('#svNx [data-act="nxcall"][data-cid="A"]');
+    ok(/콜 A — 모두 열었습니다/.test((await bar()).txt), "콜 A 로 바꾸면 그 콜을 보인다");
+    await p.click('#svNx [data-act="nxcall"][data-cid="B"]');
+    const landB = await p.evaluate(() => svsCallOf(SVS, "B").land);
+    await p.click('#svNx [data-k="nxctl"] [data-act="cnudge"][data-cid="B"][data-v="1"]');
+    ok((await p.evaluate(() => svsCallOf(SVS, "B").land)) === landB + 1000 && (await bar()).ctl, "바의 +1초 — 콜 B 가 1초 밀리고 조정 줄은 펼친 채");
+    await p.click('#svNx [data-act="nxmore"]');
+    const b2 = await bar();
+    ok(!b2.ctl && Math.abs(b2.h - b0.h) <= 1, "접으면 바 높이가 처음과 같다", b0.h + " → " + b1.h + " → " + b2.h);
+    ok(docH >= h390, "(높이 잼)");
+
+    // ── 「열었음」을 3초 일찍 — 막지 않고 알린다 ──
+    await p.evaluate(() => { SVS_NXC = ""; const x = svsQueue(svsNow())[0]; window.__T = x.w.start - 3000; svsTick(); svsDrawNx(); });
+    await p.waitForTimeout(250);
+    const who = (await p.innerText("#svNx .who")).split(" ")[0];
+    await p.click('#svNx [data-act="sdone"]');
+    await p.waitForTimeout(150);
+    const nxoff = await p.textContent('#svNx [data-k="nxoff"]').catch(() => "");
+    const off = await p.textContent('#svLive [data-k="openoff"]').catch(() => "");
+    ok(new RegExp(who + " 3초 일찍 열었음 → 3초 일찍 도착").test(nxoff) && new RegExp(who + " 3초 일찍 열었음 → 3초 일찍 도착").test(off), "일찍 누르면 바 · 콜 묶음에 「3초 일찍 열었음 → 3초 일찍 도착」", who + " / " + nxoff + " / " + off.slice(0, 80));
+    ok(/−3\.0초/.test(await p.textContent('#svLive [data-k="dv"]').catch(() => "")), "그 리더 줄에 「−3.0초」");
+    await p.evaluate(() => { window.__T += 9000; svsTick(); });
+    await p.waitForTimeout(250);
+    ok(!(await p.$('#svNx [data-k="nxoff"]')) && !!(await p.$('#svLive [data-k="openoff"]')), "8초 뒤 — 바에서는 사라지고 콜 묶음에는 남는다");
+
+    // ── 지금 콜(C) — 앞 묶음을 안 받으니 「역…카운터」가 아니다 ──
+    await p.evaluate(() => { svsAddCity(SVS, {x: 7, y: 1, side: "us", name: "Gus", march: 30}); svsCommit(); });
+    await p.click('#svLive [data-act="compose"]');
+    const gus = await p.evaluate(() => SVS.cities.filter(c => c.name === "Gus")[0].id);
+    await p.click('#svLive [data-act="pick"][data-id="' + gus + '"]');
+    await p.click('#svLive [data-act="callnow"]');
+    const tC = await p.evaluate(() => { const g = document.querySelector('#svLive .grp[data-g="c:C"]'); return g ? g.querySelector(".gh b").innerText : "(없음)"; });
+    ok(tC === "지금 콜" && !/역/.test(tC), "혼자 건 「⏱ 지금 콜」(C)은 「지금 콜」 — 역역카운터 아님", tC + " · " + (await titles()).join(" | "));
+
+    // ── 상대 리더 여덟 — 트리거 줄이 넘친다 (390px) ──
+    await p.evaluate(() => { [["Xan", 50], ["Yor", 52]].forEach((u, i) => svsAddCity(SVS, {x: 8 + i, y: 16, side: "en", name: u[0], march: u[1]})); svsCommit(); svsDraw(); });
+    await p.evaluate(() => { document.getElementById("svTrig").scrollLeft = 0; window.scrollTo(0, 0); });
+    await p.waitForTimeout(200);
+    const tg = () => p.evaluate(() => { const t = document.getElementById("svTrig"), w = document.getElementById("svTrigW"), l = t.querySelector(".lbl").getBoundingClientRect();
+      return {sl: Math.round(t.scrollLeft), over: t.scrollWidth - t.clientWidth, ovr: w.classList.contains("ovr"), more: !document.getElementById("svTrigM").hidden, lblX: Math.round(l.left), lblW: Math.round(l.width), n: t.querySelectorAll("button").length}; });
+    const t0 = await tg();
+    ok(t0.n >= 9 && t0.over > 20 && t0.ovr && t0.more && (await p.isVisible("#svTrigM")), "넘치면 오른쪽 흐림(ovr) · › 단추", JSON.stringify(t0));
+    await p.click("#svTrigM");
+    await p.waitForTimeout(600);
+    const t1 = await tg();
+    ok(t1.sl > t0.sl + 40 && Math.abs(t1.lblX - t0.lblX) <= 1, "› 단추가 줄을 넘기고 「상대가 걸면 →」 은 제자리(sticky)", t0.sl + "→" + t1.sl + " · lbl " + t0.lblX + "→" + t1.lblX);
+    const reach = await p.evaluate(async () => {
+      const t = document.getElementById("svTrig"), miss = [];
+      for (const b of t.querySelectorAll("button")) {
+        b.scrollIntoView({block: "nearest", inline: "nearest"}); await new Promise(r => setTimeout(r, 30));
+        let r = b.getBoundingClientRect(), lbl = t.querySelector(".lbl").getBoundingClientRect();
+        if (r.left < lbl.right) { t.scrollLeft -= lbl.right - r.left + 4; await new Promise(q => setTimeout(q, 30)); r = b.getBoundingClientRect(); }
+        const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!el || (el !== b && !b.contains(el))) miss.push(b.innerText.split("\n")[0] + ":" + (el ? el.className : "null"));
+      }
+      return miss;
+    });
+    ok(reach.length === 0, "상대 버튼 아홉 모두 손이 닿는다(이름표 · › 에 안 가린다)", reach.join(" | "));
+    await p.evaluate(() => { const t = document.getElementById("svTrig"); t.scrollLeft = t.scrollWidth; });
+    await p.waitForTimeout(200);
+    const t2 = await tg();
+    ok(!t2.ovr && !t2.more, "끝까지 굴리면 흐림 · › 단추가 사라진다", JSON.stringify(t2));
+    const trigH = await p.evaluate(() => Math.round(document.getElementById("svTrigW").getBoundingClientRect().height));
+    ok(trigH <= 52, "트리거 줄은 한 줄(작게)", trigH + "px");
+  } catch (e) {
+    ok(false, "SvS QA 시나리오가 끝까지 돈다", String(e).split("\n").filter(l => /waiting for|Error/.test(l)).slice(0, 2).join(" / ").slice(0, 260));
+  } finally {
+    await qctx.close().catch(() => {});
+  }
+  ok(errors.length === 0, "SvS QA 시나리오에서 에러 없음", errors.slice(0, 3).join(" | "));
+  console.log("   SvS QA 시나리오 높이 — " + JSON.stringify(SVS_QA) + " (QA 전 1280px 942 · 390px 1,238)");
+}
+
 // ── 일반공격(솔로) (2026-11-17) ─────────────────────────────────────────
 // 판정 로직은 unit.mjs 가 본다. 여기서는 스텁이 못 보는 것 — 진짜 클릭 · 첫 클릭 · details 유지 · 넘침 · 저장 · 초상 로드.
 section("일반공격(솔로)");

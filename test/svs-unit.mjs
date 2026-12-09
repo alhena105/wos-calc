@@ -2062,7 +2062,7 @@ section("전투 화면 — 타임라인 · 다음 할 일 · 전체화면");
     ok(t.indexOf("Bolt") < t.indexOf("Ace"), "행군이 긴 Bolt 가 먼저 도착");
     // 다음 할 일 — Bolt · 집결 20초
     const nx = NX();
-    ok(/<span class="cid">A<\/span>→ Rex \+2\.0초 · 1\/2/.test(nx) && /<div class="who">Bolt/.test(nx), "다음 할 일: 콜 A · 받는 상대 · Bolt", strip(nx).slice(0, 100));
+    ok(/<span class="cid dk">A<\/span>→ Rex \+2\.0초 · 1\/2/.test(nx) && /<div class="who">Bolt/.test(nx), "다음 할 일: 콜 A · 받는 상대 · Bolt", strip(nx).slice(0, 100));
     ok(/data-cc="A:[^"]+" data-cp="soon" data-cd="cc:A:[^"]+">0:19</.test(nx), "큰 카운트다운 — 집결까지 19초(곧)", (nx.match(/data-cp="\w+"[^>]*>[^<]*/) || [""])[0]);
     ok(/data-act="sdone" data-cid="A"/.test(nx) && /data-act="fs"/.test(nx), "열었음 · ⛶ 전체화면");
     ok(/<div class="c" data-call="A">/.test(nx) && /data-act="cnudge" data-cid="A" data-v="-1"/.test(nx) && /data-act="chat" data-cid="A"/.test(nx) && /data-act="callend" data-cid="A"/.test(nx),
@@ -2103,7 +2103,7 @@ section("전투 화면 — 타임라인 · 다음 할 일 · 전체화면");
     ok(/data-k="cover">콜 B 가 받음 · Vex \+2\.0초/.test(live), "Vex 묶음에 「콜 B 가 받음」");
     ok(/data-k="gaps">/.test(live), "합계 줄");
     const nx = NX();
-    ok(/<span class="cid">B<\/span>→ Vex \+2\.0초/.test(nx) && /<div class="who">Cyan/.test(nx) && (nx.match(/data-call="[AB]"/g) || []).length === 2, "다음 할 일: 콜 B 의 Cyan · 콜 둘이 다 보인다");
+    ok(/<span class="cid dk">B<\/span>→ Vex \+2\.0초/.test(nx) && /<div class="who">Cyan/.test(nx) && (nx.match(/data-call="[AB]"/g) || []).length === 2, "다음 할 일: 콜 B 의 Cyan · 콜 둘이 다 보인다");
   }
   // ⑥ 채팅용 문장 — 받는 상대 랠리 이름
   {
@@ -2136,6 +2136,155 @@ section("전투 화면 — 타임라인 · 다음 할 일 · 전체화면");
   ok(a.js("SVS.rallies.length") > 0 && /한 번 더 누르면 지웁니다/.test(L()), "비우기 첫 누름은 확인만");
   click({act: "wipe"});
   ok(a.js("SVS.rallies.length") === 0 && a.js("SVS.calls.length") === 0 && a.js("SVS.wait") === null, "두 번 누르면 랠리 · 콜 · 대기 콜을 비운다");
+}
+// ── 12-1b. QA 수정 (2026-12-10) — 「열었음」 차이 · 앞 묶음을 안 받는 콜의 이름 · 하단 바 조정 · 트리거 줄 ───────────────
+section("QA 수정 — 열었음 차이 · 콜 이름 · 하단 바 · 트리거 줄");
+{
+  const {a, at} = openAt("ko");
+  a.tab("svs");
+  a.js(`(function(){
+    [[8,5,"us","Ace",30],[9,5,"us","Bolt",32],[10,5,"us","Cyan",34],[12,8,"en","Rex",50],[12,9,"en","Sly",46],[12,10,"en","Tor",40]]
+      .forEach(function(p){svsAddCity(SVS,{x:p[0],y:p[1],side:p[2],name:p[3],march:p[4]});});
+    SVS.gap=2;SVS.stagger=1;svsSetTab("fight");svsDraw();
+  })()`);
+  const id = n => a.js(`SVS.cities.filter(function(c){return c.name==="${n}";})[0].id`);
+  const click = o => a.js("svsLiveClick(__B(" + JSON.stringify(o) + "))");
+  const L = () => a.el("svLive").innerHTML, NX = () => a.el("svNx").innerHTML;
+  const titles = () => [...L().matchAll(/<div class="grp (en|us)[^"]*"[\s\S]*?<b>([^<]+)<\/b>/g)].map(m => m[1] + ":" + m[2]);
+  // 트리거 줄 — 굴리는 틀 · › 단추 · 붙박이 이름표
+  ok(a.el("svTrigW") && a.el("svTrigM"), "트리거 줄은 #svTrigW 안 · › 단추(넘칠 때만 보인다 — 브라우저 검사가 본다)");
+  ok(a.el("svTrig").innerHTML.startsWith('<span class="lbl">상대가 걸면 →</span>'), "트리거 줄 맨 앞은 이름표 「상대가 걸면 →」");
+  {
+    const css = src("part1.html");
+    ok(/\.svtg \.lbl\{[^}]*position:sticky;left:0/.test(css) && /\.svtgw\.ovr:after\{/.test(css) && /\.svtgm\{/.test(css),
+       "CSS — 이름표 붙박이(sticky) · 넘치면 오른쪽 흐림 · › 단추");
+    ok(/<div class="svtgw" id="svTrigW"><div class="svtg" id="svTrig"><\/div><button type="button" class="svtgm" id="svTrigM" hidden>›<\/button><\/div>/.test(css), "마크업 — 굴리는 줄과 › 단추");
+  }
+  // ① 상대 Rex(0초 · 도착 350) → 콜 A = Bolt(목표 352 · 열기 20) · Ace(353 · 23)
+  click({act: "trig", id: id("Rex")});
+  click({act: "pick", id: id("Ace")}); click({act: "pick", id: id("Bolt")});
+  click({act: "ccall", r: a.js("SVS.rallies[0].id")});
+  ok(a.js("SVS.calls[0].land") === NOW + sec(352), "콜 A — Rex + 2초");
+  // ② Bolt 를 1.5초 일찍 연다
+  at(NOW + sec(18.5)); click({act: "sdone", cid: "A", id: id("Bolt")});
+  {
+    const live = L(), nx = NX(), bolt = a.js(`SVS.rallies.filter(function(r){return r.city==="${id("Bolt")}";})[0].t0`);
+    ok(bolt === NOW + sec(18.5), "누른 순간이 Bolt 의 집결 시작 — 실제 도착(350.5)으로 선다");
+    ok(/data-k="openoff">⏩ <b>Bolt<\/b> 1\.5초 일찍 열었음 → 1\.5초 일찍 도착 \([0-9:]+\)\. 콜 A의 나머지 1명은 목표 그대로입니다 — 함께 맞추려면 「콜 밀기」\./.test(live),
+       "콜 묶음 안의 안내: 1.5초 일찍 열었음 → 1.5초 일찍 도착 · 나머지는 그대로", (live.match(/data-k="openoff">[^<]*(<b>[^<]*<\/b>)?[^<]*/) || [""])[0]);
+    ok(/data-k="dv" title="[^"]+">−1\.5초<\/span><span class="ok">✓/.test(live), "Bolt 줄에 「−1.5초」 표시", (live.match(/data-k="dv"[^>]*>[^<]*/) || [""])[0]);
+    ok(/data-k="nxoff">⏩ <b>Bolt<\/b> 1\.5초 일찍 열었음/.test(nx), "다음 할 일 바에도 잠깐 뜬다");
+    ok(!/카운터가 되지 않습니다/.test(live), "상대 도착(350) 뒤에 닿으면 경고는 없다");
+    ok(a.js(`SVS.calls[0].items.filter(function(it){return it.id==="${id("Ace")}";})[0].goal`) === NOW + sec(353), "결정 — 나머지 리더(Ace)의 목표는 옮기지 않는다");
+  }
+  // ③ Ace 는 0.3초 늦게 — 허용(±1초) 안이라 아무 표시도 없다
+  at(NOW + sec(23.3)); click({act: "sdone", cid: "A", id: id("Ace")});
+  ok((L().match(/data-k="dv"/g) || []).length === 1 && a.js("SVS_OPENMSG.id") === id("Bolt"), "허용 안(0.3초)이면 표시 없음 · 앞 안내를 덮지 않는다");
+  // ④ 8초 지나면 바에서는 사라지고 묶음 안에는 남는다
+  at(NOW + sec(27)); a.js("svsTick();svsDraw()");
+  ok(!/data-k="nxoff"/.test(NX()) && /data-k="openoff"/.test(L()), "8초 뒤 — 바에서는 사라지고 콜 묶음 안에는 남는다");
+  // ⑤ 상대 Sly(24초 · 도착 370) → 우리 「지금 콜」 B(Cyan · 30초 → 도착 379) — 아무것도 안 겨눈 콜이라 「역역카운터」가 아니다
+  at(NOW + sec(24)); click({act: "trig", id: id("Sly")});
+  at(NOW + sec(30)); click({act: "compose"}); click({act: "pick", id: id("Cyan")}); click({act: "callnow"});
+  {
+    const c = JSON.parse(a.js("JSON.stringify(SVS.calls[1]||null)"));
+    ok(c && c.cid === "B" && c.kind === "now" && c.land === NOW + sec(379), "콜 B — 지금 콜 · 도착 379", JSON.stringify(c).slice(0, 100));
+    ok(eq(titles(), ["en:상대 랠리", "us:카운터", "en:상대 역카운터", "us:지금 콜"]), "이름: 상대 랠리 → 카운터(A) → 상대 역카운터 → 지금 콜(B) — 「역역카운터」 아님", titles().join(" | "));
+    const links = [...L().matchAll(/<div class="lnk">↓ <b>([^<]+)<\/b>/g)].map(m => m[1]);
+    ok(eq(links, ["카운터 +0.5초 · 콜 A", "역카운터 +16.7초", "+9.0초 · 콜 B"]), "묶음 사이 줄도 받지 않는 콜에는 이름을 안 붙인다", links.join(" | "));
+    ok(/data-k="terms"/.test(a.el("svTerms").innerHTML) && /받을 때만/.test(a.el("svTerms").innerHTML), "낱말 풀이에 이름 규칙(받을 때만)");
+  }
+  // ⑥ 하단 바 — 콜 단추로 조정 줄을 펼친다 · 콜 바꾸기 · ±1 · 채팅 · 끝
+  {
+    const nx = NX();
+    ok(/data-act="nxmore" aria-expanded="false"[^>]*>B ⇄ ▾<\/button>/.test(nx) && !/data-k="nxctl"/.test(nx), "콜이 둘이면 「B ⇄ ▾」 단추 · 접힌 채", (nx.match(/data-act="nxmore"[^>]*>[^<]*/) || [""])[0]);
+  }
+  click({act: "nxmore"});
+  {
+    const nx = NX();
+    ok(a.js("SVS_NXMORE") === true && a.el("tab-svs").classList.contains("svnxx") && /data-act="nxmore" aria-expanded="true"/.test(nx), "펼치면 aria-expanded · 탭 아래 여백(svnxx)");
+    ok(/data-act="nxcall" data-cid="" aria-pressed="true">자동/.test(nx) && /data-act="nxcall" data-cid="A" aria-pressed="false">A 2\/2 ✓/.test(nx) && /data-act="nxcall" data-cid="B" aria-pressed="false">B 0\/1/.test(nx),
+       "콜 바꾸기 — 자동 · A 2/2 ✓ · B 0/1");
+    ok(/data-k="nxctl"[\s\S]*data-act="cnudge" data-cid="B" data-v="-1"[\s\S]*data-act="cnudge" data-cid="B" data-v="1"[\s\S]*data-act="chat" data-cid="B"[\s\S]*data-act="callend" data-cid="B"/.test(nx),
+       "조정 줄 — 보이는 콜(B)의 −1 · +1 · 💬 · 끝");
+  }
+  click({act: "nxcall", cid: "A"});
+  ok(a.js("SVS_NXC") === "A" && /콜 A — 모두 열었습니다 ✓/.test(NX()) && /data-act="cnudge" data-cid="A" data-v="-1"/.test(NX()) && /data-act="nxcall" data-cid="A" aria-pressed="true"/.test(NX()),
+     "콜 A 로 바꾸면 바가 콜 A(모두 열었음)를 보이고 조정도 A");
+  click({act: "nxcall", cid: "B"}); click({act: "cnudge", cid: "B", v: -1});
+  ok(a.js("SVS.calls[1].land") === NOW + sec(378) && /<div class="who">Cyan/.test(NX()) && a.js("SVS_NXMORE") === true, "바의 −1초 → 콜 B 378 · 펼친 채");
+  click({act: "chat", cid: "B"});
+  ok(/data-act="chat" data-cid="B"[^>]*>💬 ✓ 복사함/.test(NX()), "바의 💬 — 복사했다고 단추에 적는다");
+  click({act: "nxcall", cid: ""});
+  ok(a.js("SVS_NXC") === "" && /data-act="nxcall" data-cid="" aria-pressed="true"/.test(NX()), "「자동」으로 되돌린다");
+  // ⑦ Cyan 을 6초 늦게(열기 44 → 50) — 늦은 안내
+  at(NOW + sec(50)); click({act: "sdone", cid: "B", id: id("Cyan")});
+  ok(/data-k="openoff">⏪ <b>Cyan<\/b> 6초 늦게 열었음 → 6초 늦게 도착/.test(L()) && /data-k="nxoff">⏪ <b>Cyan<\/b> 6초 늦게/.test(NX()) && /data-k="dv"[^>]*>\+6\.0초/.test(L()),
+     "6초 늦게 — 묶음 · 바 · 줄의 +6.0초");
+  ok(!/나머지/.test((L().match(/data-k="openoff">⏪[^\n]*?<\/p>/) || [""])[0]), "나머지 리더가 없으면 「나머지」 문장은 없다");
+  // ⑧ 바의 「끝」 — 안내 · 고른 콜을 같이 지운다
+  click({act: "nxcall", cid: "B"}); click({act: "callend", cid: "B"});
+  ok(a.js("SVS.calls.length") === 1 && a.js("SVS_OPENMSG") === null && a.js("SVS_NXC") === "", "콜 B 끝 — 안내 · 고른 콜도 지운다");
+  click({act: "nxmore"});
+  ok(a.js("SVS_NXMORE") === false && !a.el("tab-svs").classList.contains("svnxx") && !/data-k="nxctl"/.test(NX()), "다시 누르면 접힌다");
+  // ⑨ 콜 밀기는 그 콜의 안내를 지운다(목표가 바뀌어 안내의 시각이 묵는다)
+  a.js(`SVS_OPENMSG={cid:"A",id:"${id("Bolt")}",rid:SVS.rallies.filter(function(r){return r.city==="${id("Bolt")}";})[0].id,t:svsNow(),short:"x",html:"x"};svsDraw()`);
+  ok(/data-k="openoff"/.test(L()), "(안내를 다시 세운다)");
+  click({act: "cnudge", cid: "A", v: 1});
+  ok(a.js("SVS_OPENMSG") === null && !/data-k="openoff"/.test(L()), "콜 밀기 → 그 콜의 안내를 지운다");
+}
+// 카운터 콜을 일찍 열어 상대보다 먼저 닿으면 경고 · 조 이름 · 앞 묶음 뒤에 건 상대
+{
+  const {a, at} = openAt("ko");
+  a.tab("svs");
+  a.js(`(function(){
+    [[8,5,"us","Ace",30],[9,5,"us","Bolt",32],[12,8,"en","Rex",50],[12,9,"en","Sly",46]]
+      .forEach(function(p){svsAddCity(SVS,{x:p[0],y:p[1],side:p[2],name:p[3],march:p[4]});});
+    SVS.gap=2;SVS.stagger=1;svsSetTab("fight");svsDraw();
+  })()`);
+  const id = n => a.js(`SVS.cities.filter(function(c){return c.name==="${n}";})[0].id`);
+  const click = o => a.js("svsLiveClick(__B(" + JSON.stringify(o) + "))");
+  const L = () => a.el("svLive").innerHTML;
+  const titles = () => [...L().matchAll(/<div class="grp (en|us)[^"]*"[\s\S]*?<b>([^<]+)<\/b>/g)].map(m => m[1] + ":" + m[2]);
+  click({act: "trig", id: id("Rex")});
+  click({act: "pick", id: id("Ace")}); click({act: "ccall", r: a.js("SVS.rallies[0].id")});
+  ok(a.js("SVS.calls[0].land") === NOW + sec(352), "콜 A — Ace 목표 352 · 열기 22");
+  at(NOW + sec(18)); click({act: "sdone", cid: "A", id: id("Ace")});
+  ok(/data-k="openoff">⏩ <b>Ace<\/b> 4초 일찍 열었음 → 4초 일찍 도착 \([0-9:]+\)\. ⚠ 상대\(Rex\) 도착보다 2\.0초 먼저 닿습니다 — 카운터가 되지 않습니다\.<\/p>/.test(L()),
+     "상대보다 먼저 닿으면 경고 · 나머지가 없으면 그 문장 없음", (L().match(/data-k="openoff">[\s\S]*?<\/p>/) || [""])[0]);
+  ok(/data-k="nxoff">⏩ <b>Ace<\/b> 4초 일찍 열었음 → 4초 일찍 도착 · ⚠ 상대보다 먼저/.test(a.el("svNx").innerHTML), "바의 짧은 안내에도 ⚠");
+  // 조 이름 — 앞 묶음을 안 받는 조 콜은 조 이름으로
+  a.js(`(function(){var g=svsGroupAdd(SVS,"1조");svsGroupPut(SVS,g.id,"${id("Bolt")}");svsCommit();})()`);
+  at(NOW + sec(400));    // Rex · Ace 가 도착한 뒤
+  click({act: "gcall", k: "now", r: a.js("SVS.groups[0].id")});
+  ok(a.js("SVS.calls.filter(function(c){return c.grp;}).length") === 1, "1조 지금 콜");
+  ok(titles().slice(-1)[0] === "us:1조", "앞 묶음을 안 받는 조 콜의 이름은 조 이름", titles().join(" | "));
+  // 우리 묶음(1조 · 도착 747)이 도착한 뒤에 건 상대 랠리 — 받는 게 아니라 「상대 랠리」
+  at(NOW + sec(760)); click({act: "trig", id: id("Sly")});
+  {
+    const t = titles();
+    ok(t.slice(-2).join("|") === "us:1조|en:상대 랠리", "앞 우리 묶음이 도착한 뒤에 건 상대는 「상대 랠리」 — 카운터 이름 없음", t.join(" | "));
+  }
+}
+// 영어
+{
+  const {a} = openAt("en");
+  a.tab("svs");
+  a.js(`(function(){
+    [[8,5,"us","Ace",30],[9,5,"us","Bolt",32],[12,8,"en","Rex",50]].forEach(function(p){svsAddCity(SVS,{x:p[0],y:p[1],side:p[2],name:p[3],march:p[4]});});
+    SVS.gap=2;svsSetTab("fight");svsDraw();
+  })()`);
+  const id = n => a.js(`SVS.cities.filter(function(c){return c.name==="${n}";})[0].id`);
+  const click = o => a.js("svsLiveClick(__B(" + JSON.stringify(o) + "))");
+  click({act: "trig", id: id("Rex")});
+  click({act: "pick", id: id("Ace")}); click({act: "ccall", r: a.js("SVS.rallies[0].id")});
+  a.js("__clock.t=" + (NOW + sec(19))); click({act: "sdone", cid: "A", id: id("Ace")});
+  ok(/data-k="openoff">⏩ <b>Ace<\/b> opened 3s early → lands 3s early/.test(a.el("svLive").innerHTML), "영어 — opened 3s early → lands 3s early");
+  click({act: "compose"}); click({act: "pick", id: id("Bolt")}); click({act: "callnow"});
+  click({act: "nxmore"});
+  const nx = a.el("svNx").innerHTML;
+  ok(/aria-label="Call controls · switch call/.test(nx) && /data-act="nxcall" data-cid="">Auto|aria-pressed="true">Auto/.test(nx) && /data-act="callend" data-cid="B">End/.test(nx), "영어 — 바 조정 줄");
+  ok(/answers/.test(a.el("svTerms").innerHTML) && !/[가-힣]/.test(nx + a.el("svTerms").innerHTML + a.el("svLive").innerHTML), "영어 — 한글 0 · 이름 규칙 풀이");
 }
 // 대기 콜이 못 서는 경우 · 지도 탭 · 막힌 콜 · 동시 도착
 section("전투 화면 — 막힘 · 동시 도착 · 지도");
@@ -2267,7 +2416,7 @@ section("랠리 조 화면");
     const lv = LV();
     ok(/data-k="flash">📣 <b>1조<\/b> → 콜 A — 1조 · → /.test(lv), "타임라인 머리에 「1조 → 콜 A」", (lv.match(/data-k="flash">[^\n]{0,80}/) || [""])[0]);
     ok(/<span class="cid">A<\/span><b>카운터<\/b><span class="note">1조 · → /.test(lv), "콜 묶음에 조 이름");
-    ok(/<span class="cid">A<\/span>1조 · → /.test(a.el("svNx").innerHTML), "다음 할 일에 조 이름");
+    ok(/<span class="cid dk">A<\/span>1조 · → /.test(a.el("svNx").innerHTML), "다음 할 일에 조 이름");
     const row1 = (lv.match(new RegExp('<div class="svgr" data-gr="' + gid(0) + '"[\\s\\S]*?</div>')) || [""])[0];
     ok(/<span class="go" title="콜 A 진행 중"><s>Ace<\/s><span class="note">\(A\)/.test(row1) && /data-k="gnone"/.test(row1), "1조 줄 — 조원이 콜 A 에 묶였다고 · 쓸 리더 없음");
     ok(/<span class="gm" title="[^"]*Ace \(콜 A 진행 중\)/.test(row1), "조 줄은 한 줄 — 조원 전체와 긴 사유는 title 에");
