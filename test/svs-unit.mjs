@@ -60,7 +60,7 @@ const EXPORTS = "SVS_GATHER,SVS_MS,SVS_CASTLE,SVS_ROWS,SVS_ROWS_MAIN,SVS_T0,SVS_
   "svsCounterLand,svsCallNudge,svsPickMove,svsCallPhase,svsParseClock,svsAtLand," +
   "SVS_TBL,SVS_TBL_BUFF,SVS_PET_BUFF,SVS_BUFF_DEF,svsTblAt,svsTbl,svsEstBuff,svsAuto,svsAutoSrc,svsRingCells,"+
   "SVS_STAGGER_DEF,SVS_CIDS,svsCallOf,svsNextCid,svsInCall,svsCallFree,svsCallDrop,svsWaveLast,svsCallRekey,svsRekeyAll,svsWaitSet,svsWaitClear,svsWaitFire,"+
-  "SVS_GROUP_MAX,svsGroup,svsGroupAdd,svsGroupDel,svsGroupName,svsGroupPut,svsGroupOut,svsGroupMove,svsUngroup,svsGroupFree,svsGroupCall,svsGroupWait";
+  "SVS_GROUP_MAX,svsGroup,svsGroupAdd,svsGroupDel,svsGroupName,svsGroupPut,svsGroupOut,svsGroupMove,svsUngroup,svsGroupFree,svsGroupCall,svsGroupWait,svsEnemyGroup,svsSetEnemyGroup,svsGroupFoes,svsGroupAims,svsCallClash";
 function load(lang) {
   const code = src("i18n.js") + src("svs-data.js") + src("svs-engine.js") +
     "\n;globalThis.__api={" + EXPORTS + "};\n";
@@ -1910,6 +1910,95 @@ section("랠리 조 (엔진)");
 }
 
 // ── 12. 렌더 (최소 DOM 스텁) ────────────────────────────────────────────
+section("상대 리더 → 카렐 조 (엔진)");
+{
+  const T = 1700000000000;
+  function mworld() {
+    const st = S.svsNewState();
+    const add = o => S.svsAddCity(st, o).id;
+    const ids = {
+      ace: add({x: 8, y: 5, side: "us", name: "Ace", march: 30}),
+      bolt: add({x: 9, y: 5, side: "us", name: "Bolt", march: 32}),
+      dax: add({x: 11, y: 5, side: "us", name: "Dax", march: 36}),
+      rex: add({x: 12, y: 8, side: "en", name: "Rex", march: 50}),
+      vex: add({x: 12, y: 9, side: "en", name: "Vex", march: 46}),
+      foe: add({x: 12, y: 10, side: "en", name: "Foe", lead: false}),
+    };
+    st.gap = 2; st.stagger = 1;
+    const g1 = S.svsGroupAdd(st, "1조"), g2 = S.svsGroupAdd(st, "2조");
+    S.svsGroupPut(st, g1.id, ids.ace); S.svsGroupPut(st, g1.id, ids.bolt); S.svsGroupPut(st, g2.id, ids.dax);
+    return {st, ids, g1: g1.id, g2: g2.id};
+  }
+  {
+    const {st, ids, g1, g2} = mworld();
+    ok(S.svsCity(st, ids.rex).grp === null && S.svsCity(st, ids.ace).grp === null, "새 도시는 이어 둔 조가 없다(grp null)");
+    ok(S.svsSetEnemyGroup(st, ids.rex, g1) && S.svsEnemyGroup(st, ids.rex) === g1, "상대 랠리 리더에 조를 잇는다");
+    ok(S.svsSetEnemyGroup(st, ids.vex, g1) && eq(S.svsGroupFoes(st, g1).map(c => c.name), ["Rex", "Vex"]), "한 조를 여러 상대에 이어도 된다");
+    ok(S.svsSetEnemyGroup(st, ids.vex, g2) && S.svsEnemyGroup(st, ids.vex) === g2 && eq(S.svsGroupFoes(st, g1).map(c => c.name), ["Rex"]), "다른 조로 바꾼다");
+    ok(!S.svsSetEnemyGroup(st, ids.ace, g1) && !S.svsSetEnemyGroup(st, ids.foe, g1) && !S.svsSetEnemyGroup(st, ids.rex, "g999") && !S.svsSetEnemyGroup(st, "c999", g1) &&
+       S.svsEnemyGroup(st, ids.rex) === g1, "우리 도시 · 리더 아닌 상대 · 없는 조 · 없는 도시는 안 받는다(그대로 둔다)");
+    ok(S.svsSetEnemyGroup(st, ids.rex, "") && S.svsEnemyGroup(st, ids.rex) === null && S.svsSetEnemyGroup(st, ids.rex, g1), "빈 값이면 푼다");
+    S.svsCity(st, ids.foe).grp = g1;
+    ok(S.svsEnemyGroup(st, ids.foe) === null, "리더 표시가 없는 상대는 값이 남아 있어도 잇지 않은 것으로 읽는다");
+    // 저장 · 내보내기
+    const plan = S.svsPlanOf(st);
+    ok(plan.cities.filter(c => c.name === "Rex")[0].grp === g1 && plan.cities.filter(c => c.name === "Ace")[0].grp === null, "내보내기(JSON)에 이어 둔 조가 실린다");
+    const back = S.svsClean(JSON.parse(JSON.stringify(plan)));
+    ok(S.svsEnemyGroup(back, ids.rex) === g1 && S.svsEnemyGroup(back, ids.vex) === g2 && S.svsCity(back, ids.foe).grp === null, "붙여넣기 · 새로 고침으로 되살아난다(리더 아닌 상대의 값은 버린다)");
+    const old = JSON.parse(JSON.stringify(plan)); old.cities.forEach(c => { delete c.grp; });
+    const o2 = S.svsClean(old);
+    ok(o2.cities.length === 6 && o2.cities.every(c => c.grp === null) && o2.groups.length === 2, "옛 저장값(필드 없음)은 전부 「없음」으로 읽는다");
+    const bad = JSON.parse(JSON.stringify(plan));
+    bad.cities.forEach(c => { if (c.name === "Rex") c.grp = "g999"; if (c.name === "Ace") c.grp = g1; if (c.name === "Vex") c.grp = 5; });
+    const b2 = S.svsClean(bad);
+    ok(S.svsCity(b2, ids.rex).grp === null && S.svsCity(b2, ids.ace).grp === null && S.svsCity(b2, ids.vex).grp === null, "없는 조 · 우리 도시에 붙은 값 · 꼴이 틀린 값은 버린다");
+    // 조를 지우면 풀린다
+    ok(S.svsGroupDel(st, g2) && S.svsCity(st, ids.vex).grp === null && S.svsEnemyGroup(st, ids.rex) === g1, "조를 지우면 그 조에 이어 둔 상대는 「없음」");
+  }
+  {
+    // 이미 이 연집을 받는 그 조의 콜 · 콜의 auto 저장
+    const {st, ids, g1} = mworld();
+    S.svsSetEnemyGroup(st, ids.rex, g1);
+    const r = S.svsTrigger(st, {city: ids.rex}, T);
+    ok(S.svsGroupAims(st, g1, r.id) === null, "아직 콜이 없으면 null");
+    const res = S.svsGroupCall(st, g1, "counter", T, r.id);
+    res.cl.auto = r.id;
+    ok(S.svsGroupAims(st, g1, r.id) === res.cl, "그 조가 이 연집 맨 뒤를 받는 카운터 콜이 있으면 그 콜");
+    const v = S.svsTrigger(st, {city: ids.vex}, T + sec(5));   // Vex(46초) 는 Rex(50초) 보다 1초 늦게 닿는다 → 같은 연집의 새 맨 뒤
+    ok(eq(S.svsRekeyAll(st), ["A"]) && res.cl.vs === v.id && S.svsGroupAims(st, g1, r.id) === res.cl && S.svsGroupAims(st, g1, v.id) === res.cl,
+       "상대가 연집에 더 걸면 아직 안 연 그 콜은 새 맨 뒤로 옮겨 가고, 여전히 그 연집을 받는 콜로 읽힌다");
+    // 콜 A 의 첫 도착(= Vex +2) 보다 늦게 닿는 상대는 옮기지 않는다 — 이 콜이 받은 뒤에 오는 것이다
+    const landA = res.cl.land;
+    const adhoc = S.svsTrigger(st, {side: "en", name: "Late", march: "50"}, T + sec(4));   // 도착 = Rex +4 > 콜 A 첫 도착(Vex+2 = Rex+3)
+    ok(eq(S.svsRekeyAll(st), []) && res.cl.vs === v.id && res.cl.land === landA && S.svsWaveLast(st, r.id) === adhoc.id,
+       "우리 첫 도착보다 늦게 닿는 상대는 같은 연집(상대끼리 이어짐)이어도 콜을 옮기지 않는다");
+    const adhoc2 = S.svsTrigger(st, {side: "en", name: "Tie", march: "50"}, T + sec(3));     // 도착 = Rex +3 = 콜 A 첫 도착 — 같은 순간은 상대가 먼저
+    ok(eq(S.svsRekeyAll(st), ["A"]) && res.cl.vs === adhoc.id && res.cl.land === S.svsCounterLand(st, adhoc),
+       "같은 순간에 닿는 상대(Tie)는 먼저 닿는 것으로 보고 옮긴다 — 옮긴 뒤에는 Late 도 우리보다 먼저라 그 뒤까지 이어 옮긴다");
+    const back = S.svsClean(JSON.parse(JSON.stringify(st)));
+    ok(back.calls[0].auto === r.id && back.calls[0].grp === g1, "콜의 auto(저절로 건 상대 랠리) 가 저장값에 남는다");
+    const bad = JSON.parse(JSON.stringify(st)); bad.calls[0].auto = "x<b>";
+    ok(S.svsClean(bad).calls[0].auto === undefined, "꼴이 틀린 auto 는 버린다");
+  }
+  {
+    // 부딪힘 — 도착 구간이 겹치는 콜 · 받는 상대보다 다른 상대가 먼저 닿음
+    const {st, ids, g1, g2} = mworld();
+    const r = S.svsTrigger(st, {city: ids.rex}, T);
+    const a = S.svsGroupCall(st, g1, "counter", T, r.id).cl;          // Ace · Bolt — Rex 도착 +2 · +3
+    ok(eq(plain(S.svsCallClash(st, a)), {overlap: [], order: []}), "혼자면 부딪힘 없음");
+    const b = S.svsGroupCall(st, g2, "counter", T, r.id).cl;          // Dax — 같은 자리(+2)
+    ok(eq(plain(S.svsCallClash(st, b)), {overlap: ["A"], order: []}) && eq(plain(S.svsCallClash(st, a)).overlap, ["B"]), "같은 상대를 받는 두 조 — 도착 구간이 겹친다");
+    S.svsCallNudge(st, 5, b.cid);
+    ok(S.svsCallClash(st, b).overlap.length === 0, "한쪽을 밀어 비키면 겹침이 사라진다");
+    // 받는 상대 도착과 우리 첫 도착 사이에 다른 상대가 닿으면 순서가 바뀐다 — 콜이 이미 열려 못 옮겨진 경우
+    const st2 = mworld(); const s2 = st2.st;
+    const r2 = S.svsTrigger(s2, {city: st2.ids.rex}, T);
+    const c2 = S.svsGroupCall(s2, st2.g1, "counter", T, r2.id).cl;
+    const late = S.svsTrigger(s2, {city: st2.ids.vex}, T + sec(4.5));   // Vex 도착 = Rex +0.5초 — 우리 첫 도착(+2) 전
+    ok(eq(plain(S.svsCallClash(s2, c2)).order, [late.id]), "받는 상대 도착과 우리 도착 사이에 다른 상대가 닿으면 order 에 그 랠리");
+  }
+}
+
 section("렌더 — 탭 · 배치");
 const NOW = 1700000000000;
 function fakeStore(init) {
@@ -2508,6 +2597,212 @@ section("랠리 조 화면");
 }
 
 // ── 15. 저장 · 붙여넣기 · 칸별 표 화면 ─────────────────────────────────────
+section("상대 리더 → 카렐 조 화면 — 자동 카운터 · 되돌리기 · 오더");
+{
+  const ls = fakeStore();
+  const clip = [];
+  const nav = {language: "ko", clipboard: {writeText: t => { clip.push(t); return Promise.resolve(); }}};
+  const {a, at} = openAt("ko", {localStorage: ls, navigator: nav});
+  a.tab("svs");
+  a.js(`(function(){
+    [[8,5,"us","Ace",30],[9,5,"us","Bolt",32],[10,5,"us","Cyan",34],[11,5,"us","Dax",36],[5,8,"us","Eko",38],[5,9,"us","Fyn",40],
+     [12,8,"en","Rex",50],[12,9,"en","Sly",46],[12,10,"en","Tor",40],[12,11,"en","Vex",60]]
+      .forEach(function(p){svsAddCity(SVS,{x:p[0],y:p[1],side:p[2],name:p[3],march:p[4]});});
+    SVS.gap=2;SVS.stagger=2;svsSetTab("setup");svsDraw();
+  })()`);
+  a.js("var __I=function(o,v){return {value:v,getAttribute:function(k){var x=o[String(k).replace(/^data-/,'')];return x===undefined?null:String(x);}};};");
+  const id = n => a.js(`SVS.cities.filter(function(c){return c.name==="${n}";})[0].id`);
+  const rid = n => a.js(`(SVS.rallies.filter(function(r){return r.name==="${n}";}).slice(-1)[0]||{}).id`);
+  const click = o => a.js("svsLiveClick(__B(" + JSON.stringify(o) + "))");
+  const gclick = o => a.js("svsGrpClick(__B(" + JSON.stringify(o) + "))");
+  const ginput = (o, v) => a.js("svsGrpInput(__I(" + JSON.stringify(o) + "," + JSON.stringify(v) + "))");
+  const mpick = (n, v) => a.js("svsMapPick(__I(" + JSON.stringify({emap: id(n)}) + "," + JSON.stringify(v) + "))");
+  const R = () => a.el("svRoster").innerHTML, G = () => a.el("svGrps").innerHTML, LV = () => a.el("svLive").innerHTML, NX = () => a.el("svNx").innerHTML;
+  const calls = () => JSON.parse(a.js("JSON.stringify(SVS.calls)"));
+  const gid = i => a.js(`SVS.groups[${i}].id`);
+  const hms = ms => new Date(ms).toISOString().slice(11, 19);
+  // 오더 글 — 엔진 값(콜의 목표 · 도시 행군)에서 손으로 다시 짠다
+  const order = (cid, gname, en) => {
+    const c = calls().filter(x => x.cid === cid)[0], land = JSON.parse(a.js(`svsLand(svsRally(SVS,${JSON.stringify(c.vs)}))`));
+    const parts = c.items.map((it, i) => {
+      const m = a.js(`svsMarch(SVS,svsCity(SVS,${JSON.stringify(it.id)}))`), t = hms(it.goal - (300 + m) * 1000), nm = a.js(`svsCity(SVS,${JSON.stringify(it.id)}).name`);
+      return nm + " " + t + (i ? "" : " 열기");
+    });
+    const d = Math.round((c.land - land) / 100) / 10;
+    return "[" + gname + " 카렐 → " + en + "] " + parts.join(" · ") + " · 도착 " + en + (d < 0 ? "−" : "+") + Math.abs(d) + "초";
+  };
+
+  // 배치 — 조가 없으면 상대 줄은 「—」
+  ok(/data-k="nomap"/.test(R()) && !/data-emap=/.test(R()), "조가 없으면 상대 줄의 카렐 조 칸은 「—」");
+  gclick({act: "gnew"}); ["Ace", "Bolt", "Cyan"].forEach(n => ginput({act: "gadd", r: gid(0)}, id(n)));
+  gclick({act: "gnew"}); ["Dax", "Eko", "Fyn"].forEach(n => ginput({act: "gadd", r: gid(1)}, id(n)));
+  {
+    const r = R();
+    ok((r.match(/<select class="svmap" data-emap="c\d+"/g) || []).length === 4 && !new RegExp('data-emap="' + id("Ace") + '"').test(r), "상대 랠리 리더 줄마다 카렐 조 select(우리 줄에는 없다)");
+    ok(/🛡 수성 · 🔗 카렐 조/.test(r) && /<option value="">🔗 없음<\/option><option value="g\d+">🔗 1조<\/option><option value="g\d+">🔗 2조<\/option>/.test(r), "머리 · 옵션 — 없음 · 1조 · 2조");
+    ok(/data-k="maphelp"/.test(G()) && (G().match(/data-k="gfoes">🔗 이어 둔 상대 없음/g) || []).length === 2, "조 패널 — 안내 · 조마다 「이어 둔 상대 없음」");
+  }
+  ok(mpick("Rex", gid(0)) && mpick("Tor", gid(0)) && mpick("Vex", gid(1)) && !mpick("Vex", gid(1)), "고르면 잇는다(같은 값이면 건너뛴다 — input 뒤 change)");
+  a.js("svsDrawRoster()");
+  ok(new RegExp('data-emap="' + id("Rex") + '"[^>]*>.*<option value="' + gid(0) + '" selected>').test(R()), "명단에 고른 조가 선택된 채로");
+  ok(/data-k="gfoes">🔗 자동 카운터: <b>Rex<\/b> · <b>Tor<\/b>/.test(G()) && /data-k="gfoes">🔗 자동 카운터: <b>Vex<\/b>/.test(G()), "조 패널에 이어 둔 상대");
+  ok(JSON.parse(ls._m.get(S.SVS_LS)).cities.filter(c => c.name === "Rex")[0].grp === gid(0), "곧바로 저장된다");
+  a.js('svsSetTab("fight");svsDraw()');
+  ok(/>Rex<span>50초 표 <i data-k="tmap">→1조<\/i><\/span>/.test(a.el("svTrig").innerHTML) || /Rex<span>[^<]*<i data-k="tmap">→1조<\/i>/.test(a.el("svTrig").innerHTML), "트리거 버튼에 「→1조」");
+  ok(!/Sly<span>[^<]*<i/.test(a.el("svTrig").innerHTML), "이어 두지 않은 상대는 표시 없음");
+
+  // ① Rex 가 건다 → 1조 자동 카운터 = 콜 A · 오더 복사
+  click({act: "trig", id: id("Rex")});
+  {
+    const c = calls();
+    ok(c.length === 1 && c[0].cid === "A" && c[0].grp === gid(0) && c[0].kind === "counter" && c[0].auto === rid("Rex") && c[0].vs === rid("Rex"), "빨간 버튼 한 번 — 1조 카운터 콜 A 가 선다(auto = Rex 랠리)");
+    ok(eq(c[0].items.map(x => x.id), [id("Ace"), id("Bolt"), id("Cyan")]), "착탄 순서는 조의 순서");
+    const lv = LV();
+    ok(/data-k="flash">🔗 <b>Rex<\/b> → <b>1조<\/b> 자동 카운터 = <b>콜 A<\/b>/.test(lv), "타임라인 머리 안내", (lv.match(/data-k="flash">.{0,90}/) || [""])[0]);
+    ok(/data-k="auto">🔗 <b>Rex<\/b> → <b>1조<\/b> 자동 카운터 /.test(lv) && /data-act="undo" data-cid="A"/.test(lv), "콜 묶음 안에 「Rex → 1조 자동 카운터」 · ↶ 되돌리기");
+    const want = order("A", "1조", "Rex");
+    ok(a.js('svsOrderText(svsNow(),"A")') === want, "오더 글 — [1조 카렐 → Rex] Ace … 열기 · Bolt … · Cyan … · 도착 Rex+2초", a.js('svsOrderText(svsNow(),"A")') + " | " + want);
+    ok(/ · 도착 Rex\+2초$/.test(want), "도착은 Rex 도착 +간격");
+    ok(clip.length === 1 && clip[0] === want, "누른 순간 오더를 클립보드에 복사한다");
+    ok(/data-act="ord" data-cid="A" data-os="ok"[^>]*>📣 복사됨 ✓/.test(lv), "묶음의 버튼 — 「📣 복사됨 ✓」");
+    const nx = NX();
+    ok(/data-k="nxord">🔗 Rex → 1조 <button[^>]*data-act="ord" data-cid="A"/.test(nx) && /data-act="undo" data-cid="A">↶/.test(nx), "다음 할 일 바에 「🔗 Rex → 1조 · 📣 · ↶」");
+    ok((nx.match(/data-act="ord" data-cid="A"/g) || []).length === 2, "넓은 화면 카드의 콜 목록에도 📣(바 + 목록)");
+    click({act: "fs", cid: "A"});
+    ok(/data-act="ord" data-cid="A"/.test(a.el("svFs").innerHTML), "전체화면에도 📣 오더");
+    click({act: "fsx"});
+    click({act: "nxmore"});
+    ok(/data-k="nxctl"[\s\S]*data-act="ord" data-cid="A"/.test(NX()), "좁은 화면 조정 줄에도 📣 오더");
+    click({act: "nxmore"});
+  }
+  // ② 8초 뒤 바의 안내는 사라지고(오더 그대로면) 묶음 안내는 남는다
+  at(NOW + sec(9)); a.js("svsDrawNx();svsDrawLive()");
+  ok(!/data-k="nxord"/.test(NX()) && /data-k="auto"/.test(LV()), "8초 뒤 — 바 안내는 사라지고 묶음 안내는 남는다");
+  // ③ 밀면 오더가 바뀜 → 다시 복사
+  click({act: "cnudge", cid: "A", v: 1});
+  {
+    const lv = LV(), nx = NX();
+    ok(a.js('svsOrdState("A",svsNow())') === "ch" && /data-k="ordch">오더가 바뀌었습니다/.test(lv) && /data-os="ch"[^>]*>⚠ 📣 다시 복사/.test(lv), "콜을 밀면 「오더가 바뀌었습니다 · ⚠ 📣 다시 복사」");
+    ok(/data-k="nxord">오더 바뀜 <button/.test(nx), "바에도 「오더 바뀜」");
+    click({act: "ord", cid: "A"});
+    ok(clip.length === 2 && clip[1] === order("A", "1조", "Rex") && /도착 Rex\+3초$/.test(clip[1]) && a.js('svsOrdState("A",svsNow())') === "ok", "다시 복사 — 새 오더(도착 Rex+3초)");
+  }
+  // ④ 일찍 열면 바뀜 — 연 리더는 「열었음 (−N초)」
+  {
+    const st = a.js(`svsSyncRows(SVS,svsNow(),"A")[0].start`);
+    at(st - sec(3)); click({act: "sdone", cid: "A", id: id("Ace")});
+    const t = a.js('svsOrderText(svsNow(),"A")');
+    ok(/^\[1조 카렐 → Rex\] Ace \d\d:\d\d:\d\d 열었음 \(−3초\) · Bolt /.test(t) && a.js('svsOrdState("A",svsNow())') === "ch", "3초 일찍 열면 오더가 「Ace … 열었음 (−3초)」로 바뀌고 「다시 복사」", t);
+    ok(!/data-act="undo"/.test(LV()), "누가 열었으면 ↶ 되돌리기는 없다");
+    const n0 = calls().length;
+    click({act: "undo", cid: "A"});
+    ok(calls().length === n0 && calls()[0].cid === "A", "누가 열었으면 되돌리기를 눌러도 콜이 그대로(연 랠리는 못 되돌린다)");
+  }
+  // ⑤ Sly(이어 두지 않음)가 같은 연집에 더 건다 → 콜은 이미 열렸으니 못 옮긴다 · 새 콜 없음
+  const nCalls = calls().length;
+  click({act: "trig", id: id("Sly")});
+  ok(calls().length === nCalls, "이어 두지 않은 상대는 예전처럼 — 콜이 새로 서지 않는다");
+  // ⑥ 대기 콜이 먼저: 2조 대기 → Tor(1조에 이음)가 건다 → 대기 콜(2조)이 서고 1조는 안 건다
+  click({act: "wipe"}); click({act: "wipe"});
+  at(NOW + sec(60));
+  click({act: "gwait", r: gid(1)});
+  click({act: "trig", id: id("Tor")});
+  {
+    const c = calls();
+    ok(c.length === 1 && c[0].grp === gid(1) && !c[0].auto, "대기 콜(2조)이 먼저 선다 — 이어 둔 1조는 안 건다");
+    ok(/대기 콜\(콜 A\)이 먼저라 걸지 않았습니다/.test(LV()), "그렇게 적는다");
+  }
+  // ⑦ 대기 콜이 같은 조면 그 콜이 곧 자동 카운터
+  click({act: "wipe"}); click({act: "wipe"});
+  at(NOW + sec(500));
+  click({act: "gwait", r: gid(0)});
+  click({act: "trig", id: id("Rex")});
+  {
+    const c = calls();
+    ok(c.length === 1 && c[0].grp === gid(0) && c[0].auto === rid("Rex") && /data-k="auto"/.test(LV()), "대기 콜이 같은 조면 그 콜에 「자동」이 붙는다(한 콜)");
+  }
+  // ⑧ 다시 걸림 — 같은 조에 이은 Tor 가 같은 연집에 더 건다(아직 안 엶) → 새 맨 뒤로 옮기고 새로 걸지 않는다
+  at(NOW + sec(503)); click({act: "trig", id: id("Tor")});   // Tor 행군 40 — Rex(50) 보다 7초 먼저 닿는다
+  {
+    const c = calls(), lv = LV();
+    ok(c.length === 1 && /이미 콜 A 로 이 연집 맨 뒤를 받고 있습니다/.test(lv), "같은 조에 이은 상대가 또 걸면 새 콜 대신 「이미 콜 A」", (lv.match(/data-k="flash">.{0,160}/) || [""])[0]);
+  }
+  // ⑨ 다른 상대 → 다른 조: Vex(2조) 가 건다 → 콜 B
+  at(NOW + sec(504)); click({act: "trig", id: id("Vex")});
+  {
+    const c = calls();
+    ok(c.length === 2 && c[1].cid === "B" && c[1].grp === gid(1) && c[1].auto === rid("Vex"), "다른 상대 → 다른 조 — 2조 콜 B");
+    ok(a.js('svsOrderText(svsNow(),"B")') === order("B", "2조", "Vex"), "콜 B 오더");
+    ok(c[0].vs === rid("Rex") && !/옮겼습니다|겹칩니다/.test((LV().match(/data-k="flash">[^]*?<\/p>/) || [""])[0]),
+       "Vex 는 1조 콜 A 의 첫 도착보다 늦게 닿는다 — 콜 A 는 Rex 를 그대로 받고(안 옮긴다) Vex 는 2조가 받는다", (LV().match(/data-k="flash">.{0,300}/) || [""])[0]);
+  }
+  // ⑩ 되돌리기
+  click({act: "undo", cid: "B"});
+  ok(calls().length === 1 && /data-k="flash">↶ 자동 카운터\(콜 B · 2조\)를 되돌렸습니다 — Vex 랠리는 그대로입니다/.test(LV()) && rid("Vex"), "↶ 한 번 — 콜 B 를 걷고 Vex 랠리는 남는다");
+  ok(new RegExp('data-act="gcall" data-k="\\w+" data-r="' + gid(1) + '"').test(LV()), "2조를 다시 걸 수 있다 — 조 줄에 버튼");
+  // ⑫ 조를 지우면 이은 것도 풀린다 · 새로 고침 뒤에도 이어져 있다
+  {
+    const saved = JSON.parse(ls._m.get(S.SVS_LS));
+    ok(saved.cities.filter(c => c.name === "Tor")[0].grp === gid(0) && saved.calls[0].auto, "저장값에 이음 · auto 가 있다");
+    const {a: b} = openAt("ko", {localStorage: ls});
+    b.tab("svs");
+    ok(b.js(`svsEnemyGroup(SVS,${JSON.stringify(id("Rex"))})`) === gid(0) && /data-k="auto"/.test(b.el("svLive").innerHTML), "새로 고침 — 이음 · 자동 카운터 표시가 그대로");
+  }
+  click({act: "wipe"}); click({act: "wipe"});
+  gclick({act: "gdel", r: gid(1)}); gclick({act: "gdel", r: gid(1)});
+  ok(a.js(`svsEnemyGroup(SVS,${JSON.stringify(id("Vex"))})`) === null && !/data-k="tmap">→2조/.test(a.el("svTrig").innerHTML), "조를 지우면 이어 둔 상대가 풀린다");
+  // ⑬ 편을 바꾸면 풀린다
+  a.js(`SVS_SEL={id:${JSON.stringify(id("Tor"))}};svsSelClick(__B({cside:"us"}))`);
+  ok(a.js(`svsCity(SVS,${JSON.stringify(id("Tor"))}).grp`) === null, "상대 도시를 우리 편으로 바꾸면 이음이 풀린다");
+}
+{
+  // 쓸 리더 없음 — 조의 유일한 리더가 수성 중
+  const {a} = openAt("ko");
+  a.tab("svs");
+  a.js(`(function(){
+    [[8,5,"us","Ace",30],[12,8,"en","Rex",50]].forEach(function(p){svsAddCity(SVS,{x:p[0],y:p[1],side:p[2],name:p[3],march:p[4]});});
+    var g=svsGroupAdd(SVS,"1조");svsGroupPut(SVS,g.id,SVS.cities[0].id);svsSetEnemyGroup(SVS,SVS.cities[1].id,g.id);
+    svsSetHold(SVS,SVS.cities[0].id);SVS.gap=2;svsSetTab("fight");svsDraw();
+  })()`);
+  a.js(`svsLiveClick(__B({act:"trig",id:SVS.cities[1].id}))`);
+  const lv = a.el("svLive").innerHTML;
+  ok(a.js("SVS.calls.length") === 0 && a.js("SVS.rallies.length") === 1 && /data-k="flash">⛔ [^<]*<b>Rex<\/b>[\s\S]*지금 쓸 리더가 없습니다\. ⚠ 뺀 리더: <b>Ace<\/b>/.test(lv),
+     "쓸 리더가 없으면 콜 없이 그렇게 적고 뺀 리더를 댄다(상대 랠리는 선다)", (lv.match(/data-k="flash">.{0,240}/) || [""])[0]);
+}
+{
+  // 자동 복사가 막힌 브라우저 — 오더 글을 상자에 띄운다
+  const {a} = openAt("ko");
+  a.tab("svs");
+  a.js(`(function(){
+    [[8,5,"us","Ace",30],[12,8,"en","Rex",50]].forEach(function(p){svsAddCity(SVS,{x:p[0],y:p[1],side:p[2],name:p[3],march:p[4]});});
+    var g=svsGroupAdd(SVS,"1조");svsGroupPut(SVS,g.id,SVS.cities[0].id);svsSetEnemyGroup(SVS,SVS.cities[1].id,g.id);
+    SVS.gap=2;svsSetTab("fight");svsDraw();
+  })()`);
+  a.js(`svsLiveClick(__B({act:"trig",id:SVS.cities[1].id}))`);
+  const lv = a.el("svLive").innerHTML;
+  ok(a.js("SVS.calls.length") === 1 && /data-k="ordfail">자동 복사가 막혔습니다/.test(lv) && /<textarea class="svchat svord" readonly[^>]*>\[1조 카렐 → Rex\] Ace \d\d:\d\d:\d\d 열기 · 도착 Rex\+2초<\/textarea>/.test(lv),
+     "클립보드가 없으면 「자동 복사가 막혔습니다」 + 오더 글 상자", (lv.match(/data-k="ordfail".{0,200}/) || [""])[0]);
+  ok(/data-k="nxord"/.test(a.el("svNx").innerHTML), "바에도 오더 버튼이 남는다(막힘)");
+}
+{
+  // 영어
+  const clip = [];
+  const {a} = openAt("en", {navigator: {language: "en", clipboard: {writeText: t => { clip.push(t); return Promise.resolve(); }}}});
+  a.tab("svs");
+  a.js(`(function(){
+    [[8,5,"us","Ace",30],[9,5,"us","Bolt",32],[12,8,"en","Rex",50]].forEach(function(p){svsAddCity(SVS,{x:p[0],y:p[1],side:p[2],name:p[3],march:p[4]});});
+    var g=svsGroupAdd(SVS,"Group 1");svsGroupPut(SVS,g.id,SVS.cities[0].id);svsGroupPut(SVS,g.id,SVS.cities[1].id);svsSetEnemyGroup(SVS,SVS.cities[2].id,g.id);
+    SVS.gap=2;SVS.stagger=2;svsSetTab("setup");svsDraw();
+  })()`);
+  ok(/🛡 Garrison · 🔗 Counter group/.test(a.el("svRoster").innerHTML) && /🔗 Auto counter for: <b>Rex<\/b>/.test(a.el("svGrps").innerHTML), "영어 — 표 머리 · 조 패널");
+  a.js('svsSetTab("fight");svsDraw()');
+  a.js(`svsLiveClick(__B({act:"trig",id:SVS.cities[2].id}))`);
+  const t = a.js('svsOrderText(svsNow(),"A")'), lv = a.el("svLive").innerHTML;
+  ok(/^\[Group 1 counter → Rex\] Ace open \d\d:\d\d:\d\d · Bolt \d\d:\d\d:\d\d · land Rex\+2s$/.test(t) && clip[0] === t, "영어 오더 — [Group 1 counter → Rex] Ace open … · Bolt … · land Rex+2s", t);
+  ok(/🔗 <b>Rex<\/b> → <b>Group 1<\/b> auto counter/.test(lv) && />↶ Undo</.test(lv) && />📣 Copied ✓</.test(lv), "영어 — 자동 카운터 줄 · 되돌리기 · 복사됨");
+  ok(!/[가-힣]/.test(lv + a.el("svNx").innerHTML + a.el("svTrig").innerHTML + a.el("svRoster").innerHTML + a.el("svGrps").innerHTML), "영어 화면에 한글 없음");
+}
+
 section("칸별 행군 표 화면");
 {
   const {a} = openAt("ko");

@@ -108,7 +108,9 @@ function svsTurret(dir){
             전체 토글(svsSetPets)은 이 값을 바꾸고 덮어쓴 것을 전부 지운다 — 「모두 켬/끔」 이다
    groups   [{id,name,ids}]               랠리 조(2026-12-09) — 우리 랠리 리더를 착탄 순서대로 묶어 이름을 붙인 것.
             콜이 끝나도 남고 저장 · 내보내기(JSON)에 실린다. 한 리더가 여러 조에 들 수 있다.
-   calls[].grp · wait.grp   그 콜(대기 콜)을 세운 조의 id — 화면이 조 이름을 붙이는 데만 쓴다 */
+   calls[].grp · wait.grp   그 콜(대기 콜)을 세운 조의 id — 화면이 조 이름을 붙이는 데만 쓴다
+   cities[].grp  상대 랠리 리더에 이어 둔 카운터 조(2026-12-10) — 그 리더가 걸면 그 조의 카운터 콜을 저절로 건다. 우리 도시는 언제나 null
+   calls[].auto  그렇게 저절로 선 콜이면 그 상대 랠리 id(화면이 「자동」 · 되돌리기를 붙인다) */
 function svsNewState(){
  return {v:1,name:"",buff:SVS_BUFF_DEF,pets:false,gap:SVS_GAP,stagger:SVS_STAGGER_DEF,cities:[],rallies:[],calls:[],wait:null,pick:[],hold:null,log:[],seq:0,groups:[],
          order:"march",leadIn:SVS_LEADIN,clock:0};
@@ -167,7 +169,7 @@ function svsMarchIn(v){
 function svsAddCity(st,o){
  if(st.cities.length>=SVS_CITY_MAX||!svsFree(o.x,o.y)||svsCityAt(st,o.x,o.y))return null;
  var c={id:svsId(st,"c"),side:o.side==="en"?"en":"us",name:svsText(o.name,SVS_NAME_MAX),tag:svsText(o.tag,SVS_TAG_MAX),
-        x:o.x,y:o.y,lead:o.lead!==false,march:svsMarchIn(o.march),pets:null};
+        x:o.x,y:o.y,lead:o.lead!==false,march:svsMarchIn(o.march),pets:null,grp:null};
  st.cities.push(c);
  if(typeof o.pets==="boolean")svsSetCityPets(st,c.id,o.pets);
  return c;
@@ -451,11 +453,20 @@ function svsWaveLast(st,rid){
  return w.items[w.items.length-1].id;
 }
 /* 카운터 콜을 그 상대 연집의 지금 마지막 도착 뒤로 옮긴다 — 상대가 연집에 랠리를 더 걸었을 때.
+   옮기는 것은 **우리 콜의 첫 도착보다 먼저(같은 순간 포함) 닿는** 상대뿐이다 — 그보다 늦게 닿는 상대는
+   이 콜이 받은 뒤에 오는 것이라(역카운터) 이 콜의 일이 아니다(2026-12-10 · 상대 리더 → 카렐 조).
    아직 아무도 열지 않은 콜만 옮긴다(이미 연 랠리는 못 옮긴다 — 그때는 false). 옮겼으면 true */
 function svsCallRekey(st,cid){
  var cl=svsCallOf(st,cid);
  if(!cl||cl.kind!=="counter"||!cl.vs||!svsRally(st,cl.vs))return false;
- var last=svsWaveLast(st,cl.vs);
+ var ch=svsChain(st), x=ch.by[cl.vs];
+ if(!x||x.side!=="en")return false;
+ var ids=ch.waves[x.wave].items.map(function(i){return i.id;}), last=cl.vs, land=cl.land;
+ for(var i=ids.indexOf(cl.vs)+1;i<ids.length;i++){
+  var nx=svsRally(st,ids[i]);
+  if(svsLand(nx)>land)break;
+  last=ids[i];land=svsCounterLand(st,nx);
+ }
  if(last===cl.vs)return false;
  var opened=cl.items.some(function(it){
   return it.delta!=null||st.rallies.some(function(r){return r.city===it.id&&r.goal===it.goal;});});
@@ -507,6 +518,7 @@ function svsGroupAdd(st,name){
 function svsGroupDel(st,gid){
  var n=st.groups.length;
  st.groups=st.groups.filter(function(g){return g.id!==gid;});
+ st.cities.forEach(function(c){if(c.grp===gid)c.grp=null;});   // 그 조로 이어 둔 상대 리더는 「없음」 으로
  return st.groups.length<n;
 }
 function svsGroupName(st,gid,name){
@@ -577,6 +589,45 @@ function svsGroupWait(st,gid,now){
  if(!svsGroup(st,gid)||!f.ids.length)return {wait:null,ids:f.ids,out:f.out};
  st.wait={ids:f.ids.slice(),order:"manual",grp:gid};
  return {wait:st.wait,ids:f.ids,out:f.out};
+}
+/* ── 상대 리더 → 카운터 조 (2026-12-10) ──────────────────────────────────
+   상대 랠리 리더마다 「이 리더가 걸면 받을 우리 조」를 이어 둔다(cities[].grp — 상대 랠리 리더에만).
+   그 리더의 트리거를 누르면 화면이 그 조의 카운터 콜을 바로 건다(svsGroupCall kind "counter"). 한 조를 여러 상대에 이어도 된다. */
+function svsEnemyGroup(st,id){
+ var c=id?svsCity(st,id):null;
+ return c&&c.side==="en"&&c.lead&&c.grp&&svsGroup(st,c.grp)?c.grp:null;
+}
+/* 이어 두기 — gid 가 없거나 빈 값이면 푼다. 상대 랠리 리더 · 있는 조만 받는다 */
+function svsSetEnemyGroup(st,id,gid){
+ var c=svsCity(st,id);
+ if(!c||c.side!=="en"||!c.lead)return false;
+ if(gid&&!svsGroup(st,gid))return false;
+ c.grp=gid||null;
+ return true;
+}
+/* 이 조로 이어 둔 상대 리더들 */
+function svsGroupFoes(st,gid){
+ return st.cities.filter(function(c){return svsEnemyGroup(st,c.id)===gid;});
+}
+/* 그 상대 연집의 맨 뒤를 이미 받고 있는 그 조의 카운터 콜(아직 아무도 안 열었으면 svsRekeyAll 이 새 맨 뒤로 옮겨 둔 콜) — 없으면 null */
+function svsGroupAims(st,gid,rid){
+ var last=svsWaveLast(st,rid);
+ for(var i=0;i<st.calls.length;i++){var cl=st.calls[i];if(cl.grp===gid&&cl.kind==="counter"&&cl.vs===last)return cl;}
+ return null;
+}
+/* 콜이 다른 것과 부딪히는가 — overlap = 도착 구간(첫 도착 ~ 마지막 도착)이 겹치는 다른 콜 · order = 카운터 콜이 받는 상대 도착과
+   우리 첫 도착 사이에 닿는 다른 상대 랠리(그 랠리가 먼저 성에 닿아 순서가 바뀐다) */
+function svsCallClash(st,cl){
+ var span=function(c){var g=c.items.map(function(it){return it.delta!=null?it.goal+it.delta*SVS_MS:it.goal;});
+  return [Math.min.apply(null,g),Math.max.apply(null,g)];};
+ var me=span(cl), en=cl.vs?svsRally(st,cl.vs):null, out={overlap:[],order:[]};
+ st.calls.forEach(function(o){if(o===cl)return;var b=span(o);if(b[0]<=me[1]&&me[0]<=b[1])out.overlap.push(o.cid);});
+ if(en)st.rallies.forEach(function(r){
+  if(r.side!=="en"||r.id===en.id)return;
+  var t=svsLand(r);
+  if(t>svsLand(en)&&t<me[0])out.order.push(r.id);
+ });
+ return out;
 }
 /* 계획에서 가장 먼저 집결을 여는 리더(off 가 0 인 첫 리더) — 행군 순이면 맨 앞 리더다 */
 function svsSyncFirst(plan){
@@ -791,7 +842,8 @@ function svsClean(d){
   cells[x+","+y]=true;
   var city={id:null,side:c.side==="en"?"en":"us",name:svsText(c.name,SVS_NAME_MAX),tag:svsText(c.tag,SVS_TAG_MAX),
             x:x,y:y,lead:c.lead!==false,march:svsMarchIn(c.march),
-            pets:typeof c.pets==="boolean"&&c.pets!==st.pets?c.pets:null};   // 옛 저장값(필드 없음)은 전체 기본값을 따른다
+            pets:typeof c.pets==="boolean"&&c.pets!==st.pets?c.pets:null,   // 옛 저장값(필드 없음)은 전체 기본값을 따른다
+            grp:typeof c.grp==="string"?c.grp:null};                    // 상대 리더 → 카운터 조 — 조를 읽은 뒤에 거른다
   if(typeof c.id==="string"&&/^c\d{1,9}$/.test(c.id)&&!ids[c.id]){city.id=c.id;ids[c.id]=true;maxSeq(c.id);}
   else fresh.push(city);
   st.cities.push(city);
@@ -830,6 +882,7 @@ function svsClean(d){
  });
  st.groups.forEach(function(g){if(!g.id){g.id=svsId(st,"g");gids[g.id]=true;}});
  var grpOf=function(v){return typeof v==="string"&&gids[v]?v:null;};
+ st.cities.forEach(function(c){c.grp=c.side==="en"&&c.lead?grpOf(c.grp):null;});   // 옛 저장값(필드 없음) · 없는 조 · 우리 도시는 「없음」
  // 콜 — 옛 저장값(2026-12-08 까지)은 콜 하나를 sync 에 들고 있었다. 그것을 A 콜로 옮긴다
  var seen=Object.create(null), cids=Object.create(null), late=[];
  (Array.isArray(d.calls)?d.calls:d.sync?[d.sync]:[]).forEach(function(cs){
@@ -845,6 +898,7 @@ function svsClean(d){
   var cl={cid:null,land:cs.land,stagger:tenth(num(cs.stagger,0,SVS_STAGGER_MAX,0)),
    kind:kind,vs:typeof cs.vs==="string"&&rids[cs.vs]?cs.vs:null,items:items};
   if(grpOf(cs.grp))cl.grp=cs.grp;
+  if(typeof cs.auto==="string"&&/^r\d{1,9}$/.test(cs.auto))cl.auto=cs.auto;   // 상대 리더에 이어 둔 조가 저절로 건 콜 — 그 상대 랠리 id
   if(typeof cs.cid==="string"&&cs.cid.length===1&&SVS_CIDS.indexOf(cs.cid)>=0&&!cids[cs.cid]){cl.cid=cs.cid;cids[cl.cid]=true;}
   else late.push(cl);
   st.calls.push(cl);
@@ -871,6 +925,6 @@ function svsClean(d){
 /* 내보내기용 — 배치 · 설정 · 랠리 조. 진행 중인 랠리와 기록은 싣지 않는다(남의 화면에서는 뜻이 없다) */
 function svsPlanOf(st){
  return {v:1,name:st.name,buff:st.buff,pets:st.pets,gap:st.gap,stagger:st.stagger,
-         cities:st.cities.map(function(c){return {id:c.id,side:c.side,name:c.name,tag:c.tag,x:c.x,y:c.y,lead:c.lead,march:c.march,pets:c.pets};}),
+         cities:st.cities.map(function(c){return {id:c.id,side:c.side,name:c.name,tag:c.tag,x:c.x,y:c.y,lead:c.lead,march:c.march,pets:c.pets,grp:c.grp||null};}),
          groups:st.groups.map(function(g){return {id:g.id,name:g.name,ids:g.ids.slice()};})};
 }
