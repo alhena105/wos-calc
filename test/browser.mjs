@@ -937,7 +937,8 @@ const SVS_H = {};   // 잰 높이 — 결과 요약에 찍는다
     const nx1 = await p.evaluate(() => document.getElementById("svNx").innerText.replace(/\s+/g, " "));
     ok(/A/.test(nx1) && /Bolt/.test(nx1) && /열었음/.test(nx1) && /→ Rex/.test(nx1), "하단 바 — 콜 A → Rex · Bolt · 큰 카운트다운 · 열었음", nx1.slice(0, 120));
     // 상대가 연집에 Tor 를 더 건다 — 아무도 안 열었으니 콜 A 가 새 맨 뒤로 옮겨 간다
-    await skew(11000);
+    // (Tor 도착 ≈ Rex +1.x초 < 콜 A 첫 도착 Rex +2초. 우리보다 늦게 닿는 상대에는 옮기지 않는다 — 2026-12-10)
+    await skew(10000);
     await p.click('#svTrig [data-act="trig"][data-id="c6"]');
     const cA2 = await p.evaluate(() => ({vs: SVS.calls[0].vs, tor: SVS.rallies.filter(r => r.city === "c6")[0].id, flash: (document.querySelector('#svLive [data-k="flash"]') || {}).innerText || ""}));
     ok(cA2.vs === cA2.tor && /새 맨 뒤/.test(cA2.flash), "Tor 가 연집에 붙자 콜 A 가 Tor 다음으로 옮겨 가고 그렇게 적는다", JSON.stringify(cA2));
@@ -1232,6 +1233,128 @@ const SVS_QA = {};
   }
   ok(errors.length === 0, "SvS QA 시나리오에서 에러 없음", errors.slice(0, 3).join(" | "));
   console.log("   SvS QA 시나리오 높이 — " + JSON.stringify(SVS_QA) + " (QA 전 1280px 942 · 390px 1,238)");
+}
+
+// ── 3.9c 상대 리더 → 카렐 조 (2026-12-10) — 배치에서 잇고, 상대가 걸면 그 조의 카운터 콜이 저절로 선다 · 오더 복사 ───────────────
+section("SvS 상대 리더 → 카렐 조 — 자동 카운터 · 되돌리기 · 오더");
+{
+  const mctx = await browser.newContext({viewport: {width: 390, height: 844}});
+  mctx.on("weberror", e => errors.push(String(e.error())));
+  mctx.setDefaultTimeout(6000);
+  try {
+    await mctx.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const clip = pg => pg.evaluate(() => navigator.clipboard.readText()).then(t => t.replace(/\r\n/g, "\n"));
+    const p = await open("?tab=svs&lang=ko", mctx);
+    await p.waitForSelector("#svMap svg", {state: "attached"});
+    const ID = await p.evaluate(() => {
+      window.__T = Date.now();
+      svsNow = function () { return window.__T; };
+      SVS = svsNewState(); SVS.gap = 2; SVS.stagger = 2;
+      const id = {};
+      [["Ace", 30], ["Bolt", 32], ["Cyan", 34], ["Dax", 31], ["Eko", 33]].forEach((u, i) => { id[u[0]] = svsAddCity(SVS, {x: 1 + i, y: 1, side: "us", name: u[0], march: u[1]}).id; });
+      [["Rex", 46], ["Sly", 46], ["Vex", 55]].forEach((u, i) => { id[u[0]] = svsAddCity(SVS, {x: 1 + i, y: 16, side: "en", name: u[0], march: u[1]}).id; });
+      const g1 = svsGroupAdd(SVS, "1조"), g2 = svsGroupAdd(SVS, "2조");
+      ["Ace", "Bolt", "Cyan"].forEach(n => svsGroupPut(SVS, g1.id, id[n]));
+      ["Dax", "Eko"].forEach(n => svsGroupPut(SVS, g2.id, id[n]));
+      id.g1 = g1.id; id.g2 = g2.id;
+      svsSave(); svsSetTab("setup"); svsDraw();
+      return id;
+    });
+    // ① 배치 — 진짜 select 로 잇는다
+    const sel = n => '#svRoster select.svmap[data-emap="' + ID[n] + '"]';
+    ok(await p.isVisible(sel("Rex")) && !(await p.$('#svRoster select.svmap[data-emap="' + ID.Ace + '"]')), "명단 — 상대 리더 줄에만 카렐 조 select");
+    await p.evaluate(s => { document.querySelector(s).__mark = 1; }, sel("Rex"));
+    await p.selectOption(sel("Rex"), ID.g1);
+    await p.selectOption(sel("Vex"), ID.g2);
+    ok((await p.evaluate(i => [svsEnemyGroup(SVS, i.Rex), svsEnemyGroup(SVS, i.Vex), svsEnemyGroup(SVS, i.Sly)], ID)).join() === [ID.g1, ID.g2, null].join(),
+       "select 로 Rex → 1조 · Vex → 2조 (Sly 는 없음)");
+    ok(await p.evaluate(s => document.querySelector(s).__mark === 1, sel("Rex")), "고른 뒤에도 같은 select 노드다(명단을 갈아끼우지 않는다 — 치는 중 포커스 유지)");
+    ok(/🔗 자동 카운터:\s*Rex/.test(await p.innerText("#svGrps")), "조 패널에 「🔗 자동 카운터: Rex」");
+    await p.reload();
+    await p.waitForSelector("#svMap svg", {state: "attached"});
+    await p.evaluate(() => { window.__T = Date.now(); svsNow = function () { return window.__T; }; });
+    ok((await p.inputValue(sel("Rex"))) === ID.g1 && (await p.inputValue(sel("Vex"))) === ID.g2, "새로 고쳐도 이어 둔 조가 그대로");
+
+    // ② 전투 — Rex 를 누르면 1조 자동 카운터 · 오더가 클립보드에
+    await p.click('#svTabs [data-tab="fight"]');
+    ok(/→1조/.test(await p.innerText('#svTrig [data-act="trig"][data-id="' + ID.Rex + '"]')), "트리거 버튼에 「→1조」");
+    await p.click('#svTrig [data-act="trig"][data-id="' + ID.Rex + '"]');
+    await p.waitForFunction(() => SVS.calls.length === 1);
+    const cA = await p.evaluate(() => ({cid: SVS.calls[0].cid, grp: SVS.calls[0].grp, auto: !!SVS.calls[0].auto, n: SVS.calls[0].items.length, txt: svsOrderText(svsNow(), "A")}));
+    ok(cA.cid === "A" && cA.grp === ID.g1 && cA.auto && cA.n === 3, "빨간 버튼 한 번 — 1조 카운터 콜 A(자동)", JSON.stringify(cA));
+    ok(/^\[1조 카렐 → Rex\] Ace \d\d:\d\d:\d\d 열기 · Bolt \d\d:\d\d:\d\d · Cyan \d\d:\d\d:\d\d · 도착 Rex\+2초$/.test(cA.txt), "오더 글 꼴", cA.txt);
+    await p.waitForFunction(() => /복사됨/.test((document.querySelector('#svLive [data-act="ord"]') || {}).innerText || ""));
+    ok((await clip(p)) === cA.txt, "누른 순간 오더가 클립보드에 들어간다");
+    ok(/Rex → 1조/.test(await p.innerText("#svNx")) && (await p.isVisible('#svNx [data-k="nxord"] [data-act="ord"]')), "좁은 화면 하단 바에 「🔗 Rex → 1조 · 📣」");
+    // 넘침 — 390 · 320
+    for (const w of [390, 320]) {
+      await p.setViewportSize({width: w, height: 844});
+      await p.waitForTimeout(150);
+      const ov = await p.evaluate(() => ({doc: document.documentElement.scrollWidth - window.innerWidth,
+        nx: (() => { const e = document.getElementById("svNx"); return e.scrollWidth - e.clientWidth; })()}));
+      ok(ov.doc <= 0 && ov.nx <= 1, w + "px — 본문 · 하단 바 가로 넘침 없음", JSON.stringify(ov));
+    }
+    await p.setViewportSize({width: 390, height: 844});
+
+    // ③ 밀면 오더가 바뀐다 → 「다시 복사」 → 새 오더
+    await p.click('#svNx [data-act="nxmore"]');
+    await p.click('#svNx [data-k="nxctl"] [data-act="cnudge"][data-v="1"]');
+    await p.click('#svNx [data-act="nxmore"]');
+    await p.waitForTimeout(150);
+    ok(/다시 복사/.test(await p.innerText('#svLive [data-act="ord"][data-cid="A"]')) && /오더가 바뀌었습니다/.test(await p.innerText("#svLive")), "콜을 밀면 「오더가 바뀌었습니다 · ⚠ 📣 다시 복사」");
+    await p.click('#svLive [data-act="ord"][data-cid="A"]');
+    await p.waitForFunction(() => /복사됨/.test(document.querySelector('#svLive [data-act="ord"][data-cid="A"]').innerText));
+    ok(/도착 Rex\+3초$/.test(await clip(p)), "다시 복사 — 밀린 오더(도착 Rex+3초)", await clip(p));
+
+    // ④ 되돌리기 — 첫 클릭
+    await p.click('#svLive [data-act="undo"][data-cid="A"]');
+    ok((await p.evaluate(() => SVS.calls.length + ":" + SVS.rallies.length)) === "0:1" && /되돌렸습니다/.test(await p.innerText("#svLive")), "↶ 한 번 — 콜만 걷히고 Rex 랠리는 남는다");
+
+    // ⑤ 대기 콜이 먼저 — 1조를 대기로 세워 두고 2조에 이은 Vex 가 건다
+    await p.evaluate(() => { window.__T += 400000; svsTick(); svsDraw(); });
+    await p.click('#svLive .svgr[data-gr="' + ID.g1 + '"] [data-act="gwait"]');
+    await p.click('#svTrig [data-act="trig"][data-id="' + ID.Vex + '"]');
+    await p.waitForFunction(() => SVS.calls.length === 1);
+    ok((await p.evaluate(() => SVS.calls[0].grp)) === ID.g1 && /대기 콜\(콜 A\)이 먼저라 걸지 않았습니다/.test(await p.innerText("#svLive")),
+       "대기 콜(1조)이 먼저 — Vex 에 이은 2조는 안 걸고 그렇게 적는다");
+
+    // ⑥ 영어
+    await p.evaluate(() => { const u = new URL(location.href); u.searchParams.set("lang", "en"); history.replaceState(null, "", u); });
+    await p.reload();
+    await p.waitForSelector("#svMap svg", {state: "attached"});
+    const en = await p.evaluate(() => document.getElementById("tab-svs").innerText);
+    ok(!/[가-힣]/.test(en.replace(/1조|2조/g, "")), "영어 화면 — 조 이름 말고는 한글 없음", (en.match(/[^\n]*[가-힣][^\n]*/) || [""])[0].slice(0, 120));
+  } catch (e) {
+    ok(false, "카렐 조 시나리오가 끝까지 돈다", String(e).split("\n").filter(l => /waiting for|Error/.test(l)).slice(0, 2).join(" / ").slice(0, 260));
+  } finally {
+    await mctx.close().catch(() => {});
+  }
+  {
+    // 자동 복사가 막힌 브라우저 — 오더 글을 상자에 띄운다
+    const bctx = await browser.newContext({viewport: {width: 390, height: 844}});
+    bctx.on("weberror", e => errors.push(String(e.error())));
+    bctx.setDefaultTimeout(6000);
+    try {
+      await bctx.addInitScript(() => { try { Object.defineProperty(navigator, "clipboard", {value: {writeText: () => Promise.reject(new Error("denied"))}}); } catch (e) {} });
+      const b = await open("?tab=svs&lang=ko", bctx);
+      await b.waitForSelector("#svMap svg", {state: "attached"});
+      await b.evaluate(() => {
+        SVS = svsNewState(); SVS.gap = 2;
+        const a = svsAddCity(SVS, {x: 1, y: 1, side: "us", name: "Ace", march: 30}), r = svsAddCity(SVS, {x: 1, y: 16, side: "en", name: "Rex", march: 46});
+        const g = svsGroupAdd(SVS, "1조"); svsGroupPut(SVS, g.id, a.id); svsSetEnemyGroup(SVS, r.id, g.id);
+        svsSave(); svsSetTab("fight"); svsDraw();
+      });
+      await b.click('#svTrig [data-act="trig"]');
+      await b.waitForSelector('#svLive textarea.svord');
+      ok(/^\[1조 카렐 → Rex\] Ace \d\d:\d\d:\d\d 열기 · 도착 Rex\+2초$/.test(await b.inputValue("#svLive textarea.svord")) && /자동 복사가 막혔습니다/.test(await b.innerText("#svLive")),
+         "자동 복사가 막히면 「직접 복사」 안내 + 오더 글 상자");
+    } catch (e) {
+      ok(false, "복사가 막힌 브라우저 시나리오", String(e).split("\n")[0].slice(0, 200));
+    } finally {
+      await bctx.close().catch(() => {});
+    }
+  }
+  ok(errors.length === 0, "카렐 조 시나리오에서 에러 없음", errors.slice(0, 3).join(" | "));
 }
 
 // ── 일반공격(솔로) (2026-11-17) ─────────────────────────────────────────
