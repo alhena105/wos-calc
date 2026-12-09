@@ -105,9 +105,12 @@ function svsTurret(dir){
    buff     속도 버프(%)                  표 밖 칸의 추정에만 쓴다. 기본값은 표의 가정(펫 없음 25%)
    pets     펫 버프 전체 기본값             칸별 행군 표를 펫 있음 표로 바꾸고, 표 밖 추정에 펫 버프를 더한다.
             도시마다 cities[].pets 가 true/false 면 그 리더만 덮어쓰고, null 이면 이 값을 따른다(새 도시 · 옛 저장값).
-            전체 토글(svsSetPets)은 이 값을 바꾸고 덮어쓴 것을 전부 지운다 — 「모두 켬/끔」 이다 */
+            전체 토글(svsSetPets)은 이 값을 바꾸고 덮어쓴 것을 전부 지운다 — 「모두 켬/끔」 이다
+   groups   [{id,name,ids}]               랠리 조(2026-12-09) — 우리 랠리 리더를 착탄 순서대로 묶어 이름을 붙인 것.
+            콜이 끝나도 남고 저장 · 내보내기(JSON)에 실린다. 한 리더가 여러 조에 들 수 있다.
+   calls[].grp · wait.grp   그 콜(대기 콜)을 세운 조의 id — 화면이 조 이름을 붙이는 데만 쓴다 */
 function svsNewState(){
- return {v:1,name:"",buff:SVS_BUFF_DEF,pets:false,gap:SVS_GAP,stagger:SVS_STAGGER_DEF,cities:[],rallies:[],calls:[],wait:null,pick:[],hold:null,log:[],seq:0,
+ return {v:1,name:"",buff:SVS_BUFF_DEF,pets:false,gap:SVS_GAP,stagger:SVS_STAGGER_DEF,cities:[],rallies:[],calls:[],wait:null,pick:[],hold:null,log:[],seq:0,groups:[],
          order:"march",leadIn:SVS_LEADIN,clock:0};
 }
 function svsId(st,p){st.seq=(st.seq||0)+1;return p+st.seq;}
@@ -202,6 +205,7 @@ function svsDelCity(st,id){
  var n=st.cities.length;
  st.cities=st.cities.filter(function(c){return c.id!==id;});
  svsDrop(st,id);
+ svsUngroup(st,id);
  return st.cities.length<n;   // 진행 중인 랠리는 이름을 들고 있으므로 그대로 둔다
 }
 
@@ -483,8 +487,96 @@ function svsWaitFire(st,rid,now){
  st.pick=st.wait.ids.slice(); st.order=st.wait.order;
  var cl=svsCallStart(st,svsCounterLand(st,last),now,{kind:"counter",vs:last.id});
  st.pick=pick; st.order=order;
- if(cl)st.wait=null;
+ if(cl){if(st.wait.grp)cl.grp=st.wait.grp;st.wait=null;}
  return cl;
+}
+/* ── 랠리 조 (2026-12-09) ────────────────────────────────────────────────
+   우리 랠리 리더를 착탄 순서대로 묶어 둔 것. 조의 순서가 곧 착탄 순서다(콜을 걸 때 order = "manual").
+   콜을 걸 때 고른 목록(pick)을 빌려 쓰고 돌려준다 — 리더 고르기에 만들던 목록은 그대로 남는다.
+   조 안에서 지금 못 쓰는 리더(수성 · 다른 콜에 묶임 · 다른 랠리 중)는 빼고 걸고, 뺀 리더를 out 으로 돌려준다(화면이 경고한다). */
+function svsGroup(st,gid){
+ for(var i=0;i<st.groups.length;i++)if(st.groups[i].id===gid)return st.groups[i];
+ return null;
+}
+function svsGroupAdd(st,name){
+ if(st.groups.length>=SVS_GROUP_MAX)return null;
+ var g={id:svsId(st,"g"),name:svsText(name,SVS_NAME_MAX),ids:[]};
+ st.groups.push(g);
+ return g;
+}
+function svsGroupDel(st,gid){
+ var n=st.groups.length;
+ st.groups=st.groups.filter(function(g){return g.id!==gid;});
+ return st.groups.length<n;
+}
+function svsGroupName(st,gid,name){
+ var g=svsGroup(st,gid);
+ if(!g)return false;
+ g.name=svsText(name,SVS_NAME_MAX);
+ return true;
+}
+/* 조에 리더를 넣는다(맨 뒤에) — 지도에 있는 우리 랠리 리더만 · 이미 들었으면 그대로 */
+function svsGroupPut(st,gid,id){
+ var g=svsGroup(st,gid), c=svsCity(st,id);
+ if(!g||!c||c.side!=="us"||!c.lead||g.ids.indexOf(id)>=0)return false;
+ g.ids.push(id);
+ return true;
+}
+function svsGroupOut(st,gid,id){
+ var g=svsGroup(st,gid), i=g?g.ids.indexOf(id):-1;
+ if(i<0)return false;
+ g.ids.splice(i,1);
+ return true;
+}
+/* 조 안에서 순서 바꾸기 — d = −1 앞으로 · +1 뒤로 */
+function svsGroupMove(st,gid,id,d){
+ var g=svsGroup(st,gid), i=g?g.ids.indexOf(id):-1, j=i+d;
+ if(i<0||j<0||j>=g.ids.length)return false;
+ g.ids[i]=g.ids[j];g.ids[j]=id;
+ return true;
+}
+/* 리더를 모든 조에서 뺀다 — 도시를 지웠거나 · 상대 편으로 바꿨거나 · 리더 표시를 껐을 때 */
+function svsUngroup(st,id){
+ st.groups.forEach(function(g){g.ids=g.ids.filter(function(p){return p!==id;});});
+}
+/* 조에서 지금 쓸 수 있는 리더와 못 쓰는 리더. out[].why = "hold" 수성 · "call" 다른 콜에 묶임(cid) · "busy" 다른 랠리 중 */
+function svsGroupFree(st,gid,now){
+ var g=svsGroup(st,gid), ids=[], out=[];
+ (g?g.ids:[]).forEach(function(id){
+  var c=svsCity(st,id);
+  if(!c||c.side!=="us"||!c.lead)return;
+  var cid=svsInCall(st,id,now);
+  if(id===st.hold)out.push({id:id,why:"hold"});
+  else if(cid)out.push({id:id,why:"call",cid:cid});
+  else if(svsBusy(st,id,now))out.push({id:id,why:"busy"});
+  else ids.push(id);
+ });
+ return {ids:ids,out:out};
+}
+/* 조로 콜을 건다 — kind = "counter"(rid 상대 랠리 · 그 연집의 맨 뒤 + 다음 카운터 자리) · "now"(준비 시간 뒤) · "at"(land0).
+   돌려주는 값 {cl, ids, out, land} — cl 이 null 이면 못 건 것이다(쓸 리더 없음 · 3초 안에 열어야 함 · 콜 자리 없음).
+   착탄 순서는 조의 순서 그대로다. 고른 목록(pick · order)은 건드리지 않는다. */
+function svsGroupCall(st,gid,kind,now,rid,land0){
+ var f=svsGroupFree(st,gid,now), res={cl:null,ids:f.ids,out:f.out,land:null,vs:null};
+ if(!svsGroup(st,gid)||!f.ids.length)return res;
+ var pick=st.pick, order=st.order;
+ st.pick=f.ids.slice(); st.order="manual";
+ if(kind==="counter"){
+  var en=rid?svsRally(st,rid):null;
+  if(en&&en.side==="en"){var last=svsRally(st,svsWaveLast(st,en.id));res.vs=last.id;res.land=svsCounterLand(st,last);}
+ }else if(kind==="now")res.land=svsCallNowLand(st,now);
+ else res.land=typeof land0==="number"?land0:null;
+ if(res.land!=null)res.cl=svsCallStart(st,res.land,now,{kind:kind,vs:res.vs});
+ st.pick=pick; st.order=order;
+ if(res.cl)res.cl.grp=gid;
+ return res;
+}
+/* 조를 대기 콜로 세운다 — 상대가 랠리를 걸면 그 연집 맨 뒤의 카운터 콜로 선다(svsWaitFire). 지금 쓸 수 있는 리더만 싣는다 */
+function svsGroupWait(st,gid,now){
+ var f=svsGroupFree(st,gid,now);
+ if(!svsGroup(st,gid)||!f.ids.length)return {wait:null,ids:f.ids,out:f.out};
+ st.wait={ids:f.ids.slice(),order:"manual",grp:gid};
+ return {wait:st.wait,ids:f.ids,out:f.out};
 }
 /* 계획에서 가장 먼저 집결을 여는 리더(off 가 0 인 첫 리더) — 행군 순이면 맨 앞 리더다 */
 function svsSyncFirst(plan){
@@ -727,6 +819,17 @@ function svsClean(d){
  st.hold=ours(d.hold)?d.hold:null;
  var free=function(id){return ours(id)&&id!==st.hold;};   // 수성 중인 리더는 고른 목록 · 동시 도착에 못 든다
  st.pick=(Array.isArray(d.pick)?d.pick:[]).filter(function(id,i,a){return free(id)&&a.indexOf(id)===i;});
+ // 랠리 조 — 옛 저장값(필드 없음)은 빈 목록. 조원은 지도에 있는 우리 랠리 리더만(수성 중이어도 조에는 남는다)
+ var gids=Object.create(null);
+ (Array.isArray(d.groups)?d.groups:[]).forEach(function(g){
+  if(!g||typeof g!=="object"||st.groups.length>=SVS_GROUP_MAX)return;
+  var grp={id:null,name:svsText(g.name,SVS_NAME_MAX),
+   ids:(Array.isArray(g.ids)?g.ids:[]).filter(function(id,i,a){return ours(id)&&a.indexOf(id)===i;})};
+  if(typeof g.id==="string"&&/^g\d{1,9}$/.test(g.id)&&!gids[g.id]){grp.id=g.id;gids[g.id]=true;maxSeq(g.id);}
+  st.groups.push(grp);
+ });
+ st.groups.forEach(function(g){if(!g.id){g.id=svsId(st,"g");gids[g.id]=true;}});
+ var grpOf=function(v){return typeof v==="string"&&gids[v]?v:null;};
  // 콜 — 옛 저장값(2026-12-08 까지)은 콜 하나를 sync 에 들고 있었다. 그것을 A 콜로 옮긴다
  var seen=Object.create(null), cids=Object.create(null), late=[];
  (Array.isArray(d.calls)?d.calls:d.sync?[d.sync]:[]).forEach(function(cs){
@@ -741,6 +844,7 @@ function svsClean(d){
   var kind=["now","at","counter"].indexOf(cs.kind)>=0?cs.kind:"first";
   var cl={cid:null,land:cs.land,stagger:tenth(num(cs.stagger,0,SVS_STAGGER_MAX,0)),
    kind:kind,vs:typeof cs.vs==="string"&&rids[cs.vs]?cs.vs:null,items:items};
+  if(grpOf(cs.grp))cl.grp=cs.grp;
   if(typeof cs.cid==="string"&&cs.cid.length===1&&SVS_CIDS.indexOf(cs.cid)>=0&&!cids[cs.cid]){cl.cid=cs.cid;cids[cl.cid]=true;}
   else late.push(cl);
   st.calls.push(cl);
@@ -748,7 +852,7 @@ function svsClean(d){
  late.forEach(function(cl){cl.cid=svsNextCid(st);});   // 이름표가 없거나 겹친 콜(옛 sync 포함)은 남는 앞 글자를 받는다
  if(d.wait&&typeof d.wait==="object"&&Array.isArray(d.wait.ids)){
   var wids=d.wait.ids.filter(function(id,i,a){return free(id)&&a.indexOf(id)===i;});
-  if(wids.length)st.wait={ids:wids,order:d.wait.order==="manual"?"manual":"march"};
+  if(wids.length){st.wait={ids:wids,order:d.wait.order==="manual"?"manual":"march"};if(grpOf(d.wait.grp))st.wait.grp=d.wait.grp;}
  }
  (Array.isArray(d.log)?d.log:[]).slice(0,SVS_LOG_MAX).forEach(function(g){
   if(!g||typeof g!=="object"||typeof g.land!=="number"||!isFinite(g.land))return;
@@ -764,8 +868,9 @@ function svsClean(d){
  });
  return st;
 }
-/* 내보내기용 — 배치와 설정만. 진행 중인 랠리와 기록은 싣지 않는다(남의 화면에서는 뜻이 없다) */
+/* 내보내기용 — 배치 · 설정 · 랠리 조. 진행 중인 랠리와 기록은 싣지 않는다(남의 화면에서는 뜻이 없다) */
 function svsPlanOf(st){
  return {v:1,name:st.name,buff:st.buff,pets:st.pets,gap:st.gap,stagger:st.stagger,
-         cities:st.cities.map(function(c){return {id:c.id,side:c.side,name:c.name,tag:c.tag,x:c.x,y:c.y,lead:c.lead,march:c.march,pets:c.pets};})};
+         cities:st.cities.map(function(c){return {id:c.id,side:c.side,name:c.name,tag:c.tag,x:c.x,y:c.y,lead:c.lead,march:c.march,pets:c.pets};}),
+         groups:st.groups.map(function(g){return {id:g.id,name:g.name,ids:g.ids.slice()};})};
 }
