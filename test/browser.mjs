@@ -868,6 +868,26 @@ const SVS_H = {};   // 잰 높이 — 결과 요약에 찍는다
     ok((await p.evaluate(() => SVS.hold)) === "c1" && (await p.getAttribute('#svRoster [data-act="hold"][data-id="c1"]', "aria-pressed")) === "true", "명단의 🛡 로 수성 표시");
     await p.click('#svRoster [data-act="hold"][data-id="c1"]');
     ok((await p.evaluate(() => SVS.hold)) === null, "다시 누르면 풀린다");
+    // 👥 랠리 조 — 진짜 클릭 · select · 타이핑으로 둘을 만든다(이름은 영어 화면 검사 때문에 라틴 글자로 바꾼다)
+    await p.click('#svGrps [data-act="gnew"]');
+    const g1 = await p.evaluate(() => SVS.groups[0] && SVS.groups[0].id);
+    ok(!!g1 && (await p.evaluate(() => document.activeElement && document.activeElement.getAttribute("data-act"))) === "gname" && (await p.inputValue('#svGrps [data-act="gname"]')) === "1조",
+       "＋ 새 조 — 「1조」 가 생기고 이름 칸에 포커스", g1);
+    await p.keyboard.press("Control+A");
+    await p.keyboard.type("Alpha");
+    const gn = await p.evaluate(() => ({n: SVS.groups[0].name, f: document.activeElement && document.activeElement.getAttribute("data-act"), v: document.activeElement && document.activeElement.value}));
+    ok(gn.n === "Alpha" && gn.f === "gname" && gn.v === "Alpha", "조 이름을 한 글자씩 쳐도 칸이 그대로 · 이름이 저장된다", JSON.stringify(gn));
+    await p.selectOption('#svGrps select[data-act="gadd"][data-r="' + g1 + '"]', "c1");
+    await p.selectOption('#svGrps select[data-act="gadd"][data-r="' + g1 + '"]', "c2");
+    ok((await p.evaluate(() => SVS.groups[0].ids.join())) === "c1,c2", "「＋ 리더 넣기」 select 로 Ace · Bolt 를 넣는다(넣은 순서 그대로)");
+    await p.click('#svGrps [data-act="gup"][data-r="' + g1 + '"][data-id="c2"]');
+    const g1v = await p.evaluate(g => ({ids: SVS.groups[0].ids.join(), li: [...document.querySelectorAll('#svGrps .svgx[data-gid="' + g + '"] li[data-gm]')].map(l => l.getAttribute("data-gm")).join()}), g1);
+    ok(g1v.ids === "c2,c1" && g1v.li === "c2,c1", "↑ 로 착탄 순서를 Bolt → Ace 로 바꾼다", JSON.stringify(g1v));
+    await p.click('#svGrps [data-act="gnew"]');
+    const g2 = await p.evaluate(() => SVS.groups[1] && SVS.groups[1].id);
+    await p.fill('#svGrps input[data-act="gname"][data-r="' + g2 + '"]', "Bravo");
+    await p.selectOption('#svGrps select[data-act="gadd"][data-r="' + g2 + '"]', "c3");
+    ok((await p.evaluate(() => SVS.groups.map(g => g.name + ":" + g.ids.join("+")).join(" "))) === "Alpha:c2+c1 Bravo:c3", "조 둘 — Alpha(Bolt → Ace) · Bravo(Cyan)");
     // 카운터 가능 표는 접혀 있다
     ok(!(await p.isVisible("#svMx table")) && (await p.evaluate(() => !document.getElementById("svMxBox").open)), "카운터 가능 표는 접기 안(처음 닫힘)");
     await p.click("#svLbMx");
@@ -884,6 +904,8 @@ const SVS_H = {};   // 잰 높이 — 결과 요약에 찍는다
     // ── ④ 새로 고침 — 배치가 남고 「배치」 탭으로 ──
     await reload();
     ok((await p.evaluate(() => SVS.cities.length)) === 6 && (await shown("svPSetup")), "새로 고쳐도 도시 여섯 · 진행 중인 것이 없으면 「배치」 탭");
+    ok((await p.evaluate(() => SVS.groups.map(g => g.name + ":" + g.ids.join("+")).join(" "))) === "Alpha:c2+c1 Bravo:c3" && (await p.isVisible('#svGrps .svgx[data-gid="' + g1 + '"]')),
+       "새로 고쳐도 조 둘이 이름 · 순서 그대로 남는다");
 
     // ── ⑤ 전투 — 390px 에서 진짜 클릭으로 연쇄를 돌린다 ──
     await p.setViewportSize({width: 390, height: 844});
@@ -899,14 +921,19 @@ const SVS_H = {};   // 잰 높이 — 결과 요약에 찍는다
     await p.click('#svTrig [data-act="trig"][data-id="c5"]');
     ok(/상대 연집 2/.test(await p.innerText("#svLive")) && (await p.evaluate(() => document.querySelector('#svTrig [data-id="c4"]').disabled)), "Rex · Sly — 「상대 연집 2」 · 랠리 중인 버튼은 잠긴다");
     ok((await p.textContent("#svTabN")).trim() === "2", "⚔ 탭 배지 = 진행 중 2", await p.textContent("#svTabN"));
-    // 우리 카운터 — 리더 고르기 → 맨 뒤(Rex) 카운터 콜
-    await p.click('#svLive [data-act="compose"]');
-    await p.click('#svLive [data-act="pick"][data-id="c1"]');
-    await p.click('#svLive [data-act="pick"][data-id="c2"]');
-    await p.click('#svLive .svslot [data-act="ccall"]');
-    const cA = await p.evaluate(() => ({cid: SVS.calls[0] && SVS.calls[0].cid, vs: SVS.calls[0] && SVS.calls[0].vs, rex: SVS.rallies.filter(r => r.city === "c4")[0].id,
+    // 우리 카운터 — 조 Alpha 의 「📣 카운터」 한 번으로 맨 뒤(Rex) 카운터 콜
+    const gRow = '#svLive .svgr[data-gr="' + g1 + '"]';
+    const gr0 = await p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, " ") : ""; }, gRow);
+    ok(/Alpha/.test(gr0) && /Bolt → Ace/.test(gr0) && /카운터 \(\+2초\)/.test(gr0) && (await p.isVisible('#svLive .svgr[data-gr="' + g2 + '"]')),
+       "전투 탭 맨 끝 자리에 조 두 줄 — Alpha: Bolt → Ace · 📣 카운터 (+2초)", gr0);
+    await p.click(gRow + ' [data-act="gcall"][data-k="counter"]');
+    const cA = await p.evaluate(() => ({cid: SVS.calls[0] && SVS.calls[0].cid, vs: SVS.calls[0] && SVS.calls[0].vs, rex: SVS.rallies.filter(r => r.city === "c4")[0].id, grp: SVS.calls[0] && SVS.calls[0].grp,
+      ids: SVS.calls[0] && SVS.calls[0].items.map(i => i.id).join(), pick: SVS.pick.length,
       off: SVS.calls[0] && (SVS.calls[0].land - svsLand(SVS.rallies.filter(r => r.city === "c4")[0])) / 1000}));
-    ok(cA.cid === "A" && cA.vs === cA.rex && cA.off === 2, "콜 A — 연집 맨 뒤(Rex) 도착 +2초", JSON.stringify(cA));
+    ok(cA.cid === "A" && cA.vs === cA.rex && cA.off === 2 && cA.grp === g1 && cA.ids === "c2,c1" && cA.pick === 0, "한 번 눌러 콜 A — 연집 맨 뒤(Rex) 도착 +2초 · 조 순서 Bolt → Ace · 리더 고르기는 그대로 비어 있다", JSON.stringify(cA));
+    const gr1 = await p.evaluate(s => document.querySelector(s).innerText.replace(/\s+/g, " "), gRow);
+    ok(/Alpha → 콜 A/.test(await p.innerText("#svLive")) && /Bolt\(A\) → Ace\(A\)/.test(gr1) && /쓸 리더 없음/.test(gr1) && (await p.evaluate(n => SVS.groups.length === 2, 0)),
+       "콜을 건 뒤에도 조는 남고 — 두 리더가 콜 A 에 묶여 「Bolt(A) → Ace(A) · 쓸 리더 없음」", gr1);
     const nx1 = await p.evaluate(() => document.getElementById("svNx").innerText.replace(/\s+/g, " "));
     ok(/A/.test(nx1) && /Bolt/.test(nx1) && /열었음/.test(nx1) && /→ Rex/.test(nx1), "하단 바 — 콜 A → Rex · Bolt · 큰 카운트다운 · 열었음", nx1.slice(0, 120));
     // 상대가 연집에 Tor 를 더 건다 — 아무도 안 열었으니 콜 A 가 새 맨 뒤로 옮겨 간다
@@ -933,17 +960,18 @@ const SVS_H = {};   // 잰 높이 — 결과 요약에 찍는다
     // 다음 콜을 대기 콜로 — Cyan
     await p.click('#svLive [data-act="compose"]');
     ok(await p.evaluate(() => document.querySelector('#svLive [data-act="pick"][data-id="c1"]').disabled), "콜 A 에 든 Ace 는 고를 수 없다");
-    await p.click('#svLive [data-act="pick"][data-id="c3"]');
-    await p.click('#svLive [data-act="waitset"]');
-    ok(/대기 콜: Cyan/.test(await p.innerText("#svLive")), "대기 콜 — Cyan");
+    // 조 Bravo 의 「⏸ 대기」 한 번으로 대기 콜
+    await p.click('#svLive .svgr[data-gr="' + g2 + '"] [data-act="gwait"]');
+    const wv = await p.evaluate(() => ({w: SVS.wait && SVS.wait.ids.join(), grp: SVS.wait && SVS.wait.grp}));
+    ok(wv.w === "c3" && wv.grp === g2 && /대기 콜: Bravo — Cyan/.test(await p.innerText("#svLive")), "조 Bravo 의 ⏸ 대기 한 번 — 대기 콜: Bravo — Cyan", JSON.stringify(wv));
     // 상대 역카운터 — 즉석 Vex(행군 40) · Enter 로
     await skew(1000);
     await p.click('#svTrig [data-act="adhoc"]');
     await p.fill("#svAdName", "Vex");
     await p.fill("#svAdM", "40");
     await p.press("#svAdM", "Enter");
-    const cB = await p.evaluate(() => ({cid: SVS.calls[1] && SVS.calls[1].cid, vs: SVS.calls[1] && svsRally(SVS, SVS.calls[1].vs).name, wait: SVS.wait}));
-    ok(cB.cid === "B" && cB.vs === "Vex" && cB.wait === null, "상대가 걸자 대기 콜이 콜 B(→ Vex) 로 선다", JSON.stringify(cB));
+    const cB = await p.evaluate(() => ({cid: SVS.calls[1] && SVS.calls[1].cid, vs: SVS.calls[1] && svsRally(SVS, SVS.calls[1].vs).name, wait: SVS.wait, grp: SVS.calls[1] && SVS.calls[1].grp}));
+    ok(cB.cid === "B" && cB.vs === "Vex" && cB.wait === null && cB.grp === g2, "상대가 걸자 대기 콜이 콜 B(→ Vex) 로 선다 · 조 Bravo 의 콜", JSON.stringify(cB));
     const tl = await p.evaluate(() => [...document.querySelectorAll("#svLive .grp")].map(g => g.className.replace(/grp |live/g, "").trim() + ":" + g.querySelector(".gh b").innerText.trim()));
     ok(tl.join(" | ") === "en:상대 연집 3 | us:카운터 | en:상대 역카운터 | us:역역카운터", "타임라인 — 상대 연집 3 → 카운터 → 상대 역카운터 → 역역카운터", tl.join(" | "));
     ok(/Cyan/.test(await p.innerText("#svNx")) && /→ Vex/.test(await p.innerText("#svNx")), "하단 바 — 콜 B · Cyan");
@@ -972,11 +1000,12 @@ const SVS_H = {};   // 잰 높이 — 결과 요약에 찍는다
     await p.click('#svLive .grp[data-g="c:B"] [data-act="gx"]');
     await p.click('#svLive .grp[data-g="c:B"] [data-act="chat"]');
     const chat = await p.inputValue("#svLive textarea.svchat").catch(() => "");
-    ok(/^📣 콜 B · 카운터 콜 → Vex/.test(chat) && /Cyan — 집결/.test(chat), "채팅 문장 — 콜 B → Vex · Cyan", chat.split("\n")[0]);
+    ok(/^📣 콜 B · Bravo · 카운터 콜 → Vex/.test(chat) && /Cyan — 집결/.test(chat), "채팅 문장 — 콜 B · 조 이름 Bravo → Vex · Cyan", chat.split("\n")[0]);
 
     // ── ⑥ 새로 고침 — 전투 탭 그대로 · 콜 둘이 되살아난다 ──
     await reload();
     ok((await shown("svPFight")) && (await p.evaluate(() => SVS.calls.map(c => c.cid).join())) === "A,B" && /Cyan/.test(await p.innerText("#svNx")), "전투 중 새로 고침 — 전투 탭 · 콜 A · B · 하단 바");
+    ok((await p.evaluate(() => SVS.calls.map(c => c.grp || "-").join() + " " + SVS.groups.length)) === g1 + "," + g2 + " 2", "새로 고쳐도 콜이 어느 조의 것인지 · 조 둘이 남는다");
 
     // ── ⑦ 1280px — 3열(지도 · 리더 | 타임라인 | 다음 할 일) ──
     await p.setViewportSize({width: 1280, height: 800});

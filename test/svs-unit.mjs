@@ -59,7 +59,8 @@ const EXPORTS = "SVS_GATHER,SVS_MS,SVS_CASTLE,SVS_ROWS,SVS_ROWS_MAIN,SVS_T0,SVS_
   "SVS_LEADIN,SVS_LEADIN_MAX,SVS_MIN_OPEN,SVS_CLOCK_MAX,svsFirstLand,svsCallSlots,svsTooSoon,svsEarliest,svsCallStart,svsCallNowLand," +
   "svsCounterLand,svsCallNudge,svsPickMove,svsCallPhase,svsParseClock,svsAtLand," +
   "SVS_TBL,SVS_TBL_BUFF,SVS_PET_BUFF,SVS_BUFF_DEF,svsTblAt,svsTbl,svsEstBuff,svsAuto,svsAutoSrc,svsRingCells,"+
-  "SVS_STAGGER_DEF,SVS_CIDS,svsCallOf,svsNextCid,svsInCall,svsCallFree,svsCallDrop,svsWaveLast,svsCallRekey,svsRekeyAll,svsWaitSet,svsWaitClear,svsWaitFire";
+  "SVS_STAGGER_DEF,SVS_CIDS,svsCallOf,svsNextCid,svsInCall,svsCallFree,svsCallDrop,svsWaveLast,svsCallRekey,svsRekeyAll,svsWaitSet,svsWaitClear,svsWaitFire,"+
+  "SVS_GROUP_MAX,svsGroup,svsGroupAdd,svsGroupDel,svsGroupName,svsGroupPut,svsGroupOut,svsGroupMove,svsUngroup,svsGroupFree,svsGroupCall,svsGroupWait";
 function load(lang) {
   const code = src("i18n.js") + src("svs-data.js") + src("svs-engine.js") +
     "\n;globalThis.__api={" + EXPORTS + "};\n";
@@ -1497,8 +1498,8 @@ section("저장값 정리 (svsClean)");
   ok(eq(plain(S.svsClean(p)), p), "정리한 값을 다시 정리해도 같다(왕복)");
   // 내보내기 — 배치와 설정만
   const plan = plain(S.svsPlanOf(st));
-  ok(eq(Object.keys(plan).sort(), ["buff", "cities", "gap", "name", "pets", "stagger", "v"]) && plan.cities.length === 3,
-     "내보내기에는 배치와 설정만(랠리 · 기록 제외)", Object.keys(plan).join(","));
+  ok(eq(Object.keys(plan).sort(), ["buff", "cities", "gap", "groups", "name", "pets", "stagger", "v"]) && plan.cities.length === 3,
+     "내보내기에는 배치 · 설정 · 랠리 조만(랠리 · 기록 제외)", Object.keys(plan).join(","));
   const back = plain(S.svsClean(plan));
   ok(eq(back.cities, p.cities) && back.rallies.length === 0 && back.log.length === 0, "내보낸 것을 붙여넣으면 같은 배치가 된다");
   // 동시 도착 — 지도에 있는 우리 리더만 · 목표 시각이 숫자인 것만 · 한 리더는 한 번
@@ -1752,6 +1753,162 @@ section("여러 콜 · 연집 맨 뒤 카운터 · 대기 콜 (엔진)");
   }
 }
 
+// ── 11-2. 랠리 조 (엔진 · 2026-12-09) ──────────────────────────────────────
+section("랠리 조 (엔진)");
+{
+  const T = 1700000000000;
+  // 우리 넷(행군 30 · 32 · 34 · 36) + 리더 아님 하나 · 상대 둘(50 · 46)
+  function gworld() {
+    const st = S.svsNewState();
+    const add = o => S.svsAddCity(st, o).id;
+    const ids = {
+      ace: add({x: 8, y: 5, side: "us", name: "Ace", march: 30}),
+      bolt: add({x: 9, y: 5, side: "us", name: "Bolt", march: 32}),
+      cyan: add({x: 10, y: 5, side: "us", name: "Cyan", march: 34}),
+      dax: add({x: 11, y: 5, side: "us", name: "Dax", march: 36}),
+      join: add({x: 3, y: 3, side: "us", name: "Join", lead: false}),
+      rex: add({x: 12, y: 8, side: "en", name: "Rex", march: 50}),
+      sly: add({x: 12, y: 9, side: "en", name: "Sly", march: 46}),
+    };
+    st.gap = 2; st.stagger = 1;
+    return {st, ids};
+  }
+  ok(S.SVS_GROUP_MAX === 8 && eq(plain(S.svsNewState().groups), []), "새 상태의 조는 빈 목록 · 조는 여덟까지");
+  {
+    const {st, ids} = gworld();
+    const g = S.svsGroupAdd(st, "1조");
+    ok(g && /^g\d+$/.test(g.id) && g.name === "1조" && eq(plain(g.ids), []) && S.svsGroup(st, g.id) === g, "조를 만든다 — 이름 · 빈 명단");
+    ok(S.svsGroupPut(st, g.id, ids.ace) && S.svsGroupPut(st, g.id, ids.bolt) && S.svsGroupPut(st, g.id, ids.cyan) &&
+       eq(plain(g.ids), [ids.ace, ids.bolt, ids.cyan]), "넣은 순서가 착탄 순서 — Ace → Bolt → Cyan");
+    ok(!S.svsGroupPut(st, g.id, ids.ace) && !S.svsGroupPut(st, g.id, ids.rex) && !S.svsGroupPut(st, g.id, ids.join) && !S.svsGroupPut(st, g.id, "c999") &&
+       !S.svsGroupPut(st, "g999", ids.dax) && g.ids.length === 3, "이미 든 리더 · 상대 · 리더 아닌 도시 · 없는 도시 · 없는 조는 안 들어간다");
+    ok(S.svsGroupMove(st, g.id, ids.cyan, -1) && eq(plain(g.ids), [ids.ace, ids.cyan, ids.bolt]) &&
+       !S.svsGroupMove(st, g.id, ids.ace, -1) && !S.svsGroupMove(st, g.id, ids.bolt, 1) && S.svsGroupMove(st, g.id, ids.cyan, 1) &&
+       eq(plain(g.ids), [ids.ace, ids.bolt, ids.cyan]), "↑↓ 로 순서를 바꾼다 — 맨 앞을 더 앞으로 · 맨 뒤를 더 뒤로는 안 된다");
+    ok(S.svsGroupName(st, g.id, "  Alpha  ") && g.name === "Alpha" && !S.svsGroupName(st, "g999", "x"), "조 이름을 고친다");
+    const g2 = S.svsGroupAdd(st, "2조");
+    ok(S.svsGroupPut(st, g2.id, ids.ace) && S.svsGroupPut(st, g2.id, ids.dax) && g.ids.indexOf(ids.ace) >= 0, "한 리더가 여러 조에 들 수 있다");
+    ok(S.svsGroupOut(st, g2.id, ids.dax) && eq(plain(g2.ids), [ids.ace]) && !S.svsGroupOut(st, g2.id, ids.dax), "조에서 뺀다");
+    S.svsDelCity(st, ids.ace);
+    ok(eq(plain(g.ids), [ids.bolt, ids.cyan]) && eq(plain(g2.ids), []), "도시를 지우면 모든 조에서 빠진다");
+    S.svsUngroup(st, ids.bolt);
+    ok(eq(plain(g.ids), [ids.cyan]), "svsUngroup — 리더 표시를 끄거나 편을 바꿀 때(화면이 부른다)");
+    S.svsSetHold(st, ids.cyan);
+    ok(eq(plain(g.ids), [ids.cyan]), "수성 표시는 조에서 빼지 않는다(전투 중의 상태다)");
+    ok(S.svsGroupDel(st, g2.id) && st.groups.length === 1 && !S.svsGroupDel(st, g2.id), "조를 지운다");
+    while (st.groups.length < 8) S.svsGroupAdd(st, "x");
+    ok(S.svsGroupAdd(st, "nine") === null && st.groups.length === 8, "아홉째 조는 안 만들어진다");
+  }
+  // 조로 콜 — 지금 콜 · 고른 목록은 건드리지 않는다 · 착탄 순서 = 조의 순서
+  {
+    const {st, ids} = gworld();
+    const g1 = S.svsGroupAdd(st, "1조"), g2 = S.svsGroupAdd(st, "2조");
+    [ids.ace, ids.bolt, ids.cyan].forEach(id => S.svsGroupPut(st, g1.id, id));
+    [ids.ace, ids.dax].forEach(id => S.svsGroupPut(st, g2.id, id));
+    st.pick = [ids.dax];   // 리더 고르기에 만들던 목록
+    const res = S.svsGroupCall(st, g1.id, "now", T);
+    const cl = res.cl;
+    ok(cl && cl.cid === "A" && cl.kind === "now" && cl.grp === g1.id && res.out.length === 0, "조로 지금 콜 — 콜 A · 조 id 가 붙는다");
+    ok(eq(plain(cl.items.map(it => it.id)), [ids.ace, ids.bolt, ids.cyan]), "착탄 순서는 조의 순서 그대로(행군 순이면 Cyan 이 먼저다)",
+       JSON.stringify(plain(cl.items.map(it => it.id))));
+    ok(eq(plain(cl.items.map(it => (it.goal - cl.land) / 1000)), [0, 1, 2]), "연집 간격 1초씩 — 0 · 1 · 2");
+    ok(cl.land === S.svsFirstLand(T, [30, 32, 34], st.leadIn, 1), "첫 도착 = 준비 시간을 둔 「지금」 값(조의 순서로 계산)");
+    ok(eq(plain(st.pick), [ids.dax]) && st.order === "march", "리더 고르기에 만들던 목록과 순서는 그대로 남는다");
+    // 다른 콜에 든 리더는 빼고 건다 — 경고용 out
+    const f = S.svsGroupFree(st, g2.id, T);
+    ok(eq(plain(f.ids), [ids.dax]) && eq(plain(f.out), [{id: ids.ace, why: "call", cid: "A"}]), "Ace 는 콜 A 에 묶였다 — 빼고 Dax 만", JSON.stringify(plain(f)));
+    // 카운터 — 상대 Rex(0초 · 350) · Sly(1초 · 347) 연집 맨 뒤 Rex + 2초
+    const rex = S.svsTrigger(st, {city: ids.rex}, T);
+    const sly = S.svsTrigger(st, {city: ids.sly}, T + sec(1));
+    const r2 = S.svsGroupCall(st, g2.id, "counter", T + sec(1), sly.id);
+    ok(r2.cl && r2.cl.cid === "B" && r2.cl.kind === "counter" && r2.cl.vs === rex.id && r2.cl.land === T + sec(352) && r2.cl.grp === g2.id,
+       "조로 카운터 — Sly 를 눌러도 연집 맨 뒤 Rex + 2초 = 352", r2.cl && (r2.cl.land - T) / 1000);
+    ok(eq(plain(r2.cl.items.map(it => it.id)), [ids.dax]) && r2.out.length === 1 && r2.out[0].id === ids.ace, "빼고 건 리더를 돌려준다(화면이 경고한다)");
+    // 조원이 다 묶였으면 못 건다
+    const r3 = S.svsGroupCall(st, g2.id, "now", T + sec(2));
+    ok(r3.cl === null && r3.ids.length === 0 && st.calls.length === 2, "쓸 리더가 없으면 콜을 안 건다");
+    // 콜이 끝나도 조는 남는다
+    ok(S.svsCallDrop(st, "A") && st.groups.length === 2 && eq(plain(g1.ids), [ids.ace, ids.bolt, ids.cyan]), "콜을 끝내도 조는 그대로");
+    ok(eq(plain(S.svsGroupFree(st, g1.id, T + sec(2)).ids), [ids.ace, ids.bolt, ids.cyan]), "콜이 끝나면 조원이 다시 비어 있다");
+    // 수성 · 다른 랠리 중
+    S.svsSetHold(st, ids.bolt);
+    S.svsTrigger(st, {city: ids.cyan}, T + sec(2));
+    const f2 = S.svsGroupFree(st, g1.id, T + sec(3));
+    ok(eq(plain(f2.ids), [ids.ace]) && eq(plain(f2.out.map(o => o.why)), ["hold", "busy"]), "수성 중 · 랠리 중인 조원도 빼고 이유를 단다", JSON.stringify(plain(f2.out)));
+    ok(S.svsGroupCall(st, "g999", "now", T).cl === null, "없는 조는 아무 일도 안 한다");
+  }
+  // 막힘 — 누가 3초 안에 열어야 하면 콜을 안 걸고 그 첫 도착을 돌려준다(화면이 「가장 이른 시각」을 낸다)
+  {
+    const {st, ids} = gworld();
+    const g = S.svsGroupAdd(st, "1조");
+    [ids.ace, ids.bolt].forEach(id => S.svsGroupPut(st, g.id, id));
+    const q = S.svsTrigger(st, {side: "en", name: "Q", march: 10}, T - sec(290));   // 도착 T+20 → 카운터 T+22
+    st.pick = [ids.cyan];
+    const res = S.svsGroupCall(st, g.id, "counter", T, q.id);
+    ok(res.cl === null && res.land === T + sec(22) && res.vs === q.id && eq(plain(res.ids), [ids.ace, ids.bolt]) && st.calls.length === 0,
+       "막히면 콜 없음 · 겨눈 첫 도착과 상대를 돌려준다", JSON.stringify([res.land && (res.land - T) / 1000, res.vs]));
+    ok(eq(plain(st.pick), [ids.cyan]) && st.order === "march", "막혀도 고른 목록은 그대로");
+  }
+  // 대기 콜로 — 상대가 걸면 그 조가 카운터 콜로 선다
+  {
+    const {st, ids} = gworld();
+    const g = S.svsGroupAdd(st, "1조");
+    [ids.cyan, ids.ace].forEach(id => S.svsGroupPut(st, g.id, id));
+    const w = S.svsGroupWait(st, g.id, T);
+    ok(w.wait && eq(plain(st.wait), {ids: [ids.cyan, ids.ace], order: "manual", grp: g.id}), "조를 대기 콜로 — 조의 순서(manual) · 조 id", JSON.stringify(plain(st.wait)));
+    const rex = S.svsTrigger(st, {city: ids.rex}, T + sec(1));
+    const cl = S.svsWaitFire(st, rex.id, T + sec(1));
+    ok(cl && cl.grp === g.id && cl.kind === "counter" && eq(plain(cl.items.map(it => it.id)), [ids.cyan, ids.ace]) && st.wait === null,
+       "상대가 걸자 조의 순서 그대로 카운터 콜이 섰다 · 조 id 가 콜로 옮겨 간다");
+    const s2 = gworld().st;
+    const g2 = S.svsGroupAdd(s2, "빈 조");
+    ok(S.svsGroupWait(s2, g2.id, T).wait === null && s2.wait === null, "빈 조로는 대기 콜을 안 세운다");
+    // 리더 고르기로 세운 대기 콜에는 조 id 가 없다
+    const s3 = gworld();
+    s3.st.pick = [s3.ids.ace];
+    S.svsWaitSet(s3.st);
+    const r3 = S.svsTrigger(s3.st, {city: s3.ids.rex}, T);
+    const c3 = S.svsWaitFire(s3.st, r3.id, T);
+    ok(c3 && !("grp" in c3), "조 없이 세운 대기 콜에서 선 콜에는 grp 가 없다");
+  }
+  // 저장값 정리 · 내보내기
+  {
+    const {st, ids} = gworld();
+    const g = S.svsGroupAdd(st, "1조");
+    [ids.bolt, ids.ace].forEach(id => S.svsGroupPut(st, g.id, id));
+    const back = plain(S.svsClean(JSON.parse(JSON.stringify(st))));
+    ok(eq(back.groups, plain(st.groups)), "저장 → 읽기 왕복에서 조가 그대로(순서까지)");
+    const old = JSON.parse(JSON.stringify(st)); delete old.groups;
+    ok(eq(plain(S.svsClean(old).groups), []), "조가 없는 옛 저장값은 빈 목록으로 읽는다");
+    const plan = plain(S.svsPlanOf(st));
+    ok(eq(plan.groups, [{id: g.id, name: "1조", ids: [ids.bolt, ids.ace]}]), "내보내기(JSON)에 조가 실린다");
+    ok(eq(plain(S.svsClean(plan).groups), plan.groups), "붙여넣으면 같은 조가 된다");
+    // 꼴이 틀린 값
+    const cities = plain(st.cities);
+    const dirty = S.svsClean({cities, groups: [
+      {id: "g40", name: "A<b>", ids: [ids.ace, ids.rex, "c999", ids.ace, ids.join, 7, ids.bolt]},
+      {id: "g40", name: "dup", ids: [ids.cyan]},
+      {id: "x1", name: 5, ids: "c1"},
+      null, "g", 42,
+      {name: "B"}, {name: "C"}, {name: "D"}, {name: "E"}, {name: "F"}, {name: "G"}, {name: "H"},
+    ]});
+    ok(dirty.groups.length === 8, "조는 여덟까지만 읽는다", String(dirty.groups.length));
+    ok(dirty.groups[0].id === "g40" && dirty.groups[0].name === "A<b>" && eq(plain(dirty.groups[0].ids), [ids.ace, ids.bolt]),
+       "조원은 지도에 있는 우리 랠리 리더만 · 중복 없이(상대 · 없는 도시 · 리더 아님 · 숫자는 버린다)", JSON.stringify(plain(dirty.groups[0])));
+    ok(dirty.groups[1].id !== "g40" && /^g\d+$/.test(dirty.groups[1].id) && dirty.groups[2].name === "" && eq(plain(dirty.groups[2].ids), []),
+       "겹친 id · 꼴 틀린 id 는 새 id · 이름이 글자가 아니면 빈 이름");
+    ok(new Set(dirty.groups.map(g => g.id)).size === 8 && dirty.seq >= 40, "조 id 는 겹치지 않고 seq 가 따라 올라간다");
+    const nx = S.svsAddCity(dirty, {x: 13, y: 13, side: "us", name: "New"});
+    ok(!dirty.groups.some(g => g.id === "g" + nx.id.slice(1)) && +nx.id.slice(1) > 40, "새 id 가 조 id 와 안 겹친다");
+    ok(eq(plain(S.svsClean(plain(dirty))), plain(dirty)), "정리한 값을 다시 정리해도 같다");
+    // 콜 · 대기 콜의 grp — 있는 조만
+    const cg = S.svsClean({cities, groups: [{id: "g40", name: "A", ids: [ids.ace]}],
+      calls: [{cid: "A", land: T, items: [{id: ids.ace, goal: T}], grp: "g40"}, {cid: "B", land: T, items: [{id: ids.bolt, goal: T}], grp: "g77"}],
+      wait: {ids: [ids.cyan], grp: "g77"}});
+    ok(cg.calls[0].grp === "g40" && !("grp" in cg.calls[1]) && !("grp" in cg.wait), "콜 · 대기 콜의 조 id 는 있는 조만 남긴다");
+  }
+}
+
 // ── 12. 렌더 (최소 DOM 스텁) ────────────────────────────────────────────
 section("렌더 — 탭 · 배치");
 const NOW = 1700000000000;
@@ -1785,7 +1942,7 @@ function seed(a) {
     svsAddCity(SVS,{x:3,y:3,side:"us",name:"Joiner",lead:false});
   })()`);
 }
-const PIECES = ["svMap", "svSel", "svTrig", "svLive", "svFree", "svNx", "svFs", "svMx", "svRoster", "svPetAll", "svOut", "svTerms", "svBasis", "svMuteBox"];
+const PIECES = ["svMap", "svSel", "svTrig", "svLive", "svFree", "svNx", "svFs", "svMx", "svRoster", "svPetAll", "svOut", "svTerms", "svBasis", "svMuteBox", "svGrps"];
 const screen = a => PIECES.map(id => a.el(id).innerHTML).join("\n");
 const shown = (a, id) => a.el(id).hidden === false;
 
@@ -2025,6 +2182,180 @@ section("전투 화면 — 막힘 · 동시 도착 · 지도");
   a.js("SVS_AT=svsGT(svsNow()+600000)");
   click({act: "callat"});
   ok(a.js("SVS.calls.length") === 1 && a.js("SVS.calls[0].kind") === "at", "🕐 이 시각에 콜");
+}
+
+// ── 14-1. 랠리 조 화면 (2026-12-09) — 배치 탭에서 만들고 전투 탭에서 한 번에 콜 ─────────────
+section("랠리 조 화면");
+{
+  const ls = fakeStore();
+  const {a, at} = openAt("ko", {localStorage: ls});
+  a.tab("svs");
+  a.js(`(function(){
+    [[8,5,"us","Ace",30],[9,5,"us","Bolt",32],[10,5,"us","Cyan",34],[11,5,"us","Dax",36],[5,8,"us","Eko",38],[5,9,"us","Fyn",40],
+     [12,8,"en","Rex",50],[12,9,"en","Sly",46],[12,10,"en","Tor",40]]
+      .forEach(function(p){svsAddCity(SVS,{x:p[0],y:p[1],side:p[2],name:p[3],march:p[4]});});
+    SVS.gap=2;SVS.stagger=1;svsSetTab("setup");svsDraw();
+  })()`);
+  a.js("var __I=function(o,v){return {value:v,getAttribute:function(k){var x=o[String(k).replace(/^data-/,'')];return x===undefined?null:String(x);}};};");
+  const id = n => a.js(`SVS.cities.filter(function(c){return c.name==="${n}";})[0].id`);
+  const rid = n => a.js(`(SVS.rallies.filter(function(r){return r.name==="${n}";})[0]||{}).id`);
+  const gclick = o => a.js("svsGrpClick(__B(" + JSON.stringify(o) + "))");
+  const ginput = (o, v) => a.js("svsGrpInput(__I(" + JSON.stringify(o) + "," + JSON.stringify(v) + "))");
+  const click = o => a.js("svsLiveClick(__B(" + JSON.stringify(o) + "))");
+  const G = () => a.el("svGrps").innerHTML, LV = () => a.el("svLive").innerHTML;
+  const gid = i => a.js(`SVS.groups[${i}].id`);
+  const memOf = h => [...h.matchAll(/<li data-gm="([^"]+)"><b>([^<]+)<\/b>/g)].map(m => m[2]);
+
+  ok(/data-k="ghelp"/.test(G()) && /data-act="gnew"/.test(G()) && !/class="svgx"/.test(G()), "처음 — 안내와 「＋ 새 조」 버튼뿐");
+  ok(/랠리 조/.test(a.el("svLbGrp").innerHTML), "패널 제목");
+  // 1조: Ace → Bolt → Cyan
+  gclick({act: "gnew"});
+  ok(a.js("SVS.groups.length") === 1 && a.js("SVS.groups[0].name") === "1조" && new RegExp('data-act="gname" data-r="' + gid(0) + '"[^>]*value="1조"').test(G()),
+     "「＋ 새 조」 — 이름 1조로 하나 생긴다");
+  ok((G().match(/<option value="c\d+">/g) || []).length === 6 && !/>Rex /.test(G()), "넣기 목록에는 우리 랠리 리더만(상대 없음)");
+  ["Ace", "Bolt", "Cyan"].forEach(n => ginput({act: "gadd", r: gid(0)}, id(n)));
+  ok(eq(memOf(G()), ["Ace", "Bolt", "Cyan"]) && (G().match(/<option value="c\d+">/g) || []).length === 3, "넣은 순서대로 · 넣은 리더는 목록에서 빠진다");
+  ginput({act: "gadd", r: gid(0)}, id("Ace"));
+  ok(a.js("SVS.groups[0].ids.length") === 3, "같은 리더를 두 번 넣지 않는다(input 뒤 change 가 또 와도)");
+  ok(new RegExp('data-act="gup" data-r="' + gid(0) + '" data-id="' + id("Ace") + '" disabled').test(G()), "맨 앞의 ↑ 는 잠긴다");
+  gclick({act: "gdn", r: gid(0), id: id("Ace")});
+  ok(eq(memOf(G()), ["Bolt", "Ace", "Cyan"]), "↓ 로 순서를 바꾼다");
+  gclick({act: "gup", r: gid(0), id: id("Ace")});
+  ok(eq(memOf(G()), ["Ace", "Bolt", "Cyan"]), "↑ 로 되돌린다");
+  // 2조: Dax → Eko → Fyn
+  gclick({act: "gnew"});
+  ["Dax", "Eko", "Fyn"].forEach(n => ginput({act: "gadd", r: gid(1)}, id(n)));
+  ginput({act: "gname", r: gid(1)}, "2조 <b>");
+  ok(a.js("SVS.groups[1].name") === "2조 <b>" && /value="2조"/.test(G()), "이름을 고친다 — 치는 동안 패널은 다시 그리지 않는다");
+  a.js("svsDrawGrps()");
+  ok(/value="2조 &lt;b&gt;"/.test(G()) && !/2조 <b>/.test(G()), "꺾쇠는 글자로");
+  ginput({act: "gname", r: gid(1)}, "2조");
+  // 지우기는 두 번
+  gclick({act: "gnew"});
+  const g3 = gid(2);
+  gclick({act: "gdel", r: g3});
+  ok(a.js("SVS.groups.length") === 3 && /한 번 더 누르면 지웁니다/.test(G()), "🗑 한 번 — 아직 안 지운다");
+  gclick({act: "gdel", r: g3});
+  ok(a.js("SVS.groups.length") === 2 && !G().includes('data-gid="' + g3 + '"'), "두 번 누르면 지운다");
+  ok(JSON.parse(ls._m.get(S.SVS_LS)).groups.length === 2, "조는 곧바로 저장된다");
+
+  // 전투 — 상대가 없으면 「지금 콜」 · 「대기」
+  a.js('svsSetTab("fight");svsDraw()');
+  {
+    const lv = LV(), t = strip(lv);
+    ok((lv.match(/class="svgr"/g) || []).length === 2 && /data-k="groups"/.test(lv), "맨 끝 자리에 조 두 줄");
+    ok(/1조 Ace → Bolt → Cyan/.test(t) && /2조 Dax → Eko → Fyn/.test(t), "조 이름 · 착탄 순서", t.slice(0, 200));
+    ok((lv.match(/data-act="gcall" data-k="now"/g) || []).length === 2 && (lv.match(/data-act="gwait"/g) || []).length === 2 && !/data-k="counter"/.test(lv),
+       "상대 랠리가 없으면 조마다 「⏱ 지금 콜」 · 「⏸ 대기」");
+  }
+  // 상대 셋 → 1조 카운터 (한 번)
+  click({act: "trig", id: id("Rex")});
+  at(NOW + sec(1)); click({act: "trig", id: id("Sly")});
+  at(NOW + sec(2)); click({act: "trig", id: id("Tor")});
+  {
+    const lv = LV(), tail = a.js("svsWaveLast(SVS," + JSON.stringify(rid("Rex")) + ")");
+    ok((lv.match(/data-act="gcall" data-k="counter"/g) || []).length === 2 && new RegExp('data-r="' + gid(0) + '" data-en="' + tail + '">📣 카운터 \\(\\+2초\\)').test(lv),
+       "맨 뒤가 상대면 조마다 「📣 카운터」 — 연집 맨 뒤를 겨눈다");
+  }
+  const tail1 = a.js("svsWaveLast(SVS," + JSON.stringify(rid("Rex")) + ")");
+  const want1 = a.js("svsCounterLand(SVS,svsRally(SVS," + JSON.stringify(tail1) + "))");
+  click({act: "gcall", k: "counter", r: gid(0), en: tail1});
+  {
+    const c = JSON.parse(a.js("JSON.stringify(SVS.calls[0]||null)"));
+    ok(c && c.cid === "A" && c.grp === gid(0) && c.kind === "counter" && c.vs === tail1 && c.land === want1, "한 번 눌러 1조 카운터 콜 A", JSON.stringify(c).slice(0, 140));
+    ok(eq(c.items.map(it => it.id), [id("Ace"), id("Bolt"), id("Cyan")]), "착탄 순서는 조의 순서 그대로");
+    const lv = LV();
+    ok(/data-k="flash">📣 <b>1조<\/b> → 콜 A — 1조 · → /.test(lv), "타임라인 머리에 「1조 → 콜 A」", (lv.match(/data-k="flash">[^\n]{0,80}/) || [""])[0]);
+    ok(/<span class="cid">A<\/span><b>카운터<\/b><span class="note">1조 · → /.test(lv), "콜 묶음에 조 이름");
+    ok(/<span class="cid">A<\/span>1조 · → /.test(a.el("svNx").innerHTML), "다음 할 일에 조 이름");
+    const row1 = (lv.match(new RegExp('<div class="svgr" data-gr="' + gid(0) + '"[\\s\\S]*?</div>')) || [""])[0];
+    ok(/<span class="go" title="콜 A 진행 중"><s>Ace<\/s><span class="note">\(A\)/.test(row1) && /data-k="gnone"/.test(row1), "1조 줄 — 조원이 콜 A 에 묶였다고 · 쓸 리더 없음");
+    ok(/<span class="gm" title="[^"]*Ace \(콜 A 진행 중\)/.test(row1), "조 줄은 한 줄 — 조원 전체와 긴 사유는 title 에");
+    ok(a.js("SVS.pick.length") === 0 && a.js("SVS_COMPOSE") === false, "고른 목록은 손대지 않았다");
+    ok(/콜 A · 1조 · 카운터/.test(a.js('svsChatText(svsNow(),"A")')), "채팅 문장에 조 이름", a.js('svsChatText(svsNow(),"A")').split("\n")[0]);
+  }
+  // 상대 셋이 다시 → 2조 카운터. 2조에 Ace 도 넣어 두었다(여러 조) — 콜 A 에 묶였으니 빼고 경고
+  a.js(`svsGroupPut(SVS,${JSON.stringify(gid(1))},${JSON.stringify(id("Ace"))});svsCommit()`);
+  at(NOW + sec(30)); click({act: "trig", id: id("Rex")});   // 이미 랠리 중이면 안 걸린다
+  a.js(`(function(){var n=svsNow();svsTrigger(SVS,{side:"en",name:"Vex",march:40},n);svsTrigger(SVS,{side:"en",name:"Wol",march:42},n+1000);svsTrigger(SVS,{side:"en",name:"Xan",march:44},n+2000);svsDraw();})()`);
+  at(NOW + sec(32));
+  const tail2 = a.js("svsWaveLast(SVS," + JSON.stringify(rid("Vex")) + ")");
+  click({act: "gcall", k: "counter", r: gid(1), en: tail2});
+  {
+    const c = JSON.parse(a.js("JSON.stringify(SVS.calls[1]||null)"));
+    ok(c && c.cid === "B" && c.grp === gid(1) && c.vs === tail2 && eq(c.items.map(it => it.id), [id("Dax"), id("Eko"), id("Fyn")]),
+       "2조 카운터 콜 B — Ace 는 빠지고 Dax → Eko → Fyn", JSON.stringify(c && c.items.map(it => it.id)));
+    ok(/data-k="flash">📣 <b>2조<\/b> → 콜 B[\s\S]*⚠ 뺀 리더: <b>Ace<\/b>\(콜 A 진행 중\)/.test(LV()), "다른 콜에 묶인 리더를 빼고 걸었다고 경고");
+    const titles = [...LV().matchAll(/<div class="grp (en|us)[^"]*"[\s\S]*?<b>([^<]+)<\/b>/g)].map(m => m[1] + ":" + m[2]);
+    ok(eq(titles, ["en:상대 연집 3", "us:카운터", "en:상대 역카운터 3", "us:역역카운터"]), "타임라인: 상대 3 → 1조 카운터 → 상대 3 → 2조 카운터", titles.join(" | "));
+  }
+  // 콜이 끝나도 조는 남는다
+  click({act: "callend", cid: "A"}); click({act: "callend", cid: "B"});
+  ok(a.js("SVS.calls.length") === 0 && a.js("SVS.groups.length") === 2 && a.js("SVS.groups[0].ids.length") === 3, "콜을 끝내도 조는 그대로");
+  // 대기 콜로 — 다음 상대 랠리에 바로 선다
+  at(NOW + sec(40));
+  a.js("SVS.rallies=[];SVS.log=[];svsDraw()");
+  click({act: "gwait", r: gid(0)});
+  ok(a.js("SVS.wait && SVS.wait.grp") === gid(0) && /data-k="wait">⏸ 대기 콜: <b>1조<\/b> — <b>Ace<\/b>/.test(LV()) && !/data-act="gwait"/.test(LV()), "조를 대기 콜로 — 대기 콜 줄에 조 이름 · 「⏸ 대기」 버튼은 사라진다");
+  click({act: "trig", id: id("Sly")});
+  ok(a.js("SVS.calls.length===1&&SVS.calls[0].grp") === gid(0) && a.js("SVS.wait") === null && /⏸ 대기 콜이 <b>콜 A<\/b> 로 섰습니다 — 1조 · /.test(LV()),
+     "상대가 걸자 1조가 콜 A 로 섰다");
+  click({act: "callend", cid: "A"});
+  // 막힘 — 리더 고르기로 불러와 이유와 「가장 이른 시각」을 보인다
+  a.js(`(function(){SVS.rallies=[];svsTrigger(SVS,{side:"en",name:"Q",march:10},svsNow()-290000);svsDraw();})()`);
+  click({act: "gcall", k: "counter", r: gid(1), en: rid("Q")});
+  ok(a.js("SVS.calls.length") === 0 && a.js("SVS.pick.join()") === [id("Dax"), id("Eko"), id("Fyn"), id("Ace")].join() && a.js("SVS.order") === "manual" &&
+     /data-k="blocked"/.test(LV()) && /data-act="callearly"/.test(LV()), "막히면 조를 리더 고르기에 불러오고 막힌 이유 · 「가장 이른 시각으로 콜」");
+  click({act: "callearly", r: rid("Q")});
+  ok(a.js("SVS.calls.length") === 1 && a.js("SVS.calls[0].kind") === "counter", "「가장 이른 시각으로 콜」 로 건다");
+  click({act: "callend", cid: "A"});
+  // 조 이름을 누르면 리더 고르기로 불러온다
+  a.js("SVS.rallies=[];SVS.pick=[];SVS.order='march';SVS_COMPOSE=false;svsDraw()");
+  click({act: "gload", r: gid(0)});
+  ok(a.js("SVS.pick.join()") === [id("Ace"), id("Bolt"), id("Cyan")].join() && a.js("SVS.order") === "manual" && a.js("SVS_COMPOSE") === true &&
+     (LV().match(/class="chip svpk on"/g) || []).length === 3, "조 이름 → 리더 고르기에 조원 · 순서 그대로");
+  click({act: "compose"});
+
+  // 새로 고침 — 조가 되살아난다
+  {
+    const o2 = openAt("ko", {localStorage: fakeStore({[S.SVS_LS]: ls._m.get(S.SVS_LS)})});
+    o2.a.tab("svs");
+    ok(o2.a.js("SVS.groups.map(function(g){return g.name+':'+g.ids.length;}).join()") === "1조:3,2조:4", "새로 고쳐도 조가 그대로", o2.a.js("JSON.stringify(SVS.groups)"));
+    ok(/1조/.test(o2.a.el("svGrps").innerHTML) && /2조/.test(o2.a.el("svGrps").innerHTML), "배치 탭 조 패널이 되살아난다");
+  }
+  // 리더 표시를 끄거나 · 편을 바꾸거나 · 지우면 조에서 빠진다
+  a.js(`svsSetTab("setup");SVS_SEL={id:${JSON.stringify(id("Bolt"))}};svsSelInput({getAttribute:function(k){return k==="data-f"?"lead":null;},checked:false})`);
+  ok(a.js("SVS.groups[0].ids.indexOf(" + JSON.stringify(id("Bolt")) + ")") === -1 && eq(memOf(G().split('class="svgx"')[1]), ["Ace", "Cyan"]), "리더 표시를 끄면 조에서 빠진다");
+  a.js(`SVS_SEL={id:${JSON.stringify(id("Cyan"))}};svsSelClick(__B({cside:"en"}))`);
+  ok(a.js("SVS.groups[0].ids.join()") === id("Ace"), "상대 편으로 바꾸면 조에서 빠진다");
+  const aceId = id("Ace");
+  a.js(`SVS_SEL={id:${JSON.stringify(aceId)}};svsSelClick(__B({act:"del"}))`);
+  ok(a.js("SVS.groups[0].ids.length") === 0 && a.js("SVS.groups[1].ids.indexOf(" + JSON.stringify(aceId) + ")") === -1, "지우면 모든 조에서 빠진다");
+  a.js('svsSetTab("fight");svsDraw()');
+  ok((LV().match(/class="svgr"/g) || []).length === 1, "빈 조는 전투 탭에 줄을 안 띄운다");
+  // 우리 리더가 없으면 패널이 그렇게 말한다
+  {
+    const {a: b} = openAt("ko");
+    b.tab("svs");
+    ok(/우리 랠리 리더를 먼저 지도에 놓으세요/.test(b.el("svGrps").innerHTML) && !/data-act="gnew"/.test(b.el("svGrps").innerHTML), "우리 리더가 없으면 먼저 놓으라고 한다");
+  }
+  // 아홉째 조는 못 만든다
+  a.js("while(SVS.groups.length<SVS_GROUP_MAX)svsGroupAdd(SVS,'x');svsSetTab('setup');svsDraw()");
+  ok(/data-act="gnew" disabled/.test(G()) && /조는 8개까지입니다/.test(G()), "여덟 개면 「＋ 새 조」가 잠긴다");
+}
+// 영어 — 조 패널 · 조 줄
+{
+  const {a} = openAt("en");
+  a.tab("svs");
+  a.js(`(function(){
+    [[8,5,"us","Ace",30],[9,5,"us","Bolt",32],[12,8,"en","Rex",50]].forEach(function(p){svsAddCity(SVS,{x:p[0],y:p[1],side:p[2],name:p[3],march:p[4]});});
+    var g=svsGroupAdd(SVS,svsGrpNew());svsGroupPut(SVS,g.id,"c1");svsGroupPut(SVS,g.id,"c2");svsDraw();
+  })()`);
+  ok(a.js("SVS.groups[0].name") === "Group 1" && /＋ New group/.test(a.el("svGrps").innerHTML) && !/[가-힣]/.test(a.el("svGrps").innerHTML + a.el("svLbGrp").innerHTML),
+     "영어 조 패널에 한글이 없다");
+  a.js('svsSetTab("fight");svsTrigger(SVS,{city:"c3"},svsNow());svsDraw()');
+  const lv = a.el("svLive").innerHTML;
+  ok(/📣 Counter \(\+2s\)/.test(lv) && !/[가-힣]/.test(lv), "영어 조 줄", (lv.match(/[가-힣][^<]{0,20}/) || [""])[0]);
 }
 
 // ── 15. 저장 · 붙여넣기 · 칸별 표 화면 ─────────────────────────────────────
@@ -2344,7 +2675,7 @@ function fill(a) {
     svsDraw();
   })()`);
 }
-const STATIC_IDS = ["tabSvs", "svTabSu", "svTabFt", "svIntro", "svLbMap", "svLbMapF", "svZf", "svAdGo", "svCavSum", "svTermsSum", "svBasisSum", "svLbClock", "svLbLeadIn", "svLbMx", "svLbRoster", "svLbName", "svLbGap", "svLbStag", "svLbBuff",
+const STATIC_IDS = ["tabSvs", "svTabSu", "svTabFt", "svIntro", "svLbMap", "svLbMapF", "svZf", "svAdGo", "svCavSum", "svTermsSum", "svBasisSum", "svLbClock", "svLbLeadIn", "svLbMx", "svLbRoster", "svLbGrp", "svLbName", "svLbGap", "svLbStag", "svLbBuff",
   "svExport", "svImport", "svApply", "svReset", "svLegend"];
 const hangulIn = (a, ids) => ids.map(id => [id, (a.el(id).innerHTML + " " + a.el(id).placeholder).match(/[가-힣][가-힣 ·]*/g)]).filter(x => x[1]).map(x => x[0] + ":" + x[1][0]);
 {

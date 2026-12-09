@@ -570,6 +570,24 @@ details.panel>summary{cursor:pointer;color:var(--accent);font-size:13px;font-wei
 .svldr tr.hold td{background:#1d2234}
 .svldr .svmvc{font-variant-numeric:tabular-nums}
 .svldr .chip{margin:0}
+#svGrps .svgx{border:1px solid var(--line);border-radius:10px;padding:7px 9px;margin:0 0 8px;max-width:600px}
+#svGrps .svgx .gh{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#svGrps .svgx .gh input{flex:1 1 120px;min-width:0;max-width:200px;width:auto;margin:0}
+#svGrps .svgx .gh select{flex:0 1 190px;min-width:0;width:auto;margin:0}
+#svGrps .svgx .gh [data-act="gdel"]{margin-left:auto}
+#svGrps .svgx ol{margin:6px 0 0;padding-left:22px;font-size:12.5px}
+#svGrps .svgx li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:2px 0}
+#svGrps .svgx li .svmv{margin-left:auto;display:flex;gap:4px}
+#svGrps .chip{margin:0}
+#svGrps select{max-width:100%}
+#svLive .svgrs{display:flex;flex-direction:column;gap:5px;margin:4px 0 2px}
+#svLive .svgr{display:flex;flex-wrap:nowrap;align-items:center;gap:4px 8px;font-size:12.5px;color:var(--ink)}
+#svLive .svgr .gm{color:var(--sub);min-width:0;flex:1 1 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#svLive .svgr .go{white-space:nowrap}
+#svLive .svgr>.chip{padding:2px 8px}
+#svLive .svgr .gm s{opacity:.6}
+#svLive .svgr .r{margin-left:auto;display:flex;flex:none;gap:5px;white-space:nowrap}
+#svLive .svgr .btn,#svLive .svgr .chip{margin:0}
 .svnmb{background:none;border:none;padding:0;color:var(--ink);font-family:inherit;font-size:13px;cursor:pointer;text-align:left}
 .svnmb:hover b{text-decoration:underline}
 .svsetgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px}
@@ -661,6 +679,10 @@ details.panel>summary{cursor:pointer;color:var(--accent);font-size:13px;font-wei
     <div class="panel">
       <div class="svhdr"><b id="svLbRoster"></b><span class="r" id="svPetAll"></span></div>
       <div id="svRoster"></div>
+    </div>
+    <div class="panel" id="svGrpBox">
+      <div class="svhdr"><b id="svLbGrp"></b></div>
+      <div id="svGrps"></div>
     </div>
     <details class="panel" id="svMxBox"><summary id="svLbMx"></summary><div id="svMx"></div></details>
   </div>
