@@ -429,7 +429,12 @@ details.panel>summary{cursor:pointer;color:var(--accent);font-size:13px;font-wei
 #tab-svs .gio .btn{margin:0}
 /* 상대 트리거 한 줄 — 옆으로만 굴러간다 */
 .svtg{display:flex;gap:6px;overflow-x:auto;padding:4px 0 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-.svtg .lbl{flex:0 0 auto;align-self:center;font-size:11px;color:var(--muted)}
+.svtg .lbl{flex:0 0 auto;align-self:center;font-size:11px;color:var(--muted);position:sticky;left:0;z-index:2;background:var(--bg);padding:9px 6px 9px 0;box-shadow:6px 0 6px -2px var(--bg)}
+.svtgw{position:relative}
+.svtgw:after{content:"";position:absolute;top:0;right:0;bottom:6px;width:56px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--bg) 60%);opacity:0;transition:opacity .15s}
+.svtgw.ovr:after{opacity:1}
+.svtgm{position:absolute;right:0;top:4px;z-index:3;width:32px;height:34px;padding:0;border-radius:9px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font-size:20px;font-weight:800;line-height:1;cursor:pointer;font-family:inherit}
+.svtgm[hidden]{display:none}
 .svtg .t{flex:0 0 auto;padding:6px 10px;border-radius:9px;border:1px solid #7a2a40;background:var(--skip-bg);font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer;font-family:inherit;min-height:34px}
 .svtg .t span{font-weight:400;color:#ffb3c4;font-size:11px;margin-left:4px}
 .svtg .t.busy,.svtg .t:disabled{opacity:.42;border-style:dashed;cursor:default}
@@ -476,6 +481,8 @@ details.panel>summary{cursor:pointer;color:var(--accent);font-size:13px;font-wei
 #svLive .lnk b{color:var(--sub)}
 #svLive .grp .lk{display:none;font-size:11px;color:var(--muted);margin:-1px 0 2px}
 #svLive .grp .lk b{color:var(--sub)}
+#svLive .svm .st .dv{color:var(--cond);font-weight:700}
+#svLive .svoff{margin:4px 0 0;padding:4px 8px;border:1px solid #6b571b;border-radius:8px;background:var(--star-bg);color:var(--ink);font-size:11.5px}
 #svLive .svslot{border:1px dashed var(--accent);border-radius:11px;padding:7px 9px;margin:8px 0 0 7%;font-size:12px;color:var(--sub)}
 #svLive .svslot .slh{display:block;color:var(--ink);font-size:12.5px;margin-bottom:2px}
 #svLive .svslot .gio{margin-top:8px}
@@ -509,6 +516,16 @@ details.panel>summary{cursor:pointer;color:var(--accent);font-size:13px;font-wei
 .svnx .big{font-size:34px;line-height:1;color:var(--ink);flex:0 0 auto}
 #svNx .btn.go{min-height:44px;padding:8px 14px;font-size:15px}
 .svnx .calls{display:none}
+.svnx .in{flex-wrap:wrap}
+.svnx .nxm{flex:0 0 auto;display:inline-flex;align-items:center;gap:2px;min-height:22px;padding:0 7px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}
+#svNx .k .dk{display:none}
+.svnx .q.off{color:var(--cond)}
+.svnx .mx{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;border-top:1px solid #1f4a33;padding-top:6px}
+.svnx .mx .tabs{display:flex;gap:4px;flex-wrap:wrap}
+.svnx .mx .r{display:flex;gap:4px;align-items:center;margin-left:auto}
+.svnx .mx .chip{margin:0;min-height:32px}
+.svnx .mx .chip.on{border-color:var(--accent);background:var(--accent-bg);color:var(--ink)}
+#tab-svs.svfight.svnxx{padding-bottom:150px}
 .svnx [data-cp=soon]{color:var(--cond)}.svnx [data-cp=ready]{color:var(--pick)}
 .svnx [data-cp=open]{color:var(--skip);animation:svblink .5s steps(2,start) infinite}
 @keyframes svblink{to{opacity:.35}}
@@ -532,13 +549,21 @@ details.panel>summary{cursor:pointer;color:var(--accent);font-size:13px;font-wei
  #svLive .svslot{margin-left:calc(50% + 14px)}
  #svLive .tl .lnk{display:none}
  #svLive .grp .lk{display:block}
- #svLive .svm{min-height:26px;padding:2px 0}
+ #svLive .svm{min-height:24px;padding:1px 0}
+ #svLive .gh{min-height:24px}
+ #svLive .gh .r .chip{min-height:24px;padding:1px 8px}
+ #svLive .gf{margin-top:3px}
+ #svLive .svoff{margin-top:3px}
  #svLive .tl .grp.en+.lnk+.grp.us,#svLive .tl .grp.us+.lnk+.grp.en{margin-top:-34px}
  .svnx{position:static;border:1px solid var(--pick);border-radius:14px;background:#142a1f;padding:12px;-webkit-backdrop-filter:none;backdrop-filter:none}
  .svnx .in{flex-wrap:wrap}
  .svnx .w{flex:1 1 100%}
  .svnx .big{font-size:52px;flex:1}
  .svnx .calls{display:flex;flex-direction:column;gap:6px;flex:1 1 100%;border-top:1px solid #1f4a33;padding-top:8px;margin-top:2px}
+ .svnx .nxm,.svnx .mx{display:none}
+ #svNx .k .dk{display:inline-grid}
+ .svnx .q.off{white-space:normal}
+ #tab-svs.svfight.svnxx{padding-bottom:0}
 }
 .svnx .calls .c{display:flex;align-items:center;gap:6px;font-size:12.5px;flex-wrap:wrap}
 .svnx .calls .c .r{margin-left:auto;display:flex;gap:4px}
@@ -688,7 +713,7 @@ details.panel>summary{cursor:pointer;color:var(--accent);font-size:13px;font-wei
   </div>
 
   <div id="svPFight" hidden>
-    <div class="svtg" id="svTrig"></div>
+    <div class="svtgw" id="svTrigW"><div class="svtg" id="svTrig"></div><button type="button" class="svtgm" id="svTrigM" hidden>›</button></div>
     <div class="gio svad" id="svAdBox" hidden><input id="svAdName" type="text"><input id="svAdM" type="number" class="svsec" min="1"><button type="button" class="chip" id="svAdGo"></button><span class="note" id="svAdMsg"></span></div>
     <div class="svcols">
       <div class="svmid"><div id="svLive"></div></div>
