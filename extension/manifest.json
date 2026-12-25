@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "WOS 도우미",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "카랠 여는 순서를 게임 위 작은 창에서 세고, 넣어 둔 편성의 조이너를 보여 줍니다. 게임 페이지에 아무것도 넣지 않고 밖으로 아무것도 보내지 않습니다.",
   "minimum_chrome_version": "116",
   "permissions": ["storage"],
