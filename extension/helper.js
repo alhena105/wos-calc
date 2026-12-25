@@ -192,6 +192,7 @@ function paint(root, make, now) {
     const list = root.querySelector(".lus"), top = list ? list.scrollTop : 0;
     root.innerHTML = html; shown.set(root, html);
     for (const e of root.querySelectorAll("[data-c]")) e.style.setProperty("--c", e.dataset.c);
+    if (root.id === "rep") afterReport(root);
     if (root.id) fitIn(root);
     const on = root.querySelector(".lu.on");       // 편성이 많으면 목록만 굴러간다 — 보던 자리와 고른 편성을 지킨다
     if (on) { on.parentNode.scrollTop = top; on.scrollIntoView({ block: "nearest" }); }
@@ -211,12 +212,17 @@ function draw() {
   const now = clockNow();
   if (view === "r") paint($("rally"), helperHtml, now);
   if (view === "j") { $("linkBox").hidden = !adding && lineups.length > 0; $("linkOff").hidden = !lineups.length; paint($("joinOut"), joinHtml, now); }
+  if (view === "p") paint($("rep"), reportHtml, now);
   if (pip) paint(pip.document.body, pipHtml, now);
   // 다른 탭을 보는 동안에도 카랠이 돌고 있으면 탭 이름에 남은 초를 적는다
   const hero = view === "r" ? null : heroOf(queueOf(st, now)), rt = view !== "r" && ui.asks.length ? "카랠 · 고르세요" : hero ? "카랠 · " + left(hero.wait) : "카랠";
   if ($("tabR").textContent !== rt) $("tabR").textContent = rt;
   $("tabR").classList.toggle("live", rt !== "카랠");
-  const on = note && now < note.until, text = on ? note.text : view === "r" ? "조 · 행군은 플래너에서 고칩니다" : view === "j" ? (lineups.length ? `넣어 둔 편성 ${lineups.length}개` : "") : "WOS 도우미 " + chrome.runtime.getManifest().version;
+  const pt = view !== "p" && rep.s === "read" ? "리포트 · 읽는 중" : view !== "p" && rep.s === "done" && !rep.seen ? "리포트 · 읽음" : "리포트";
+  if (view === "p" && rep.s === "done") rep.seen = true;
+  if ($("tabP").textContent !== pt) $("tabP").textContent = pt;
+  $("tabP").classList.toggle("live", pt !== "리포트");
+  const on = note && now < note.until, text = on ? note.text : view === "r" ? "조 · 행군은 플래너에서 고칩니다" : view === "j" ? (lineups.length ? `넣어 둔 편성 ${lineups.length}개` : "") : view === "p" ? (rep.s === "done" ? "다시 읽기: 게임 창에서 Ctrl+Shift+2" : "") : "WOS 도우미 " + chrome.runtime.getManifest().version;
   if ($("note").textContent !== text) $("note").textContent = text;
   $("note").classList.toggle("warn", !!on);
   const a = view === "j" ? answer() : null, href = view === "j" ? (a ? a.link : SITE) : SITE + "?tab=svs";
@@ -224,7 +230,7 @@ function draw() {
 }
 function tab(v) {
   view = v;
-  for (const [k, t, m] of [["r", "tabR", "rally"], ["j", "tabJ", "join"], ["s", "tabS", "settings"]]) { $(m).hidden = v !== k; $(t).classList.toggle("on", v === k); }
+  for (const [k, t, m] of [["r", "tabR", "rally"], ["j", "tabJ", "join"], ["p", "tabP", "rep"], ["s", "tabS", "settings"]]) { $(m).hidden = v !== k; $(t).classList.toggle("on", v === k); }
   if (v === "s") settings();
   draw();
 }
@@ -238,9 +244,10 @@ async function settings() {
   $("clock0").hidden = !set.clock;
   $("planNow").textContent = plan ? "지금: " + (readPlan(JSON.stringify(plan)).sum || "읽을 수 없음") : "없음";
   preview();
-  const c = (await chrome.commands.getAll()).find(x => x.name === "open"), k = c && c.shortcut;
-  $("key").innerHTML = k ? k.split("+").map(x => `<kbd>${esc(x)}</kbd>`).join(" + ") : "없음";
-  $("keyHint").hidden = !!k;
+  if (document.activeElement !== $("sim")) $("sim").value = set.sim || SIM;
+  const cs = await chrome.commands.getAll(), key = n => (cs.find(x => x.name === n) || {}).shortcut;
+  for (const [id, n] of [["key", "open"], ["key2", "report"]]) $(id).innerHTML = key(n) ? key(n).split("+").map(x => `<kbd>${esc(x)}</kbd>`).join(" + ") : "없음";
+  $("keyHint").hidden = !!(key("open") && key("report"));
 }
 function preview() {
   const text = $("planText").value, r = text ? readPlan(text) : null;
@@ -355,6 +362,7 @@ const DO = {
     catch (e) { chatFail = text; say("복사가 막힘 — 위의 글을 직접 복사하세요", 12); }
   },
   clock: (v, now) => { set.clock = st.clock = clockFrom(now); put({ set }); settings(); },
+  ...REP_DO,
   clock0: () => { set.clock = st.clock = 0; put({ set }); settings(); },
 };
 const KEEP = new Set(["foe", "pick", "late", "undo", "free", "own", "open", "unopen", "push"]);   // 진행 상태를 바꾸는 것 — 바로 저장한다
@@ -392,13 +400,20 @@ function tick() {
   rebuild(plan ? s.live : null);
   listen(document);
   $("planText").addEventListener("input", preview); $("linkText").addEventListener("input", linkPreview);
+  document.addEventListener("paste", pasteImage);
+  $("rep").addEventListener("input", e => { if (e.target.dataset.i) rep.cells[e.target.dataset.i].draft = e.target.value; });
+  $("rep").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.i) { e.preventDefault(); confirmCell(+e.target.dataset.i); } });
+  $("sim").addEventListener("change", e => { const v = e.target.value.trim(); if (v && !simOk(v)) { e.target.value = set.sim || SIM; return say("이 컴퓨터의 주소만 넣을 수 있습니다 (http://localhost…)"); } set.sim = v; put({ set }); });
   $("sound").addEventListener("change", e => { set.sound = e.target.checked; put({ set }); wake(); draw(); });
   tab("r");
-  if (location.hash === "#nogame") { say(NOGAME, 12); history.replaceState(null, "", location.pathname); }
+  const tag = location.hash;
+  if (tag) history.replaceState(null, "", location.pathname);
+  if (tag.startsWith("#nogame")) say(NOGAME, 12);
+  chrome.runtime.onMessage.addListener(m => { if (m.kind === "game") { follow(m.game); if (m.read) takeShot(m.read === "now"); } });
+  takeShot(tag.endsWith("read"));
   // 안쪽 크기를 380×640 으로 — 창 틀 두께는 화면 배율과 운영체제마다 다르다
   const w = await chrome.windows.getCurrent();
   if (w.type === "popup" && (innerWidth !== 380 || innerHeight !== 640) && innerWidth) await chrome.windows.update(w.id, { width: w.width + 380 - innerWidth, height: w.height + 640 - innerHeight });
-  chrome.runtime.onMessage.addListener(m => { if (m.kind === "game") follow(m.game); });
   setInterval(tick, 100); setInterval(track, 250);
   track(); tick();
 })();

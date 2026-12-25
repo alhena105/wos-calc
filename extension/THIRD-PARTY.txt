@@ -1,0 +1,10 @@
+리포트 읽기가 쓰는 남의 것 (tools/fetch-ocr.mjs 가 받아 ocr/ 에 놓는다 · 라이선스 전문도 거기 같이 있다)
+
+ONNX Runtime Web 1.31.1 — Microsoft — MIT
+  ocr/ort.wasm.min.js · ort-wasm-simd-threaded.mjs · ort-wasm-simd-threaded.wasm
+  LICENSE-onnxruntime.txt · NOTICES-onnxruntime.txt · https://github.com/microsoft/onnxruntime
+
+PP-OCRv4 mobile 글자 찾기 · PP-OCRv5 mobile 영문 읽기 모델 — PaddlePaddle — Apache License 2.0
+  ocr/det.onnx · ocr/rec.onnx (고치지 않음 · ONNX 로 바꾼 것은 RapidOCR 3.8.0)
+  LICENSE-PaddleOCR.txt · https://github.com/PaddlePaddle/PaddleOCR
+  LICENSE-RapidOCR.txt · https://github.com/RapidAI/RapidOCR

@@ -1,6 +1,7 @@
 // 브라우저 확장(extension/)의 시각 계산 · 배치 가져오기 · 창 자리 검사.
 // 기대값은 전부 손으로 셌다(집결 300초 + 행군). 엔진 함수로 기대값을 만들지 않는다.
 //   node test/ext-unit.mjs
+import {FILES as OCR} from "../tools/fetch-ocr.mjs";
 import {readFileSync, readdirSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {dirname, join} from "node:path";
@@ -16,8 +17,8 @@ const ok = (c, name, got) => { if (c) pass++; else { fails.push(name); console.l
 const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, a);
 
 const ctx = vm.createContext({console, URLSearchParams});
-const FILES = ["shim.js", "calc/svs-data.js", "calc/svs-engine.js", "calc/svs-order.js", "calc/data.js", "calc/engine.js", "calc/share.js", "place.js", "plan.js", "rally.js", "joiner.js"];
-vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,questionOf,answerOwn,freeOwn,busyOf,leftOut,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId};", ctx);
+const FILES = ["shim.js", "calc/svs-data.js", "calc/svs-engine.js", "calc/svs-order.js", "calc/data.js", "calc/engine.js", "calc/share.js", "place.js", "plan.js", "rally.js", "joiner.js", "report.js"];
+vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,questionOf,answerOwn,freeOwn,busyOf,leftOut,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId,rpFindTable,rpSpot,rpTroopSpot,rpNum,rpCount,rpJudge,rpOrderOk,RP_ROWS,RP_MIN_PITCH};", ctx);
 const E = ctx.E;
 
 // 지어낸 배치 — 상대 A 55초 → 1조(43 · 39 · 48) · 상대 B 52초 → 2조(41 · 36) · 상대 C 38초 → 없음 · 간격 2 · 연집 1
@@ -260,6 +261,40 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   eq(await run([app(1), nor(2)], 1, null), [1, null].map((v, i) => i ? undefined : v), "단축키 — 앱 창을 찾는다"); eq(await run([app(1), app(3)], 3, 1), [1, 1], "버튼 — 누른 창"); eq(await run([app(1), app(3)], 3, null, 1), [1, 1], "앱 창이 둘이면 전에 버튼을 누른 창");
   eq(await run([app(1), nor(2)], 1, null, 2), [1, 2], "앱 창이 있으면 보통 창보다 먼저"); eq(await run([nor(2)], null, null, 2), [2, 2], "앱 창이 없으면 버튼을 누른 보통 창"); eq(await run([nor(2)], null, null), [null, undefined], "모르면 모른다고 한다");
 }
+// ── 리포트: 표 찾기 (지어낸 상자) ──
+{
+  // 실제 그림의 비율: 줄 간격 P, 값은 가운데에서 ±3.18P, 병력 수는 첫 줄의 2.16P 위
+  const boxes = (o = {}) => { const P = o.P || 90, cx = o.cx || 1900, y0 = o.y0 || 600, out = [], add = (x, y, w, h, n) => out.push({x1: x - w / 2, x2: x + w / 2, y1: y - h / 2, y2: y + h / 2, n});
+    for (let r = o.from || 0; r < (o.to || 12); r++) for (const c of [0, 1, 2]) if (!(o.hide || []).includes(r + ":" + c)) add(cx + (c - 1) * 3.18 * P + (o.jit || 0) * ((r * 7 + c * 3) % 5 - 2), y0 + r * P + (o.jit || 0) * ((r * 5 + c) % 5 - 2), c === 1 ? 1.9 * P : 1.75 * P, .42 * P, r + ":" + c);
+    if (!o.noTroop) [-4.83, -3.15, -1.45, 1.48, 3.17, 4.86].forEach((x, i) => { if (i !== o.gap) add(cx + x * P, y0 - 2.16 * P, P, .3 * P, "t" + i); });
+    for (let i = 0; i < (o.noise || 0); i++) add((i * 733) % 3800, (i * 389) % 2000, 60 + i * 13 % 200, 20 + i * 7 % 60, "x" + i);
+    return out; };
+  const names = t => t.cells && t.cells.map(l => l.map(b => b ? b.n : "-").join(" "));
+  const full = Array.from({length: 12}, (_, r) => [0, 1, 2].map(c => r + ":" + c).join(" "));
+  for (const [n, o] of [["보통", {}], ["작은 그림", {P: 37, cx: 700, y0: 250}], ["흔들린 상자", {jit: 5}], ["둘레에 다른 글자", {noise: 60}], ["병력 없음", {noTroop: 1}]]) { const t = E.rpFindTable(boxes(o)); eq(names(t), full, "표 찾기 — " + n); ok(Math.abs(t.p - (o.P || 90)) < 1 && Math.abs(t.half - 3.18 * (o.P || 90)) < 4, "줄 간격 — " + n, [t.p, t.half]); }
+  eq(E.rpFindTable(boxes({gap: 2})).troops.map(b => b ? b.n : null), ["t0", "t1", null, "t3", "t4", "t5"], "없는 병종은 빈칸 · 남의 자리로 밀리지 않는다");
+  const hid = E.rpFindTable(boxes({hide: ["3:0", "7:2", "9:1"]})); eq([names(hid)[3], names(hid)[7], names(hid)[9]], ["- 3:1 3:2", "7:0 7:1 -", "9:0 - 9:2"], "가려진 칸은 비워 둔다");
+  const edge = E.rpFindTable(boxes({hide: ["0:0", "11:2"]})); eq(edge.why ? edge : [names(edge)[0], names(edge)[11], edge.troops.length], ["- 0:1 0:2", "11:0 11:1 -", 6], "첫 줄 · 끝 줄의 값이 가려져도 열두 줄을 센다");
+  const sp = E.rpSpot(hid, 3, -1); ok(sp.x1 < 1900 - 3.18 * 90 && sp.x2 > 1900 - 3.18 * 90 && sp.y1 < 870 && sp.y2 > 870, "빠진 칸의 자리", sp);
+  eq([E.rpFindTable(boxes({to: 8})), E.rpFindTable(boxes({from: 4}))].map(t => [t.why, t.rows]), [["part", 8], ["part", 8]], "줄이 모자라면 몇 줄인지 말한다"); eq(E.rpFindTable(boxes({to: 14})).why, "none", "열두 줄보다 길면 다른 표다");
+  eq([[], boxes({to: 4}), boxes({noise: 80}).filter(b => b.n[0] === "x")].map(b => E.rpFindTable(b).why), ["none", "none", "none"], "표가 없는 화면");
+}
+// ── 리포트: 값 · 확인할 칸 ──
+{
+  eq(["+1234.5%", "+ 98.7 %", "1234.5%", "+1234.5", "+12345.6%", "+1,234.5%", "+1234.56%", "+1234%", "-12.3%", "+12O.4%", ""].map(E.rpNum), [1234.5, 98.7, null, null, null, null, null, null, null, null, null], "값의 꼴이 다르면 못 읽은 것이다");
+  eq(["123,456", "1.234.567", "999", "0", "12,34", "1234", "12a"].map(E.rpCount), [123456, 1234567, 999, 0, null, null, null], "병력 수의 꼴");
+  const mk = f => { const R = []; for (let i = 0; i < 24; i++) { const v = i % 2 ? 100.5 : 200.5; R.push({a: {t: `+${v}%`, c: .99}, b: {t: `+${v}%`, c: .99}, hue: i % 2 ? "r" : "g"}); } f && f(R); return E.rpJudge(R); }, why = r => r.map((c, i) => c.why && i + c.why).filter(Boolean);
+  eq(why(mk()), [], "두 번 같게 읽고 색도 맞으면 통과"); eq(why(mk(R => { R[3].b.t = "+108.5%"; })), ["3differ"], "두 번 읽은 값이 다르다"); eq(why(mk(R => { R[3].a.t = "+1OO.5%"; })), ["3differ"], "한 번만 읽혔다");
+  const un = mk(R => { R[5].a = null; R[5].b.t = "+%"; }); eq([why(un), un[5].v], [["5unread"], null], "못 읽은 칸은 값이 없다"); eq(why(mk(R => { R[8].a.c = .79; })), ["8faint"], "흐린 글자"); eq(why(mk(R => { R[8].a.c = R[8].b.c = .8; })), [], "문턱은 0.8");
+  eq(why(mk(R => { R[2].hue = "r"; R[3].hue = "g"; })), ["2color", "3color"], "색이 뒤집힌 줄은 둘 다"); eq(why(mk(R => { R[2].hue = ""; })), ["2color", "3color"], "색을 모르면 확인");
+  eq(why(mk(R => { R[2].a.t = R[2].b.t = "+20.5%"; })), ["2color", "3color"], "두 번 똑같이 잘못 읽어도 높고 낮음이 뒤집히면 색에서 걸린다"); eq(why(mk(R => { R[2].a.t = R[2].b.t = "+100.5%"; R[2].hue = "r"; })), [], "같은 값 · 같은 색");
+  const nm = i => "x" + (i % 4 === 3 ? " HP" : " ATK"); ok(E.rpOrderOk(Array.from({length: 12}, (_, i) => nm(i))) && !E.rpOrderOk(Array.from({length: 12}, (_, i) => nm(i + 1))) && !E.rpOrderOk(Array.from({length: 11}, (_, i) => nm(i))), "HP 가 4 · 8 · 12번째 줄이 아니면 순서를 믿지 않는다");
+  eq([E.RP_ROWS.length, E.RP_ROWS[0], E.RP_ROWS[11]], [12, {t: "방패병", s: "공격력"}, {t: "궁병", s: "HP"}], "줄 이름");
+  // 시뮬레이터 주소는 이 컴퓨터만
+  const simOk = vm.runInContext("(" + /const simOk = (.*);/.exec(read("reader.js"))[1] + ")", ctx); eq(["http://localhost:3000/ko", "http://127.0.0.1:81/ko", "https://example.com/ko", "http://localhost.example.com/ko", "http://localhost:3000@example.com/", "javascript:alert(1)"].map(simOk), [true, true, false, false, false, false], "시뮬레이터 주소는 이 컴퓨터만 받는다");
+  const all = ["reader.js", "report.js", "ocr-worker.js", "background.js", "helper.js", "helper.html"].map(read).join("\n"); ok(!/능력치 보너스/.test(all) && /속성 버프/.test(all), "표 이름은 속성 버프"); ok(!/executeScript|XMLHttpRequest|WebSocket|sendBeacon|clipboard\.read/.test(all), "넣는 코드 · 통신 · 클립보드 읽기 없음");
+  ok([...all.matchAll(/https?:\/\/[^"'`\s)<]+/g)].every(x => /^http:\/\/localhost:3000\/ko|^https:\/\/alhena105\.github\.io\/wos-calc\//.test(x[0]) || x[0] === 'http://localhost…'), "적힌 주소는 내 컴퓨터와 우리 사이트뿐");
+}
 // ── 조이너: 링크 읽기 ──
 const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jeronimo,mia,bradley&w=10,10,10&r=48,4,48&g=8";
 {
@@ -311,10 +346,14 @@ const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jero
 }
 // ── 권한과 약속 ──
 {
-  const m = JSON.parse(read("manifest.json")); eq(m.permissions, ["storage"], "권한은 storage 하나"); ok(!["host_permissions", "optional_permissions", "optional_host_permissions", "content_scripts", "web_accessible_resources", "externally_connectable"].some(k => k in m), "사이트 권한 · 넣는 코드 없음"); ok(/connect-src 'none'/.test(m.content_security_policy.extension_pages), "통신 막음");
+  const m = JSON.parse(read("manifest.json")); eq(m.permissions, ["storage", "activeTab"], "권한은 storage · activeTab 둘"); ok(!["host_permissions", "optional_permissions", "optional_host_permissions", "content_scripts", "web_accessible_resources", "externally_connectable"].some(k => k in m), "사이트 권한 · 넣는 코드 없음"); eq(m.content_security_policy, {extension_pages: "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"}, "통신은 확장 자신의 파일만 · 늘어난 것은 WASM 하나");
+  eq([m.commands.report.suggested_key.default, !!m.commands.report.global], ["Ctrl+Shift+2", false], "리포트 단축키는 브라우저 안에서만");
   const code = readdirSync(X).filter(f => /\.(js|html)$/.test(f)).map(read).join("\n");
-  ok(!/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|chrome\.scripting|captureVisibleTab|executeScript|playwos|\.(url|title)\b(?!\s*=)/.test(code), "통신 · 화면 읽기 · 주소 읽기 코드가 없다", (code.match(/.{20}\.(url|title)\b(?!\s*=).{20}/) || [])[0]);
-  eq(stale(), [], "extension/calc 가 src 와 같다"); ok(!/리포트/.test(read("helper.html") + read("helper.js")), "아직 안 만든 기능의 탭이 없다");
+  ok(!/XMLHttpRequest|WebSocket|sendBeacon|EventSource|chrome\.scripting|executeScript|playwos|\.(url|title)\b(?!\s*=)/.test(code), "통신 · 주소 읽기 코드가 없다", (code.match(/.{20}\.(url|title)\b(?!\s*=).{20}/) || [])[0]);
+  eq(code.match(/\bfetch\([^)]*/g), ['fetch("ocr/" + f'], "가져오기는 폴더 안의 인식 파일뿐"); eq([(code.match(/captureVisibleTab/g) || []).length, /captureVisibleTab/.test(read("background.js"))], [1, true], "화면을 찍는 곳은 한 곳");
+  eq((read("background.js").match(/\bshoot\(tab, (true|false)\)/g) || []).length, 2, "찍는 때는 버튼과 단축키 둘뿐");
+  eq(stale(), [], "extension/calc 가 src 와 같다");
+  ok(/^extension\/ocr\/$/m.test(readFileSync(join(X, "..", ".gitignore"), "utf8")) && Object.values(OCR).every(f => /^[0-9a-f]{64}$/.test(f.sha) && (f.npm || /\/v\d+\.\d+\.\d+\//.test(f.url))), "인식 파일은 저장소에 안 올리고 버전 · 해시를 고정한다"); ok(Object.keys(OCR).filter(f => /^LICENSE|^NOTICE/.test(f)).every(f => read("THIRD-PARTY.txt").includes(f)), "라이선스 안내");
   ok(!/점검용/.test(read("README.md") + read("helper.html")), "설명서와 화면이 배포하지 않는 확장을 지우라고 하지 않는다");
 }
 console.log(`\n${"=".repeat(62)}\n통과 ${pass} · 실패 ${fails.length}`); if (fails.length) process.exit(1);

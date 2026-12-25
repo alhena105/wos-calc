@@ -134,8 +134,10 @@ src/
   render.js        편성 출력 HTML(랠리·수성 render · 솔로 renderSolo) + 프리셋/합계 경고 + 편성 저장·이전 편성(localStorage) + 공유(채팅용 복사 · 편성 링크) + 보유 영웅 풀(localStorage) + 모바일 하단 바 + init IIFE
   svs-render.js    SvS 탭 렌더 — SVG 지도 · 선택 패널 · 트래커 · 카운터 가능 표 · 명단 · 100ms 틱 · 저장(localStorage) · JSON 입출력
   gear-render.js   장비 탭 렌더 + **탭 전환(세 탭 공용 — gearShowTab)** + JSON 입출력 + 닫는 script/body/html 태그
-extension/         브라우저 확장 「WOS 도우미」(카랠 · 조이너) — 폴더째로 로드한다. 권한은 storage 하나 · 게임 페이지 무접촉 · 네트워크 0
+extension/         브라우저 확장 「WOS 도우미」(카랠 · 조이너 · 리포트) — 폴더째로 로드한다. 권한은 storage · activeTab(누른 순간 화면 한 장) · 게임 페이지 무접촉 · 네트워크 0
                    calc/ 는 src 의 svs-data · svs-engine · svs-order · data · engine · share 사본이다. 직접 고치지 말고 tools/build-extension.mjs 로 다시 만든다
+                   report.js 속성 버프 표 찾기 · 확인할 칸(순수) / ocr-worker.js 글자 인식(다른 스레드) / reader.js 리포트 탭
+                   ocr/ 는 .gitignore 다(27MB) — tools/fetch-ocr.mjs 가 고정한 버전 · 해시로 받는다
                    place.js 게임 창 찾기 · 창 자리 / plan.js 가져오기 / rally.js 진행(순수) / joiner.js 편성 링크 읽기 · 목록 · 답(순수) / helper.js 화면
 test/
   fixtures.mjs     가이드 카운터표 — 편성 쪽 정답지 (랠리 11점 + 그것을 뒤집은 수비 11점)
@@ -183,6 +185,8 @@ node test/gear-unit.mjs  # 장비. 빠름. 커밋 전 항상
 node test/svs-unit.mjs   # SvS 탭. 빠름. 커밋 전 항상
 node tools/build-extension.mjs   # src 의 계산을 extension/calc/ 로 복사 (--check 는 대조만). svs-data · svs-engine · svs-order · data · engine · share 를 고쳤으면 항상
 node test/ext-unit.mjs   # 확장. 빠름. 커밋 전 항상
+node tools/fetch-ocr.mjs  # 리포트 읽기의 글자 인식 파일을 extension/ocr/ 에 받는다 (--check 는 대조만). 커밋하지 않는다
+node test/ext-report.mjs # 리포트 읽기를 브라우저에서 지어낸 그림으로. Playwright 나 extension/ocr/ 가 없으면 건너뛴다. 진짜 캡처 · 그 숫자를 저장소에 넣지 말 것
 node test/browser.mjs    # Playwright 필요. 없으면 실패가 아니라 건너뛴다(exit 0)
 node test/sheet-report.mjs  # 시트 대조 리포트(평균 겹침 + 원인 태그 집계). 실패로 만들지 않는다
 node tools/sim/05-solo.mjs  # 솔로 점수 독립 대조 (불의 수정 0·5·8 × 450판 = 1,350판 · 423만 행 · 1위 불일치 0 이어야 한다 · ~16초 · --all-fc 면 0~8)

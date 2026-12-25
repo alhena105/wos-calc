@@ -1,17 +1,18 @@
 {
   "manifest_version": 3,
   "name": "WOS 도우미",
-  "version": "0.2.2",
-  "description": "카랠 여는 순서를 게임 위 작은 창에서 세고, 넣어 둔 편성의 조이너를 보여 줍니다. 게임 페이지에 아무것도 넣지 않고 밖으로 아무것도 보내지 않습니다.",
+  "version": "0.3.0",
+  "description": "카랠 여는 순서를 세고, 조이너를 보여 주고, 누른 순간의 전투 리포트를 표로 읽습니다. 게임 페이지에 아무것도 넣지 않고 밖으로 아무것도 보내지 않습니다.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage"],
+  "permissions": ["storage", "activeTab"],
   "icons": { "16": "icon.png", "48": "icon.png", "128": "icon.png" },
   "action": { "default_title": "WOS 도우미 열기" },
   "background": { "service_worker": "background.js" },
   "commands": {
-    "open": { "suggested_key": { "default": "Ctrl+Shift+1" }, "description": "도우미 열기", "global": true }
+    "open": { "suggested_key": { "default": "Ctrl+Shift+1" }, "description": "도우미 열기", "global": true },
+    "report": { "suggested_key": { "default": "Ctrl+Shift+2" }, "description": "리포트 읽기 (게임 창에서)" }
   },
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    "extension_pages": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
   }
 }

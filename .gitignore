@@ -11,3 +11,6 @@ tools/sim/out/
 
 # 작업 지시서 원본 — 로컬 참고용이라 저장소에 올리지 않는다(내용은 CLAUDE.md 「버킷 엔진」 절이 정리한다)
 BUCKET-ENGINE-PROMPT.md
+
+# 확장의 글자 인식 모델 · 실행 파일(약 28MB) — tools/fetch-ocr.mjs 가 받는다
+extension/ocr/
