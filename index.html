@@ -823,7 +823,7 @@ var STR={
  srcData:['데이터 출처: <a href="https://wosheroes.com/">wosheroes</a> · <a href="https://www.whiteoutsurvival-community.com/">whiteoutsurvival-community</a> · <a href="https://www.whiteoutsurvival.wiki/">whiteoutsurvival.wiki</a> (2026-08-15 수집 · Gen14~17 2026-08-22 보강 · Gen 18 과 원정 스탯 2026-11-17 위키) · 영웅 초상: <a href="https://www.whiteoutsurvival.wiki/">whiteoutsurvival.wiki</a> (© Century Games)',
    'Data: <a href="https://wosheroes.com/">wosheroes</a> · <a href="https://www.whiteoutsurvival-community.com/">whiteoutsurvival-community</a> · <a href="https://www.whiteoutsurvival.wiki/">whiteoutsurvival.wiki</a> (collected 2026-08-15; Gen 14-17 added 2026-08-22; Gen 18 and expedition stats from the wiki, 2026-11-17) · Hero portraits: <a href="https://www.whiteoutsurvival.wiki/">whiteoutsurvival.wiki</a> (© Century Games)'],
  // assumpSolo 의 {{sk}} 자리 — 엔진 상수 SOLO_SKILL 이 비었는지에 따라 하나를 고른다(applyStatic)
- assumpSoloSk:["스킬 데미지 · 특정 병종 상대 피해를 계수로 넣습니다(일반공격 모드에만 — 공성·수성 계산은 그대로 뺍니다).","counts skill damage and damage vs a troop type as a coefficient (solo march only — rally and defense still leave them out)."],
+ assumpSoloSk:["스킬 데미지(추가 타격 — 여럿이면 서로 더함) · 특정 병종 상대 피해를 계수로 넣습니다(일반공격 모드에만 — 공성·수성 계산은 그대로 뺍니다).","counts skill damage (extra hits, added together) and damage vs a troop type as a coefficient (solo march only — rally and defense still leave them out)."],
  assumpSoloNoSk:["스킬 데미지는 점수에 넣지 않습니다.","leaves skill damage out of the score."],
  srcModel:['계산 모델: <a href="https://blog.astris.kr/posts/f7a87706-3c2f-40c0-b282-d77a311ab4e3">랠리 편성 × 조이너 스킬 × 데미지 공식 통합 해설</a> · 확률/주기 스킬은 기대값으로 환산한 근사치입니다.',
    'Model: <a href="https://blog.astris.kr/posts/adb04f46-d525-46a6-810c-940b72f26c77">Rally Comps × Joiner Skills × the Damage Formula</a> · chance and periodic skills are expected-value approximations.'],
@@ -1055,7 +1055,8 @@ const HEROES = [
 {id:"norah",s:1,stack:1,kr:"노라",en:"Norah",cls:"lancer",gen:5,rar:"leg",
  exp:[{n:"Combined Arms",slot:"X",k:"dmg",v:.15,tgt:"inf+mar",bk:"A",also:{slot:"X",k:"sur",v:.15,tgt:"inf+mar",bk:"D",unsure:1},t:"보병·궁병 받피 −15% & 피해량 +15%",te:"infantry & marksmen: damage taken −15% and damage +15%"},
       {n:"Sneak Strike",slot:"SKILL",k:"dmg",v:.20,tgt:"lancer",t:"창병 20% 확률 추가피해 +100%",te:"lancers, 20% chance: +100% extra damage"},
-      {n:"Momentum",slot:"A",v:.25,p:"창병 5공격마다",pe:"lancers, every 5th attack",t:"피해량 +25% & 받피 −25% (2턴)",te:"damage +25% & damage taken −25% (2 turns)",also:{slot:"D",v:.25}}],
+      // 시간 평균 .25 × 2턴/5공격 = .10 (2026-12-25 소유자 결정 — 행크 Flying Sparks 와 같은 환산)
+      {n:"Momentum",slot:"A",v:.10,p:"창병 5공격마다 2턴",pe:"2 turns per 5 lancer attacks",t:"창병 5공격마다 2턴 전 부대 피해량 +25% & 받피 −25% (시간 평균 각 10%로 계산)",te:"every 5 lancer attacks: all troops damage +25% & damage taken −25% for 2 turns (scored as a 10% time average each)",also:{slot:"D",v:.10}}],
  w:{side:"defender",stat:"Defense",name:"True Grit"}},
 {id:"gwen",kr:"그웬",en:"Gwen",cls:"marksman",gen:5,rar:"leg",
  exp:[{n:"Eagle Vision",slot:"G",v:.25,partial:1,t:"적 받는 피해 +25% (일부 공격에만 → GWEN_EFF 감쇄)",te:"enemy damage taken +25% (only some attacks → scaled by GWEN_EFF)"},
@@ -1107,7 +1108,8 @@ const HEROES = [
  w:{side:"defender",stat:"Defense",name:"Indestructible City"}},
 {id:"sonya",kr:"소냐",en:"Sonya",cls:"lancer",gen:8,rar:"leg",
  exp:[{n:"Treasure Hunter",slot:"A",v:.20,t:"전 부대 피해량 +20%",te:"all troops damage +20%"},
-      {n:"Bounty Temptation",slot:"B",v:.25,p:"2공격마다",pe:"every 2nd attack",t:"창병 피해 +75% & 전 부대 공격력 +25%(1턴)",te:"lancer damage +75% & all troops attack +25% (1 turn)"},
+      // 전 부대 공격력 몫의 시간 평균 .25 × 1턴/2공격 = .125 (2026-12-25 소유자 결정). 창병 피해 +75% 몫은 전처럼 점수에 없다
+      {n:"Bounty Temptation",slot:"B",v:.125,p:"창병 2공격마다 1턴",pe:"1 turn per 2 lancer attacks",t:"창병 2공격마다 창병 피해 +75% & 전 부대 공격력 +25%(1턴) (공격력 몫만 시간 평균 12.5%로 계산)",te:"every 2 lancer attacks: lancer damage +75% & all troops attack +25% for 1 turn (only the attack part is scored, as a 12.5% time average)"},
       {n:"Torrential Impact",slot:"SKILL",k:"dmg",v:.50,tgt:"lancer",t:"창병 5턴마다 250% 피해 + 기절",te:"lancers, every 5 turns: 250% damage + stun"}],
  w:{side:"defender",stat:"Lethality",name:"Vortex Turret"}},
 {id:"hendrik",s:1,kr:"헨드릭",en:"Hendrik",cls:"marksman",gen:8,rar:"leg",
@@ -1151,7 +1153,8 @@ const HEROES = [
 {id:"eleonora",kr:"엘레오노라",en:"Eleonora",cls:"infantry",gen:11,rar:"leg",
  exp:[{n:"Scorching Sun",slot:"C",v:.25,t:"전 부대 체력 +25%",te:"all troops health +25%"},
       {n:"Solaris Nexus",slot:"X",k:"sur",v:.10,tgt:"infantry",bk:"D",also:{slot:"X",k:"dmg",v:.10,tgt:"marksman",bk:"A"},t:"보병 받피 −10% / 궁병 피해량 +10%",te:"infantry damage taken −10% / marksman damage +10%"},
-      {n:"Soaring Flame",slot:"A",v:.25,p:"보병 5공격마다",pe:"infantry, every 5th attack",t:"피해량 +25% & 받피 −25% (2턴)",te:"damage +25% & damage taken −25% (2 turns)",also:{slot:"D",v:.25}}],
+      // 노라 Momentum 과 같은 문구라 같은 환산(.10/.10)을 쓴다 — 이 스킬을 따로 재지는 않았다 (2026-12-25 소유자 결정)
+      {n:"Soaring Flame",slot:"A",v:.10,p:"보병 5공격마다 2턴",pe:"2 turns per 5 infantry attacks",t:"보병 5공격마다 2턴 전 부대 피해량 +25% & 받피 −25% (시간 평균 각 10%로 계산)",te:"every 5 infantry attacks: all troops damage +25% & damage taken −25% for 2 turns (scored as a 10% time average each)",also:{slot:"D",v:.10}}],
  w:{side:"defender",stat:"Health",name:"Last Fortress"}},
 {id:"lloyd",kr:"로이드",en:"Lloyd",cls:"lancer",gen:11,rar:"leg",
  exp:[{n:"Bird Invasion",slot:"I",v:.20,t:"적 전 부대 파괴력 −20%",te:"all enemy troops lethality −20%"},
@@ -1958,11 +1961,13 @@ function chanceEV(items){
  let miss=1,ev=0;ls.forEach(x=>{const f=Math.pow(1-x.p,x.n);ev+=x.m*(1-f)*miss;miss*=f;});
  return ev;}
 function scoreAtoms(list){
- const det={},ch={},fr={};let s=1;
+ const det={},ch={},fr={};let s=1,hit=0;
  list.forEach(a=>{if(a.t==="det")det[a.sl]=(det[a.sl]||0)+a.v;
   else if(a.t==="ch")(ch[a.sl]||(ch[a.sl]=[])).push(a);
   else if(a.t==="free"){const x=fr[a.key]||(fr[a.key]={v:a.v,n:0});x.n++;}
+  else if(a.t==="hit")hit+=a.v;
   else if(a.t==="two")s*=a.f;});
+ s*=1+hit;   // 추가 타격은 서로 더한다 — 솔로(soloAtoms)만 이 원자를 만든다. 랠리·조이너에는 없다
  const b={};
  ORDER.forEach(sl=>{const v=1+(det[sl]||0)+chanceEV(ch[sl]);b[sl]=v;s*=DEF_B.indexOf(sl)>=0?Math.pow(v,W_DEF):v;});
  Object.keys(fr).forEach(k=>{s*=1+fr[k].n*fr[k].v;});
@@ -2226,9 +2231,13 @@ const SOLO_LH=.75;                    // 파괴력·체력 기본 = 공격·방�
 // 솔로 점수에만 버킷 없는 계수로 넣는 버킷 (설계 N1 — 2026-11-17 사용자 결정: 솔로 점수에만 넣는다). 랠리 화면은 이 둘을 배율에서 뺐다(2026-11-10) —
 // 조이너 비교에서는 리더 스킬이 약분돼 대가가 없었지만, 솔로는 리더 셋끼리 비교하는 계산이라 빼면 그 스킬을 가진 영웅이 통째로 불리해진다.
 // []로 비우면 랠리와 같은 잣대(배율 제외)로 돌아간다 — unit.mjs 가 이 값을 읽어 기대값을 고른다.
-// ⚠ 서로 다른 영웅의 스킬이라도 데이터가 글자까지 같으면(필리 Dosage Boost = 헥터 Blitz 등) 같은 자리로 묶여 더해진다(1+2v) — 같은 버킷 합연산과 같은 꼴이다.
+// 스킬 데미지(SKILL · 추가 타격)는 **서로 더해** 계수 하나 1 + Σ(값 × 대상 병종 딜 지분) 로 곱한다 (2026-12-25 소유자 결정 — 타격마다 따로 들어가는 피해라 다른 추가 타격을 키우지 않는다).
+// 특정 병종 상대(VSTROOP · 브레들리 S2 등)는 추가 타격이 아니라 피해를 키우는 값이라 저마다 곱한다.
+// ⚠ VSTROOP 은 서로 다른 영웅의 스킬이라도 데이터가 글자까지 같으면(브레들리 = 가로얼) 같은 자리로 묶여 더해진다(1+2v).
 const SOLO_SKILL=["SKILL","VSTROOP"];
 const SOLO_TOP=5;
+// 버킷에 든 값의 % 글자 — 반 단위(12.5%)는 그대로, 지분으로 환산된 값(48.6…%)은 전처럼 정수로. 12.5 를 13 으로 적으면 쓰는 값과 어긋난다
+const pc1=v=>{const x=v*100,h=Math.round(x*2)/2;return Math.abs(x-h)<1e-6?String(h):x.toFixed(0);};
 const SOLO_CLS=["infantry","lancer","marksman"];
 const soloMaxGen=()=>Math.max.apply(null,HEROES.map(h=>h.gen||0));
 // 위키 원정 스탯 — [영웅 공격력·방어력 %, 전무 파괴력·HP %]. 전무가 없는 영웅(에픽)은 둘째가 null.
@@ -2241,7 +2250,9 @@ function soloAtoms(h,e,r){
  if(soloTrigDead(h,e,r))return [];
  const out=atoms(e,r);
  [e].concat(e.also?[e.also]:[]).forEach((q,i)=>{
-  if(SOLO_SKILL.indexOf(q.slot)>=0&&q.v!=null&&!q.off)out.push({t:"free",key:sig(e)+"#s"+i,v:q.v*(q.tgt?dmgShare(q.tgt,r):1)});});
+  if(SOLO_SKILL.indexOf(q.slot)>=0&&q.v!=null&&!q.off){
+   const v=q.v*(q.tgt?dmgShare(q.tgt,r):1);
+   out.push(q.slot==="SKILL"?{t:"hit",v:v}:{t:"free",key:sig(e)+"#s"+i,v:v});}});
  return out;}
 // 한 병종의 스탯 배율 — 기본 스탯 b 위에 영웅 a · 전무 g 를 **더한** 뒤의 비(공격×파괴력 = 방어×체력 꼴).
 function soloF(h,base){const b=base/100,bl=b*SOLO_LH,w=h?wikiStat(h):[0,0];
@@ -2362,12 +2373,13 @@ function soloCalc(picks,r,gcap){
   const sc=soloScore(hs,r,base,fc),full=hs.every(Boolean);
   const k=full?all.findIndex(x=>x.ids[0]===ids[0]&&x.ids[1]===ids[1]&&x.ids[2]===ids[2]):-1;
   // 리더 칸에 서버 세대보다 높은 영웅이 있으면 표에 없다 → 순위 대신 점수만
-  const src={};ORDER.forEach(s=>{src[s]=[];});const xs=[];
+  const src={};ORDER.forEach(s=>{src[s]=[];});const xs=[],hits=[];let hitF=1;
   hs.forEach(h=>{if(h)h.exp.forEach(e=>soloAtoms(h,e,r).forEach(a=>{
-   if(a.t==="det")src[a.sl].push(HN(h)+" "+e.n+" +"+(a.v*100).toFixed(0)+"%");
+   if(a.t==="det")src[a.sl].push(HN(h)+" "+e.n+" +"+pc1(a.v)+"%");
    else if(a.t==="ch")src[a.sl].push(HN(h)+" "+e.n+" "+(a.p*100).toFixed(0)+"%×"+(a.m*100).toFixed(0)+"%");
+   else if(a.t==="hit"){hits.push(HN(h)+" "+e.n+" +"+(a.v*100).toFixed(1)+"%");hitF+=a.v;}
    else if(a.t==="free")xs.push(HN(h)+" "+e.n+" ×"+(1+a.v).toFixed(3));}));});
-  mine={hs:hs,ids:ids,sc:sc,full:full,rank:k>=0?k+1:null,n:all.length,src:src,xs:xs,life:hs.filter(Boolean).map(h=>soloLife(h,r))};
+  mine={hs:hs,ids:ids,sc:sc,full:full,rank:k>=0?k+1:null,n:all.length,src:src,xs:xs,hits:hits,hitF:hitF,life:hs.filter(Boolean).map(h=>soloLife(h,r))};
  }
  const bi=SOLO_BASES.indexOf(base);   // BASE_FLIP · NEWEST 는 같은 불의 수정 레벨에서 잰다
  const flips=[bi-1,bi+1].filter(i=>i>=0&&i<SOLO_BASES.length).map(i=>({base:SOLO_BASES[i],ids:soloRank(tb,r,SOLO_BASES[i],fc)[0].ids}))
@@ -2517,7 +2529,7 @@ function calc(){
     if(q.slot==="X"){const[st,lbl,v]=tgtStat(q.tgt,r);cls.push({hero,e:q===e?e:Object.assign({},e,q,{off:q.off||0}),st,lbl,v});}});
    const at=atoms(e,r);
    at.forEach(a=>{
-    if(a.t==="det")src[a.sl].push(HN(hero)+" "+e.n+" +"+(a.v*100).toFixed(0)+"%"+
+    if(a.t==="det")src[a.sl].push(HN(hero)+" "+e.n+" +"+pc1(a.v)+"%"+
       (a.x?L(" (병종 지분 환산)"," (class share)"):a.an?L(" (일반공격 비중 "+(NA_SHARE*100)+"% 환산)"," (normal-attack share "+(NA_SHARE*100)+"%)"):""));
     else if(a.t==="ch")src[a.sl].push(HN(hero)+" "+e.n+" "+(a.p*100).toFixed(0)+"%×"+(a.m*100).toFixed(0)+"%"+
       (a.n>1?L(" (병종 "+a.n+"회 판정)"," ("+a.n+" rolls, one per troop type)"):"")+L(" — 확률형"," — chance"));});
@@ -3926,10 +3938,11 @@ function renderSolo(d){
   const b=mine.sc.b,chip=sl=>'<span class="pill'+(b[sl]>1?" on":" empty")+'" title="'+esc(mine.src[sl].join(" / ")||L("비어 있음","empty"))+'">'+sl+" "+SLOTS[sl].n+" <b>"+b[sl].toFixed(2)+"</b></span>";
   o+='<div class="callout co-key" id="bmap"><h3>'+L("🪣 버킷 점유 맵 — 내 조합 9스킬","🪣 Bucket map — my lineup's nine skills")+"</h3>"+
    "<p><b>"+L("공격","Offense")+"</b> "+ATK_B.map(chip).join("")+"</p><p><b>"+L("방어","Defense")+"</b> "+DEF_B.map(chip).join("")+"</p>"+
+   (mine.hits.length?'<p data-k="hits"><b>'+L("추가 타격 — 서로 더함","Extra hits — added together")+"</b> "+mine.hits.map(x=>'<span class="pill on">'+esc(x)+"</span>").join("")+" = <b>×"+mine.hitF.toFixed(3)+"</b></p>":"")+
    (mine.xs.length?"<p><b>"+L("버킷 없는 계수","Unbucketed factors")+"</b> "+mine.xs.map(x=>'<span class="pill on">'+esc(x)+"</span>").join("")+"</p>":"")+
    '<p class="cap">'+L("같은 버킷은 더하고 다른 버킷은 곱합니다(버킷 값 = 1 + Σ%). ","Same bucket adds, different buckets multiply (bucket = 1 + Σ%). ")+
-    (SOLO_SKILL.length?L("일반공격 모드에서만 스킬 데미지 · 특정 병종 상대 피해도 <b>버킷 없는 계수</b>(1 + 값 × 대상 병종 딜 지분)로 곱합니다(공성·수성 계산은 그대로 뺍니다) — 리더 셋끼리 비교하는 계산이라 빼면 그 스킬을 가진 영웅이 통째로 불리해지기 때문입니다.",
-    "Only in solo-march mode do skill damage and damage vs a troop type count, as <b>unbucketed factors</b> (1 + value × target damage share; rally and defense still leave them out) — this compares leader trios with each other, so leaving them out would penalise those heroes wholesale.")
+    (SOLO_SKILL.length?L("일반공격 모드에서만 스킬 데미지 · 특정 병종 상대 피해도 점수에 넣습니다(공성·수성 계산은 그대로 뺍니다). 스킬 데미지(추가 타격)는 여럿이면 <b>서로 더해</b> 한 번(1 + Σ 값 × 대상 병종 딜 지분) 곱하고, 특정 병종 상대는 저마다 <b>버킷 없는 계수</b>로 곱합니다 — 리더 셋끼리 비교하는 계산이라 빼면 그 스킬을 가진 영웅이 통째로 불리해지기 때문입니다.",
+    "Only in solo-march mode do skill damage and damage vs a troop type count (rally and defense still leave them out). Skill damage (extra hits) is <b>added together</b> and applied once (1 + Σ value × target damage share); damage vs a troop type multiplies as its own <b>unbucketed factor</b> — this compares leader trios with each other, so leaving them out would penalise those heroes wholesale.")
     :L("스킬 데미지 · 특정 병종 상대 피해는 공성 모드처럼 점수에 넣지 않습니다.","Skill damage and damage vs a troop type are left out of the score, as in rally mode."))+"</p></div>";
   o+="</div>";
  }
@@ -3973,7 +3986,7 @@ function renderSolo(d){
    "<b>Score = skills × stats.</b> Skills = the three heroes' nine expedition skills under the bucket rule (same bucket adds, different buckets multiply). Stats = firepower × staying power — firepower weights each troop type's stat factor f by <b>troops × one soldier's attack × lethality</b>, staying power by <b>troops × defense × health</b> (soldier stats are the wiki's T10 figures at the selected Fire Crystal level). Hero and gear stats add <b>only to their own troop type</b>, so a hero whose troop type is at 0% counts only through skills.")+"</p>"+
   "<p>"+L("가정: 계정 기본 스탯은 선택값(파괴력·체력 기본은 그 "+SOLO_LH+"배 · 세 병종 같음) · 병사는 T10 · 세 병영이 같은 불의 수정 레벨(선택값) · 보병 딜 가중 "+DW.infantry+" (병종 한정 스킬의 몫에만 — 스탯 항은 병사 능력치로 가중) · 모든 영웅 5성 · 전무 Lv.10 · 전무 상황 스킬 꺼짐 · ",
    "Assumptions: account base stats as selected (lethality/health base at "+SOLO_LH+"× of that · same for all three troop types) · T10 troops with all three camps at the same Fire Crystal level (as selected) · infantry damage weight "+DW.infantry+" (troop-locked skill shares only — the stat term is weighted by soldier stats) · every hero 5★ · gear Lv.10 · situational gear skills off · ")+
-  (SOLO_SKILL.length?L("스킬 데미지 · 특정 병종 상대 피해는 버킷 없는 계수(이 모드에만 — 공성·수성 계산은 그대로 점수 외 · 특정 병종 상대는 상대 구성을 몰라 상한)","skill damage and damage vs a troop type as unbucketed factors (this mode only — rally and defense still leave them out · the latter an upper bound, the enemy mix is unknown)")
+  (SOLO_SKILL.length?L("스킬 데미지(추가 타격)는 서로 더해 한 번 곱하고 특정 병종 상대 피해는 따로 곱함(이 모드에만 — 공성·수성 계산은 그대로 점수 외 · 특정 병종 상대는 상대 구성을 몰라 상한)","skill damage (extra hits) added together and applied once, damage vs a troop type multiplied separately (this mode only — rally and defense still leave them out · the latter an upper bound, the enemy mix is unknown)")
    :L("스킬 데미지 · 특정 병종 상대 피해는 점수 외(공성 모드와 같음)","skill damage and damage vs a troop type left out (as in rally mode)"))+
   L(" · 병종의 공격으로 켜지는 스킬은 그 병종이 0% 면 뺌 · 그 밖의 버킷 규칙은 공성 모드와 같음."," · skills triggered by a troop type's attacks are dropped when that type is at 0% · other bucket rules as in rally mode.")+"</p>"+
   "<p>"+L("못 보는 것: 점수에 못 넣은 스킬(추가 피해 · 표식 대상 · 보호막 · 수치 미확인 등 — 레니는 셋 다)이 있는 영웅은 점수가 하한입니다 · 육성 상태 — 최신 세대를 덜 키웠으면 1위가 대부분 바뀝니다 · 상대 편성 · T10 이 아닌 병사 · 병력 수.",

@@ -124,11 +124,13 @@ function chanceEV(items){
  let miss=1,ev=0;ls.forEach(x=>{const f=Math.pow(1-x.p,x.n);ev+=x.m*(1-f)*miss;miss*=f;});
  return ev;}
 function scoreAtoms(list){
- const det={},ch={},fr={};let s=1;
+ const det={},ch={},fr={};let s=1,hit=0;
  list.forEach(a=>{if(a.t==="det")det[a.sl]=(det[a.sl]||0)+a.v;
   else if(a.t==="ch")(ch[a.sl]||(ch[a.sl]=[])).push(a);
   else if(a.t==="free"){const x=fr[a.key]||(fr[a.key]={v:a.v,n:0});x.n++;}
+  else if(a.t==="hit")hit+=a.v;
   else if(a.t==="two")s*=a.f;});
+ s*=1+hit;   // 추가 타격은 서로 더한다 — 솔로(soloAtoms)만 이 원자를 만든다. 랠리·조이너에는 없다
  const b={};
  ORDER.forEach(sl=>{const v=1+(det[sl]||0)+chanceEV(ch[sl]);b[sl]=v;s*=DEF_B.indexOf(sl)>=0?Math.pow(v,W_DEF):v;});
  Object.keys(fr).forEach(k=>{s*=1+fr[k].n*fr[k].v;});
@@ -392,9 +394,13 @@ const SOLO_LH=.75;                    // 파괴력·체력 기본 = 공격·방�
 // 솔로 점수에만 버킷 없는 계수로 넣는 버킷 (설계 N1 — 2026-11-17 사용자 결정: 솔로 점수에만 넣는다). 랠리 화면은 이 둘을 배율에서 뺐다(2026-11-10) —
 // 조이너 비교에서는 리더 스킬이 약분돼 대가가 없었지만, 솔로는 리더 셋끼리 비교하는 계산이라 빼면 그 스킬을 가진 영웅이 통째로 불리해진다.
 // []로 비우면 랠리와 같은 잣대(배율 제외)로 돌아간다 — unit.mjs 가 이 값을 읽어 기대값을 고른다.
-// ⚠ 서로 다른 영웅의 스킬이라도 데이터가 글자까지 같으면(필리 Dosage Boost = 헥터 Blitz 등) 같은 자리로 묶여 더해진다(1+2v) — 같은 버킷 합연산과 같은 꼴이다.
+// 스킬 데미지(SKILL · 추가 타격)는 **서로 더해** 계수 하나 1 + Σ(값 × 대상 병종 딜 지분) 로 곱한다 (2026-12-25 소유자 결정 — 타격마다 따로 들어가는 피해라 다른 추가 타격을 키우지 않는다).
+// 특정 병종 상대(VSTROOP · 브레들리 S2 등)는 추가 타격이 아니라 피해를 키우는 값이라 저마다 곱한다.
+// ⚠ VSTROOP 은 서로 다른 영웅의 스킬이라도 데이터가 글자까지 같으면(브레들리 = 가로얼) 같은 자리로 묶여 더해진다(1+2v).
 const SOLO_SKILL=["SKILL","VSTROOP"];
 const SOLO_TOP=5;
+// 버킷에 든 값의 % 글자 — 반 단위(12.5%)는 그대로, 지분으로 환산된 값(48.6…%)은 전처럼 정수로. 12.5 를 13 으로 적으면 쓰는 값과 어긋난다
+const pc1=v=>{const x=v*100,h=Math.round(x*2)/2;return Math.abs(x-h)<1e-6?String(h):x.toFixed(0);};
 const SOLO_CLS=["infantry","lancer","marksman"];
 const soloMaxGen=()=>Math.max.apply(null,HEROES.map(h=>h.gen||0));
 // 위키 원정 스탯 — [영웅 공격력·방어력 %, 전무 파괴력·HP %]. 전무가 없는 영웅(에픽)은 둘째가 null.
@@ -407,7 +413,9 @@ function soloAtoms(h,e,r){
  if(soloTrigDead(h,e,r))return [];
  const out=atoms(e,r);
  [e].concat(e.also?[e.also]:[]).forEach((q,i)=>{
-  if(SOLO_SKILL.indexOf(q.slot)>=0&&q.v!=null&&!q.off)out.push({t:"free",key:sig(e)+"#s"+i,v:q.v*(q.tgt?dmgShare(q.tgt,r):1)});});
+  if(SOLO_SKILL.indexOf(q.slot)>=0&&q.v!=null&&!q.off){
+   const v=q.v*(q.tgt?dmgShare(q.tgt,r):1);
+   out.push(q.slot==="SKILL"?{t:"hit",v:v}:{t:"free",key:sig(e)+"#s"+i,v:v});}});
  return out;}
 // 한 병종의 스탯 배율 — 기본 스탯 b 위에 영웅 a · 전무 g 를 **더한** 뒤의 비(공격×파괴력 = 방어×체력 꼴).
 function soloF(h,base){const b=base/100,bl=b*SOLO_LH,w=h?wikiStat(h):[0,0];
@@ -528,12 +536,13 @@ function soloCalc(picks,r,gcap){
   const sc=soloScore(hs,r,base,fc),full=hs.every(Boolean);
   const k=full?all.findIndex(x=>x.ids[0]===ids[0]&&x.ids[1]===ids[1]&&x.ids[2]===ids[2]):-1;
   // 리더 칸에 서버 세대보다 높은 영웅이 있으면 표에 없다 → 순위 대신 점수만
-  const src={};ORDER.forEach(s=>{src[s]=[];});const xs=[];
+  const src={};ORDER.forEach(s=>{src[s]=[];});const xs=[],hits=[];let hitF=1;
   hs.forEach(h=>{if(h)h.exp.forEach(e=>soloAtoms(h,e,r).forEach(a=>{
-   if(a.t==="det")src[a.sl].push(HN(h)+" "+e.n+" +"+(a.v*100).toFixed(0)+"%");
+   if(a.t==="det")src[a.sl].push(HN(h)+" "+e.n+" +"+pc1(a.v)+"%");
    else if(a.t==="ch")src[a.sl].push(HN(h)+" "+e.n+" "+(a.p*100).toFixed(0)+"%×"+(a.m*100).toFixed(0)+"%");
+   else if(a.t==="hit"){hits.push(HN(h)+" "+e.n+" +"+(a.v*100).toFixed(1)+"%");hitF+=a.v;}
    else if(a.t==="free")xs.push(HN(h)+" "+e.n+" ×"+(1+a.v).toFixed(3));}));});
-  mine={hs:hs,ids:ids,sc:sc,full:full,rank:k>=0?k+1:null,n:all.length,src:src,xs:xs,life:hs.filter(Boolean).map(h=>soloLife(h,r))};
+  mine={hs:hs,ids:ids,sc:sc,full:full,rank:k>=0?k+1:null,n:all.length,src:src,xs:xs,hits:hits,hitF:hitF,life:hs.filter(Boolean).map(h=>soloLife(h,r))};
  }
  const bi=SOLO_BASES.indexOf(base);   // BASE_FLIP · NEWEST 는 같은 불의 수정 레벨에서 잰다
  const flips=[bi-1,bi+1].filter(i=>i>=0&&i<SOLO_BASES.length).map(i=>({base:SOLO_BASES[i],ids:soloRank(tb,r,SOLO_BASES[i],fc)[0].ids}))
@@ -683,7 +692,7 @@ function calc(){
     if(q.slot==="X"){const[st,lbl,v]=tgtStat(q.tgt,r);cls.push({hero,e:q===e?e:Object.assign({},e,q,{off:q.off||0}),st,lbl,v});}});
    const at=atoms(e,r);
    at.forEach(a=>{
-    if(a.t==="det")src[a.sl].push(HN(hero)+" "+e.n+" +"+(a.v*100).toFixed(0)+"%"+
+    if(a.t==="det")src[a.sl].push(HN(hero)+" "+e.n+" +"+pc1(a.v)+"%"+
       (a.x?L(" (병종 지분 환산)"," (class share)"):a.an?L(" (일반공격 비중 "+(NA_SHARE*100)+"% 환산)"," (normal-attack share "+(NA_SHARE*100)+"%)"):""));
     else if(a.t==="ch")src[a.sl].push(HN(hero)+" "+e.n+" "+(a.p*100).toFixed(0)+"%×"+(a.m*100).toFixed(0)+"%"+
       (a.n>1?L(" (병종 "+a.n+"회 판정)"," ("+a.n+" rolls, one per troop type)"):"")+L(" — 확률형"," — chance"));});
