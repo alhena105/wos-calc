@@ -12,6 +12,9 @@ const saveLive = () => put({ live: liveOf(st, ui) });
 const rebuild = live => { ({ st, ui } = makeState(plan || {}, live, set.clock)); };
 function say(text, sec = 8) { note = { text, until: clockNow() + sec * 1000 }; draw(); }
 
+// 지금 쓰는 주소. 비어 있으면 처음 주소이고, 저장된 주소를 쓸 수 없어도 그대로 돌려준다 — 쓰는 쪽이 addrAt · siteBase 로 가린다
+const addrOf = k => String(set[k] || ADDR[k].first);
+
 // ── 조각 ────────────────────────────────────────────────────
 // 숫자는 자리만 만들고 따로 채운다 — 숫자만 바뀔 때 버튼을 다시 만들면 누르는 순간 클릭이 사라진다
 let NUM = {};
@@ -153,7 +156,7 @@ function helperHtml(now) {
 // 답은 편성이 바뀔 때만 다시 계산한다(그리기는 0.1초마다 돈다)
 let solved = null;
 const curLu = () => lineups.find(x => luKey(x) === luSel) || null;
-function answer() { const lu = curLu(); if (!solved || solved.lu !== lu) solved = lu && { lu, ...solveLineup(lu) }; return solved; }
+function answer() { const lu = curLu(), base = siteBase(addrOf("site")); if (!solved || solved.lu !== lu || solved.base !== base) solved = lu && { lu, base, ...solveLineup(lu, base) }; return solved; }
 const MODE = { rally: ["", "공성"], defender: ["g", "수성"] }, CLS = { infantry: ["i", "보병"], lancer: ["l", "창병"], marksman: ["m", "궁병"] };
 const shape = id => { const [c, n] = CLS[byId[id].cls]; return `<i class="hx ${c}" title="${n}">${n[0]}</i>`; };
 const cellHtml = ids => `<div class="hc${ids.length > 1 ? " or" : ""}"><span>${ids.map(shape).join("")}</span><b>${ids.map(id => esc(HN(byId[id]))).join("/<wbr>")}</b></div>`;
@@ -177,13 +180,13 @@ function joinHtml() {
     ${chatFail ? `<div class="ord full">${esc(chatFail)}</div>` : ""}<div class="row">${btn("chat", "", "💬 채팅용 복사", "pri grow")}${btn("linkon", "", "＋ 편성 링크 넣기", "grow")}</div>`;
 }
 function linkPreview() {
-  const text = $("linkText").value, r = text ? readLink(text) : null;
+  const text = $("linkText").value, r = text ? readLink(text, siteBase(addrOf("site"))) : null;
   $("linkTag").hidden = !r; $("linkTag").className = "pill " + (r && r.ok ? "g" : "r"); $("linkTag").textContent = r && r.ok ? "읽었습니다" : "못 읽었습니다";
   $("linkMsg").textContent = r ? (r.ok ? `${MODE[r.lu.m][1]} · ${leadersOf(r.lu).map(HN).join(" · ")} · ${ratioOf(r.lu).text}` : r.err) : "";
   $("linkHint").textContent = r && !r.ok ? r.hint : ""; $("linkAdd").disabled = !(r && r.ok);
 }
 function linkAdd() {
-  const r = readLink($("linkText").value);
+  const r = readLink($("linkText").value, siteBase(addrOf("site")));
   if (!r.ok) return linkPreview();
   const x = addLineup(lineups, r.lu);
   lineups = x.list; luSel = x.key; chatFail = null; linkMode(false); saveLu();
@@ -253,12 +256,27 @@ function draw() {
   $("tabP").classList.toggle("live", pt !== "리포트");
   const on = note && now < note.until, text = on ? note.text : view === "r" ? "조 · 행군은 플래너에서 고칩니다" : view === "j" ? (lineups.length ? `넣어 둔 편성 ${lineups.length}개` : "") : view === "p" ? (rep.s === "done" ? "다시 읽기: 게임 창에서 Ctrl+Shift+2" : "") : "";
   if ($("note").textContent !== text) $("note").textContent = text;
-  $("note").classList.toggle("warn", !!on); $("foot").hidden = view === "p" && !!on;   // 남은 칸의 이름이 길다
-  const a = view === "j" ? answer() : null, href = view === "j" ? (a ? a.link : SITE) : SITE + "?tab=svs";
-  if ($("foot").getAttribute("href") !== href) { $("foot").href = href; $("foot").textContent = view === "j" ? "편성 계산기 열기 ↗" : "플래너 열기 ↗"; }
+  $("note").classList.toggle("warn", !!on);
+  drawFoot(!!on);
 }
+// 아래 링크: 카랠 · 설정 → 플래너, 조이너 → 보고 있는 편성, 리포트 → 시뮬레이터(값 없이 — 저장된 주소 뒤의 # 도 뗀다)
+function footLink() {
+  if (view === "p") return simTo() && { href: simUrl().split("#")[0], text: "시뮬레이터 열기 ↗" };
+  const base = siteBase(addrOf("site")), a = view === "j" ? answer() : null;
+  return base && (view === "j" ? { href: a ? a.link : base, text: "편성 계산기 열기 ↗" } : { href: base + "?tab=svs", text: "플래너 열기 ↗" });
+}
+function drawFoot(on) {                            // 주소를 쓸 수 없으면 링크 대신 까닭이 적힌 버튼 — 누르면 설정의 그 칸으로 간다
+  const f = $("foot"), b = $("footBad"), to = footLink(), href = to ? to.href : null, bad = to ? "" : ADDR[footKey()].name + "를 쓸 수 없음 — 고치기";
+  const hide = on && (view === "p" || (view === "s" && !to));   // 리포트의 안내(남은 칸의 이름)는 길고, 설정에서는 칸 아래에 같은 말이 있다
+  f.hidden = hide || !to; b.hidden = hide || !!to;
+  if (f.getAttribute("href") !== href) { if (to) f.setAttribute("href", href); else f.removeAttribute("href"); }
+  if (to && f.textContent !== to.text) f.textContent = to.text;
+  if (b.textContent !== bad) b.textContent = bad;
+}
+const footKey = () => view === "p" ? "sim" : "site";
+function fixAddr() { const k = footKey(); tab("s"); $(k).focus(); say(`저장된 ${ADDR[k].name}를 쓸 수 없습니다 — 위에서 고치세요`); }
 function tab(v) {
-  if (view === "s" && v !== "s") saveSim(true);
+  if (view === "s" && v !== "s") for (const k in ADDR) saveAddr(k, true);
   view = v;
   for (const [k, t, m] of [["r", "tabR", "rally"], ["j", "tabJ", "join"], ["p", "tabP", "rep"], ["s", "tabS", "settings"]]) { $(m).hidden = v !== k; $(t).classList.toggle("on", v === k); }
   if (v === "s") settings();
@@ -268,24 +286,23 @@ const isArmed = k => armed && armed.k === k && clockNow() < armed.until;
 const arm = (k, sec = 4) => { if (isArmed(k)) { armed = null; return true; } armed = { k, until: clockNow() + sec * 1000 }; return false; };
 
 // ── 설정 ────────────────────────────────────────────────────
-// 주소 칸은 적다가 1초 멈추거나 칸 · 탭 · 창을 떠날 때 저장한다. 덜 적은 주소(example.co)도 멈추면 저장되지만,
-// 보내기는 리포트 탭에 있고 거기로 가려면 이 칸을 떠나야 해서 그때 칸의 글로 다시 저장된다. 덜 적은 채 창을 닫은 경우는 보내기 위의 「보낼 곳」이 보여 준다
-let simWait = 0, simLost = false;
-const NO_SIM = "https:// 나 이 컴퓨터 주소만 넣을 수 있습니다";
-function simFar() {
-  const v = $("sim").value.trim(), to = simTo(), e = $("simFar"), bad = v && !simAt(v);
-  const [text, warn] = bad ? [v === simUrl() ? "쓸 수 없는 주소입니다 — 고칠 때까지 안 보냅니다" : "저장 안 됨 — " + NO_SIM, true]
-    : v !== simUrl() && (v || set.sim) ? ["저장 전…", false]
-    : simLost ? ["저장하지 못했습니다 — 창을 닫으면 이 주소가 사라집니다", true]
-    : ["저장됨 · " + (to.far ? `값이 ${shortHost(to.host)} 로 갑니다` : `이 컴퓨터(${to.host})로 보냅니다`), to.far];
+// 두 주소 칸(ADDR)은 같은 길로 저장한다: 적다가 1초 멈추거나 칸 · 탭 · 창을 떠날 때. 덜 적은 주소(example.co)도 멈추면 저장되지만,
+// 보내기와 링크를 누르려면 이 칸을 떠나야 해서 그때 칸의 글로 다시 저장된다. 덜 적은 채 창을 닫은 경우는 보내기 위의 「보낼 곳」과 이 칸이 보여 준다
+const addrWait = {}, addrLost = {}, NO_ADDR = "https:// 나 이 컴퓨터 주소만 넣을 수 있습니다";
+function addrFar(k) {
+  const D = ADDR[k], v = $(k).value.trim(), now = addrOf(k), to = addrAt(now), e = $(k + "Far"), bad = v && !addrAt(v);
+  const [text, warn] = bad ? [v === now ? "쓸 수 없는 주소입니다 — 고칠 때까지 " + D.stop : "저장 안 됨 — " + NO_ADDR, true]
+    : v !== now && (v || set[k]) ? ["저장 전…", false]
+    : addrLost[k] ? ["저장하지 못했습니다 — 창을 닫으면 이 주소가 사라집니다", true]
+    : ["저장됨 · " + D.go(to), D.warn(to)];
   e.textContent = text; e.title = to ? to.host : ""; e.classList.toggle("warn", warn); e.classList.toggle("sub", !warn);
 }
-function saveSim(leave) {                          // leave = 칸을 떠남: 못 쓰는 글은 까닭을 말하고 되돌린다 · 비웠으면 처음 주소
-  clearTimeout(simWait);
-  const e = $("sim"), v = e.value.trim(), ok = !!simAt(v);
-  if (v !== simUrl() && (ok || (leave && !v && set.sim))) { set.sim = v; put({ set }).then(done => { simLost = !done; simFar(); }); }
-  else if (leave && v && !ok && v !== simUrl()) { e.value = simUrl(); say(/\/\/[^/?#]*@/.test(v) ? "비밀번호가 든 주소는 넣을 수 없습니다" : NO_SIM); }
-  simFar();
+function saveAddr(k, leave) {                      // leave = 칸을 떠남: 못 쓰는 글은 까닭을 말하고 되돌린다 · 비웠으면 처음 주소
+  clearTimeout(addrWait[k]);
+  const e = $(k), v = e.value.trim(), ok = !!addrAt(v);
+  if (v !== addrOf(k) && (ok || (leave && !v && set[k]))) { set[k] = v; put({ set }).then(done => { addrLost[k] = !done; addrFar(k); }); draw(); }
+  else if (leave && v && !ok && v !== addrOf(k)) { e.value = addrOf(k); say(/\/\/[^/?#]*@/.test(v) ? "비밀번호가 든 주소는 넣을 수 없습니다" : NO_ADDR); }
+  addrFar(k);
 }
 async function settings() {
   $("ver").textContent = chrome.runtime.getManifest().version;
@@ -294,8 +311,7 @@ async function settings() {
   $("clock0").hidden = !set.clock;
   $("planNow").textContent = plan ? "지금: " + (readPlan(JSON.stringify(plan)).sum || "읽을 수 없음") : "없음";
   preview();
-  if (document.activeElement !== $("sim")) $("sim").value = simUrl();
-  simFar();
+  for (const k in ADDR) { if (document.activeElement !== $(k)) $(k).value = addrOf(k); addrFar(k); }
   $("iconsN").textContent = icons.length ? icons.length + "개" : "없음"; $("forget").disabled = !icons.length; $("forget").textContent = isArmed("icons") ? "한 번 더 누르면 지움" : "모두 지우기";
   const cs = await chrome.commands.getAll(), key = n => (cs.find(x => x.name === n) || {}).shortcut;
   for (const [id, n] of [["key", "open"], ["key2", "report"]]) $(id).innerHTML = key(n) ? key(n).split("+").map(x => `<kbd>${esc(x)}</kbd>`).join(" + ") : "없음";
@@ -415,6 +431,7 @@ const DO = {
   },
   clock: (v, now) => { set.clock = st.clock = clockFrom(now); put({ set }); settings(); },
   ...REP_DO,
+  fixaddr: () => fixAddr(),
   forget: () => { if (arm("icons")) { icons = []; if (rep.s === "done") matchTroops(); put({ icons: [] }); } settings(); },
   clock0: () => { set.clock = st.clock = 0; put({ set }); settings(); },
 };
@@ -459,9 +476,11 @@ function tick() {
   document.addEventListener("paste", pasteImage);
   $("rep").addEventListener("input", e => { if (e.target.dataset.k) cellOf(e.target.dataset.k).draft = e.target.value; });
   $("rep").addEventListener("keydown", e => { const k = e.target.dataset.k; if (!k || e.isComposing) return; if (e.key === "Enter") { e.preventDefault(); confirmCell(k); } else if (e.key === "Escape") undoCell(k); });
-  $("sim").addEventListener("input", () => { clearTimeout(simWait); simWait = setTimeout(saveSim, 1000); simFar(); });
-  $("sim").addEventListener("change", () => saveSim(true));
-  document.addEventListener("visibilitychange", () => { if (view === "s") saveSim(); });   // 창을 닫을 때도 온다(칸에 커서가 있으면 change 는 안 온다)
+  for (const k in ADDR) {
+    $(k).addEventListener("input", () => { clearTimeout(addrWait[k]); addrWait[k] = setTimeout(() => saveAddr(k), 1000); addrFar(k); });
+    $(k).addEventListener("change", () => saveAddr(k, true));
+  }
+  document.addEventListener("visibilitychange", () => { if (view === "s") for (const k in ADDR) saveAddr(k); });   // 창을 닫을 때도 온다(칸에 커서가 있으면 change 는 안 온다)
   $("sound").addEventListener("change", e => { set.sound = e.target.checked; put({ set }); wake(); draw(); });
   tab("r");
   const tag = location.hash;

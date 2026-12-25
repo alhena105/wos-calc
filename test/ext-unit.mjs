@@ -18,8 +18,8 @@ const ok = (c, name, got) => { if (c) pass++; else { fails.push(name); console.l
 const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, a);
 
 const ctx = vm.createContext({console, URL, URLSearchParams});
-const FILES = ["shim.js", "calc/svs-data.js", "calc/svs-engine.js", "calc/svs-order.js", "calc/data.js", "calc/engine.js", "calc/share.js", "place.js", "plan.js", "rally.js", "joiner.js", "report.js"];
-vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,questionOf,answerOwn,freeOwn,busyOf,leftOut,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId,rpFindTable,rpSpot,rpNum,rpCount,rpJudge,rpOrderOk,RP_ROWS,RP_MIN_PITCH};", ctx);
+const FILES = ["shim.js", "calc/svs-data.js", "calc/svs-engine.js", "calc/svs-order.js", "calc/data.js", "calc/engine.js", "calc/share.js", "place.js", "plan.js", "rally.js", "addr.js", "joiner.js", "report.js"];
+vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,questionOf,answerOwn,freeOwn,busyOf,leftOut,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId,rpFindTable,rpSpot,rpNum,rpCount,rpJudge,rpOrderOk,RP_ROWS,RP_MIN_PITCH,addrAt,siteBase};", ctx);
 const E = ctx.E;
 
 // 지어낸 배치 — 상대 A 55초 → 1조(43 · 39 · 48) · 상대 B 52초 → 2조(41 · 36) · 상대 C 38초 → 없음 · 간격 2 · 연집 1
@@ -291,11 +291,11 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   eq(why(mk(R => { R[2].a.t = R[2].b.t = "+20.5%"; })), ["2color", "3color"], "두 번 똑같이 잘못 읽어도 높고 낮음이 뒤집히면 색에서 걸린다"); eq(why(mk(R => { R[2].a.t = R[2].b.t = "+100.5%"; R[2].hue = "r"; })), [], "같은 값 · 같은 색");
   const nm = i => "x" + (i % 4 === 3 ? " HP" : " ATK"); ok(E.rpOrderOk(Array.from({length: 12}, (_, i) => nm(i))) && !E.rpOrderOk(Array.from({length: 12}, (_, i) => nm(i + 1))) && !E.rpOrderOk(Array.from({length: 11}, (_, i) => nm(i))), "HP 가 4 · 8 · 12번째 줄이 아니면 순서를 믿지 않는다");
   eq([E.RP_ROWS.length, E.RP_ROWS[0], E.RP_ROWS[11]], [12, {t: "방패병", s: "공격력"}, {t: "궁병", s: "HP"}], "줄 이름");
-  // 시뮬레이터 주소: http 는 이 컴퓨터만 · https 는 적은 대로
-  const simAt = vm.runInContext("(" + /function simAt[\s\S]*?\n}/.exec(read("reader.js"))[0] + ")", ctx), at = s => { const r = simAt(s); return r && [r.host, r.far]; };
+  // 두 주소 칸(시뮬레이터 · 계산기)의 규칙: http 는 이 컴퓨터만 · https 는 적은 대로
+  const at = s => { const r = E.addrAt(s); return r && [r.host, r.far]; };
   for (const [s, want] of [["http://localhost:3000/ko", ["localhost:3000", false]], ["http://127.0.0.1:81/ko#a", ["127.0.0.1:81", false]], ["https://localhost:3001/ko", ["localhost:3001", false]], ["https://example.com", ["example.com", true]], ["https://sim.example.com:8443/ko?a=1#b", ["sim.example.com:8443", true]], ["https://example.com/@me", ["example.com", true]], ["https://localhost.example.com/", ["localhost.example.com", true]]]) eq(at(s), want, "받는 주소 — " + s);
   for (const s of ["http://example.com/ko", "http://localhost.example.com/ko", "http://localhost:3000@example.com/", "http://192.168.0.2:3001/ko", "https://me:pw@example.com/", "https://me@example.com/", "https://@example.com/", "https://localhost\\@example.com/", "https://", "https:example.com", "https://exa mple.com", "https://example.com:99999/", "example.com", "javascript:alert(1)", "file:///c:/a.html", "", undefined, null, 3]) eq(at(s), null, "안 받는 주소 — " + s);
-  const all = ["reader.js", "report.js", "ocr-worker.js", "background.js", "helper.js", "helper.html"].map(read).join("\n"); ok(!/능력치 보너스/.test(all) && /속성 버프/.test(all), "표 이름은 속성 버프"); ok(!/executeScript|XMLHttpRequest|WebSocket|sendBeacon|clipboard\.read/.test(all), "넣는 코드 · 통신 · 클립보드 읽기 없음");
+  const all = ["addr.js", "reader.js", "report.js", "ocr-worker.js", "background.js", "helper.js", "helper.html"].map(read).join("\n"); ok(!/능력치 보너스/.test(all) && /속성 버프/.test(all), "표 이름은 속성 버프"); ok(!/executeScript|XMLHttpRequest|WebSocket|sendBeacon|clipboard\.read/.test(all), "넣는 코드 · 통신 · 클립보드 읽기 없음");
   ok([...all.matchAll(/https?:\/\/[^"'`\s)<]+/g)].every(x => /^http:\/\/localhost:3001\/ko|^https:\/\/alhena105\.github\.io\/wos-calc\//.test(x[0]) || x[0] === 'http://localhost…'), "적힌 주소는 내 컴퓨터와 우리 사이트뿐");
 }
 // ── 조이너: 링크 읽기 ──
@@ -323,10 +323,10 @@ const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jero
 { // 제로니모 A.15 B.25 E.25 · 미야 G · D 40%×50% = .20 · 브레들리 A.15 B.25, 병비 48/4/48 → A 1.30 · D 1.20 · F 1.00
   // 노라 = 보+궁 피해량 15% + 받는 피해 15%. 딜 지분 (48×.1+48)/(48×.1+4+48) = 52.8/56.8 · 병력 지분 .96
   const A = .15 * 52.8 / 56.8, D = .15 * .96, want = (1.3 + 3 * A) / 1.3 * (1.2 + 3 * D) / 1.2 * 1.25;   // 노라 셋 + 헨드릭(적 방어↓ 25% · 빈 버킷)
-  const x = E.solveLineup(E.readLink(LINK).lu); eq([x.sheet.length, x.sheet[0].cells, x.sheet[0].mul.toFixed(3)], [1, [["norah"], ["norah"], ["norah"], ["hendrik"]], want.toFixed(3)], "G8 시트 조합 노라×3 · 헨드릭 = 손계산 " + want.toFixed(3));
+  const x = E.solveLineup(E.readLink(LINK).lu, S0); eq([x.sheet.length, x.sheet[0].cells, x.sheet[0].mul.toFixed(3)], [1, [["norah"], ["norah"], ["norah"], ["hendrik"]], want.toFixed(3)], "G8 시트 조합 노라×3 · 헨드릭 = 손계산 " + want.toFixed(3));
   // 60/40/0 제로니모 · 미야 · 브레들리에 패트릭(체력) · 헨드릭(적 방어↓): 둘 다 빈 버킷 25% → 고른 넷은 1.25² 이상
-  const y = E.solveLineup(E.readLink(LINK.replace("48,4,48", "60,40,0")).lu); ok(!y.sheet.length && /48\/4\/48/.test(y.near.join()) && y.mul >= 1.5625, "시트에 없는 병비는 없다고 하고 있는 병비를 알린다", [y.near, y.mul]);
-  const z = E.solveLineup(E.readLink(LINK.replace("jeronimo,mia,bradley", "hank,fred,ligeia").replace("g=8", "g=99")).lu); eq([z.sheet, z.near, z.pick.length], [[], [], 4], "시트에 없는 리더 — 행을 지어내지 않는다"); ok(/시트: 이 편성의 행 없음\n/.test(z.chat), "채팅용 글도 행 없음", z.chat);
+  const y = E.solveLineup(E.readLink(LINK.replace("48,4,48", "60,40,0")).lu, S0); ok(!y.sheet.length && /48\/4\/48/.test(y.near.join()) && y.mul >= 1.5625, "시트에 없는 병비는 없다고 하고 있는 병비를 알린다", [y.near, y.mul]);
+  const z = E.solveLineup(E.readLink(LINK.replace("jeronimo,mia,bradley", "hank,fred,ligeia").replace("g=8", "g=99")).lu, S0); eq([z.sheet, z.near, z.pick.length], [[], [], 4], "시트에 없는 리더 — 행을 지어내지 않는다"); ok(/시트: 이 편성의 행 없음\n/.test(z.chat), "채팅용 글도 행 없음", z.chat);
 }
 // ── 조이너: 시트 원문(data.xlsx 에서 뽑은 정답지) 60행 · 사이트와 같은 답 ──
 {
@@ -335,7 +335,7 @@ const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jero
   JSON.parse(comps).forEach((c, i) => {
     const src = SHEET_RAW[i], want = src.j.map(t => SHEET_TOKENS[t]), l = c.l.map(a => a[0] || "");
     for (const m of ["rally", "defender"]) {
-      const lu = E.readLink(`${S0}?m=${m}&l=${l}&w=10,10,10&r=${c.rs[0]}&g=${c.g}`).lu, x = E.solveLineup(lu); n++;
+      const lu = E.readLink(`${S0}?m=${m}&l=${l}&w=10,10,10&r=${c.rs[0]}&g=${c.g}`).lu, x = E.solveLineup(lu, S0); n++;
       if (!x.sheet.some(s => JSON.stringify(s.cells) === JSON.stringify(want))) miss.push([src.lb, want, x.sheet.map(s => s.cells)]);
       const h = site.mode(m).leaders(...l).gcap(c.g).mine(c.rs[0]).render(); site.js("location.href=" + JSON.stringify(S0));
       const rec = h.slice(h.indexOf('id="rec"')), pic = [...rec.slice(0, rec.indexOf("</b></p>")).matchAll(/heroes\/(\w+)\.webp/g)].map(q => q[1]), mul = rec.match(/전투 배율 ×([\d.]+)/)[1];
@@ -345,7 +345,7 @@ const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jero
   eq([n, miss.length, diff.length], [120, 0, 0], "시트 60행 × 공성 · 수성 — 시트 칸은 원본 시트와, 추천 · 배율 · 채팅용 글은 사이트와 같다"); if (miss.length || diff.length) console.log(JSON.stringify(miss.slice(0, 3)), diff.slice(0, 5));
   // 보유 조이너 — 링크에 없고, 사이트에서도 기본 계산 추천은 안 바꾼다. 채팅용 글에 🎒 줄만 더 붙는다
   site.mode("rally").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]).render(); const a = site.js("shareChat()"); site.js('OWN=["jessie","patrick"]'); site.render(); const b = site.js("shareChat()");
-  eq([b.split("\n").filter(t => !a.includes(t)).length, /^🎒/.test(b.split("\n").find(t => !a.includes(t))), a === E.solveLineup(E.readLink(LINK).lu).chat], [1, true, true], "보유 조이너는 🎒 줄 하나만 더한다 — 도우미 글은 보유를 안 담은 사이트와 같다");
+  eq([b.split("\n").filter(t => !a.includes(t)).length, /^🎒/.test(b.split("\n").find(t => !a.includes(t))), a === E.solveLineup(E.readLink(LINK).lu, S0).chat], [1, true, true], "보유 조이너는 🎒 줄 하나만 더한다 — 도우미 글은 보유를 안 담은 사이트와 같다");
 }
 // ── 화면의 버튼이 누구를 가리키나 (진짜 helper.js) ──
 {
@@ -404,8 +404,8 @@ const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jero
   // 시뮬레이터 주소
   { const w = await open(); w.js('tab("s")'); await w.js("rep.s='none',Promise.resolve()"); eq([w.js("SIM"), w.main.getElementById("sim").value], ["http://localhost:3001/ko", "http://localhost:3001/ko"], "안 바꾼 사람은 새 기본 주소"); const w2 = await open([], {set: {sound: true, clock: 0, sim: "http://localhost:3000/ko"}}); w2.js('tab("s")'); eq(w2.main.getElementById("sim").value, "http://localhost:3000/ko", "직접 넣은 주소는 그대로"); 
     // 주소를 고쳐 적기 — 어디로 가는지 한 줄. 멈춤(1초)은 여기서 손으로 흘린다
-    const field = w => { const e = w.main.getElementById("sim"), F = w.main.getElementById("simFar"), T = []; w.ctx.setTimeout = f => T.push(f); w.ctx.clearTimeout = n => { if (n) T[n - 1] = null; }; const fire = (el, t) => { for (const f of el.on[t] || []) f({target: e}); };
-      return {see: () => [e.value, w.saved.set && w.saved.set.sim, F.textContent], note: () => w.js("note?note.text:''"), put: v => { e.value = v; w.js("note=null"); fire(e, "input"); }, rest: () => { T.splice(0).forEach(f => f && f()); return new Promise(setImmediate); }, leave: () => { fire(e, "change"); return new Promise(setImmediate); }, shut: () => { fire(w.main, "visibilitychange"); return new Promise(setImmediate); }}; };
+    const field = (w, k = "sim") => { const e = w.main.getElementById(k), F = w.main.getElementById(k + "Far"), T = []; w.ctx.setTimeout = f => T.push(f); w.ctx.clearTimeout = n => { if (n) T[n - 1] = null; }; const fire = (el, t) => { for (const f of el.on[t] || []) f({target: e}); };
+      return {see: () => [e.value, w.saved.set && w.saved.set[k], F.textContent], note: () => w.js("note?note.text:''"), put: v => { e.value = v; w.js("note=null"); fire(e, "input"); }, rest: () => { T.splice(0).forEach(f => f && f()); return new Promise(setImmediate); }, leave: () => { fire(e, "change"); return new Promise(setImmediate); }, shut: () => { fire(w.main, "visibilitychange"); return new Promise(setImmediate); }}; };
     const LOCAL = "저장됨 · 이 컴퓨터(localhost:3001)로 보냅니다", GO = "저장됨 · 값이 example.com 로 갑니다", f = field(w), type = async v => { f.put(v); await f.leave(); return [...f.see(), f.note()]; };
     eq(f.see()[2], LOCAL, "처음 주소도 어디인지 적는다"); eq(await type(" https://example.com/ko#x "), [" https://example.com/ko#x ", "https://example.com/ko#x", GO, ""], "https 주소를 저장하고 알린다");
     let r = await type("http://example.com/ko"); eq(r.slice(0, 3), ["https://example.com/ko#x", "https://example.com/ko#x", GO], "http 는 되돌린다"); ok(/이 컴퓨터 주소만/.test(r[3]), "까닭", r[3]); r = await type("https://me:pw@example.com/"); ok(r[1] === "https://example.com/ko#x" && /비밀번호/.test(r[3]) && !/pw/.test(r[3]), "비밀번호가 든 주소", r);
@@ -418,7 +418,33 @@ const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jero
     const w3 = await open([], {set: {sound: true, clock: 0, sim: "https://example.com/ko"}}); w3.js('tab("s")'); eq(w3.main.getElementById("simFar").textContent, GO, "다시 열어도 안내가 있다"); const w4 = await open([], {set: {sound: true, clock: 0, sim: "http://example.com/ko"}}); w4.js('tab("s")'); ok(/^쓸 수 없는 주소/.test(w4.main.getElementById("simFar").textContent), "저장된 주소를 쓸 수 없으면 설정에서도 말한다"); w4.js('tab("p")'); eq([w4.saved.set.sim, w4.js("note?note.text:''")], ["http://example.com/ko", ""], "안 고쳤으면 그대로 둔다");
     eq(w3.main.getElementById("ver").textContent, JSON.parse(read("manifest.json")).version, "설정에 버전 — manifest 와 같다");
     eq(["example.com", "a.example.com:8443", "a-very-long-simulator-name.tools.example.com:8443"].map(h => w.js(`shortHost("${h}")`)), ["example.com", "a.example.com:8443", "a-very-lo…ols.example.com:8443"], "긴 이름은 가운데를 줄인다 — 끝이 남는다");
-    ok(read("README.md").includes("localhost:3001/ko") && !read("README.md").includes("localhost:3000"), "설명서 주소"); }
+    ok(read("README.md").includes("localhost:3001/ko") && !read("README.md").includes("localhost:3000"), "설명서 주소");
+  // 계산기 주소 → 링크의 앞부분. 끝의 / · 딸려 온 ?tab=svs · # 과 상관없이 같은 곳
+  for (const [s, want] of [[S0, S0], ["https://example.com", "https://example.com/"], ["https://example.com/", "https://example.com/"], ["https://example.com?tab=svs", "https://example.com/"], ["https://example.com/calc", "https://example.com/calc/"], ["https://example.com/calc/", "https://example.com/calc/"], ["https://example.com/calc?tab=svs", "https://example.com/calc/"], ["https://example.com/calc/?tab=svs#x", "https://example.com/calc/"], ["https://example.com/calc#a?b/", "https://example.com/calc/"], ["https://example.com/calc/index.html?tab=svs", "https://example.com/calc/index.html"], ["https://calc.example.com:8443/v1.2", "https://calc.example.com:8443/v1.2/"], ["http://localhost:8080/x", "http://localhost:8080/x/"], ["http://example.com/calc/", null], ["https://me:pw@example.com/", null], ["example.com/calc", null], ["", null]]) eq(E.siteBase(s), want, "계산기 주소 — " + s);
+  // 탭마다 아래 링크 — 처음 주소 · 바꾼 주소(/ 있음 · 없음 · ?tab=svs) · 못 쓰는 주소
+  { const Q = LINK.slice(S0.length), LU = [E.readLink(LINK).lu], foot = w => { const f = w.main.getElementById("foot"), b = w.main.getElementById("footBad"); return f.hidden ? [b.hidden ? "숨김" : b.textContent, f.href || null] : [f.textContent, f.href, ...(b.hidden ? [] : ["버튼도 보인다"])]; };
+    const tabs = async (more, lineups = LU) => { const w = await open([], {lineups, set: {sound: true, clock: 0, ...more}}), o = {}; for (const v of "rjps") { w.js(`tab("${v}")`); o[v] = foot(w); } return o; };
+    const want = (base, sim = "http://localhost:3001/ko", q = Q) => ({r: ["플래너 열기 ↗", base + "?tab=svs"], j: ["편성 계산기 열기 ↗", base + q], p: ["시뮬레이터 열기 ↗", sim], s: ["플래너 열기 ↗", base + "?tab=svs"]});
+    eq(await tabs({}), want(S0), "탭마다 링크 — 처음 주소"); eq(await tabs({site: ""}, []), want(S0, undefined, ""), "편성이 없으면 계산기 첫 화면");
+    for (const site of ["https://example.com/calc/", "https://example.com/calc", "https://example.com/calc?tab=svs", "https://example.com/calc/?tab=svs#x"]) eq(await tabs({site, sim: "https://sim.example.com/ko?a=1#wosr1=AAAA"}), want("https://example.com/calc/", "https://sim.example.com/ko?a=1"), "탭마다 링크 — " + site);
+    eq(await tabs({site: "https://example.com/calc"}, []), want("https://example.com/calc/", undefined, ""), "바꾼 주소 · 편성 없음");
+    const NO = ["계산기 주소를 쓸 수 없음 — 고치기", null], NOS = ["시뮬레이터 주소를 쓸 수 없음 — 고치기", null], SIM0 = ["시뮬레이터 열기 ↗", "http://localhost:3001/ko"];
+    for (const site of ["http://example.com/calc/", "https://me:pw@example.com/", "example.com", 5]) eq(await tabs({site}), {r: NO, j: NO, p: SIM0, s: NO}, "못 쓰는 계산기 주소 — 처음 사이트를 몰래 열지 않는다 " + site);
+    eq(await tabs({sim: "http://example.com/ko"}), {...want(S0), p: NOS}, "못 쓰는 시뮬레이터 주소");
+    // 버튼은 설정의 그 칸으로
+    for (const [v, k, more] of [["r", "site", {site: "http://example.com/"}], ["j", "site", {site: "http://example.com/"}], ["p", "sim", {sim: "http://example.com/"}]]) { const w = await open([], {lineups: LU, set: {sound: true, clock: 0, ...more}}); let at = ""; w.main.getElementById(k).focus = () => { at = k; }; w.js(`tab("${v}")`); w.js("DO.fixaddr()"); eq([w.js("view"), at, w.main.getElementById(k).value, /^쓸 수 없는 주소/.test(w.main.getElementById(k + "Far").textContent), /주소를 쓸 수 없습니다/.test(w.js("note.text")), w.saved.set[k]], ["s", k, "http://example.com/", true, true, "http://example.com/"], "버튼 → 설정의 그 칸 — " + v); }
+    // 채팅용 글의 링크는 설정과 상관없이 공개 주소 — 설정에 적은 주소는 글 어디에도 없다. 아래 링크는 설정의 주소
+    for (const [site, base] of [[undefined, S0], ["https://calc.example.com/x/", "https://calc.example.com/x/"], ["http://calc.example.com/x/", null], ["https://me:pw@calc.example.com/", null], ["calc.example.com", null]]) { const w = await open([], {lineups: LU, set: {sound: true, clock: 0, site}}); w.js('tab("j")'); w.js("DO.chat('',0,document.defaultView)"); await new Promise(setImmediate); const t = w.main.clip;
+      eq([t.split("\n").at(-1), t.match(/https?:/g).length, /example|me:pw/.test(t), w.js("note.text"), foot(w)[1]], ["🔗 " + S0 + Q, 1, false, "채팅용 글을 복사했습니다", base && base + Q], "채팅용 글은 공개 주소 · 아래 링크는 설정의 주소 — " + site); }
+    // 붙여넣기는 어느 주소의 링크든
+    for (const b of [S0, "https://example.com/calc/"]) for (const site of [undefined, "https://example.com/calc"]) { const w = await open([], {set: {sound: true, clock: 0, site}}); w.js('tab("j")'); w.main.getElementById("linkText").value = b + Q; w.js("linkAdd()"); eq([w.saved.lineups.length, w.main.getElementById("foot").href], [1, (site ? "https://example.com/calc/" : S0) + Q], `${b} 의 링크를 넣고 ${site || "처음 주소"} 로 연다`); }
+    eq([E.readLink("https://example.com/calc?tab=svs", "https://example.com/calc/").err, E.readLink("https://example.com/calc", "https://example.com/calc/").err, E.readLink("https://example.com/other", "https://example.com/calc/").err], ["플래너 주소입니다", "주소에 편성이 들어 있지 않습니다", "편성 링크가 아닙니다"], "편성 없는 주소의 까닭 — 바꾼 주소도 알아본다");
+    // 저장하는 길은 시뮬레이터 칸과 같다 · 서로 건드리지 않는다
+    { const w = await open(); w.js('tab("s")'); const f = field(w, "site"), GO = "저장됨 · example.com 로 열립니다"; eq(f.see(), [S0, undefined, "저장됨 · alhena105.github.io 로 열립니다"], "처음 값은 공개 주소"); f.put("https://example.co"); eq(f.see().slice(1), [undefined, "저장 전…"], "적는 중"); f.put("https://example.com/calc?tab=svs"); await f.rest(); eq([f.see(), foot(w)[1]], [["https://example.com/calc?tab=svs", "https://example.com/calc?tab=svs", GO], "https://example.com/calc/?tab=svs"], "멈추면 저장하고 아래 링크도 바뀐다");
+      f.put("http://example.com/"); await f.rest(); eq([f.see()[1], /^저장 안 됨/.test(f.see()[2]), foot(w)[1]], ["https://example.com/calc?tab=svs", true, "https://example.com/calc/?tab=svs"], "못 쓰는 글은 저장하지 않는다"); await f.leave(); eq([f.see()[0], /이 컴퓨터 주소만/.test(f.note())], ["https://example.com/calc?tab=svs", true], "떠나면 까닭을 말하고 되돌린다");
+      f.put("https://b.example.com/"); await f.shut(); eq(f.see()[1], "https://b.example.com/", "창을 닫아도 저장"); f.put("https://c.example.com/"); w.js('tab("r")'); eq([f.see()[1], foot(w)[1], w.saved.set.sim], ["https://c.example.com/", "https://c.example.com/?tab=svs", undefined], "탭을 떠나도 저장 · 시뮬레이터 주소는 그대로"); w.js('tab("s")'); f.put(""); await f.leave(); eq(foot(w)[1], S0 + "?tab=svs", "비우면 처음 주소");
+      const was = w.ctx.chrome.storage.local.set; w.ctx.chrome.storage.local.set = async () => { throw new Error("full"); }; f.put("https://example.com/b"); await f.rest(); await f.rest(); eq([/^저장하지 못했습니다/.test(f.see()[2]), /^저장됨/.test(w.main.getElementById("simFar").textContent)], [true, true], "저장이 막히면 그 칸만 그렇게 적는다"); w.ctx.chrome.storage.local.set = was; }
+    ok(!/href="http/.test(read("helper.html")) && ["helper.js", "reader.js", "joiner.js", "plan.js", "background.js", "report.js", "helper.html"].every(f => !/github\.io/.test(read(f))), "공개 주소는 addr.js 의 처음 값 하나뿐"); } }
 }
 // ── 권한과 약속 ──
 {

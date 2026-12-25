@@ -139,7 +139,8 @@ extension/         브라우저 확장 「WOS 도우미」(카랠 · 조이너 �
                    report.js 속성 버프 표 · 병력 줄 찾기 · 확인할 칸 · 병종 지문 · 시뮬레이터로 넘기는 값(순수) / ocr-worker.js 글자 인식(다른 스레드) / reader.js 리포트 탭
                    병종은 자리로 정하지 않는다(빠진 병종이 있으면 당겨진다) — 모르는 그림은 묻고, 저장은 지문 213바이트 + 병종뿐. 게임 그림 · 지문을 저장소에 넣지 말 것
                    시뮬레이터로는 확인 안 한 칸이 하나라도 있으면 안 보낸다. 넘기는 꼴(#wosr1= · v1)은 시뮬레이터 저장소와의 약속이라 한쪽만 바꾸지 말 것
-                   보낼 주소는 reader.js 의 simAt 하나가 가린다 — http 는 이 컴퓨터만 · https 는 사용자가 설정에 적은 주소 · 이름/비밀번호(@)는 거절. 저장된 주소를 못 쓰면 기본 주소로 바꾸지 말고 안 보내고 알린다. 주소 칸은 멈춤 1초 · 칸/탭/창을 떠날 때 저장한다(커서를 둔 채 창을 닫으면 change 가 안 온다). 진짜 도메인을 코드 · 검사 · 문서에 적지 말 것(example.com)
+                   두 주소는 addr.js 의 addrAt 하나가 가린다 — http 는 이 컴퓨터만 · https 는 사용자가 설정에 적은 주소 · 이름/비밀번호(@)는 거절. 저장된 주소를 못 쓰면 기본 주소로 바꾸지 말고 안 보내고 알린다. 주소 칸은 멈춤 1초 · 칸/탭/창을 떠날 때 저장한다(커서를 둔 채 창을 닫으면 change 가 안 온다). 진짜 도메인을 코드 · 검사 · 문서에 적지 말 것(example.com)
+                   addr.js 두 주소 칸(시뮬레이터 · 계산기)의 처음 값과 규칙 — 공개 주소는 여기 처음 값 하나뿐이다. 도우미의 아래 링크는 siteBase(계산기 주소)로 만들고, 못 쓰는 주소면 링크 대신 고치기 버튼이다. 채팅용 글의 링크만은 언제나 공개 주소다(설정의 개인 주소가 채팅에 퍼지면 안 된다)
                    ocr/ 는 .gitignore 다(27MB) — tools/fetch-ocr.mjs 가 고정한 버전 · 해시로 받는다
                    place.js 게임 창 찾기 · 창 자리 / plan.js 가져오기 / rally.js 진행(순수) / joiner.js 편성 링크 읽기 · 목록 · 답(순수) / helper.js 화면
 test/
@@ -153,6 +154,7 @@ test/
   ext-dom.mjs      확장의 진짜 helper.js 를 브라우저 없이 띄운다 — 그려진 버튼이 누구를 가리키는지 보고 누른다(ext-unit · ext-troops 가 쓴다)
   svs-unit.mjs     SvS: 격자 · 행군 추정(WoS Guru 맵 10점 — 정답지 SVS_REF 가 이 파일 안에 있다) · 랠리 · 카운터 · 동시 도착 · 저장값 정리 · 렌더 · 틱 · i18n
   ext-unit.mjs     확장: 여는 시각 · 이어서 집결 · 늦음 · 취소 · 다시 열기 · 가져오기 · 창 자리 · 조이너 링크/목록/배율(기대값은 손계산 · 시트 칸은 fixtures-sheet) + 시트 60행이 사이트와 같은 답인가 + calc/ 가 src 와 같은가
+  ext-links.mjs    확장을 진짜 크로미움에 넣고 탭마다 아래 링크가 여는 주소 · 못 쓰는 주소 · 설정 탭이 안 굴러가는지
   browser.mjs      Playwright 로 랠리·수비 4상태 · 프리셋 · 장비 탭 · SvS 탭(진짜 클릭 → 전투 → 틱 중 클릭) · 딥링크 · 한글 잔존 · pageerror 검사
   fixtures-joiners.mjs  Ton 시트 2026-11-10 조이너 행 60개 — **정답지가 아니라 비교 기준** (BUCKET-ENGINE-PROMPT §5)
   sheet-report.mjs 버킷 조합 Top 1 vs 시트 겹침 · 원인 태그 리포트. **테스트가 아니다**(항상 exit 0)
@@ -192,6 +194,7 @@ node test/ext-unit.mjs   # 확장. 빠름. 커밋 전 항상
 node tools/fetch-ocr.mjs  # 리포트 읽기의 글자 인식 파일을 extension/ocr/ 에 받는다 (--check 는 대조만). 커밋하지 않는다
 node test/ext-troops.mjs # 병력 줄 · 병종 배우기 · 고치기 · 시뮬레이터로 보내기. 빠름. 커밋 전 항상
 node test/ext-report.mjs # 리포트 읽기를 브라우저에서 지어낸 그림으로. Playwright 나 extension/ocr/ 가 없으면 건너뛴다. 진짜 캡처 · 그 숫자를 저장소에 넣지 말 것
+node test/ext-links.mjs  # 확장을 크로미움에 넣고 탭마다 아래 링크를 눌러 본다 · 설정 탭 자리(380×640). Playwright 크로미움이 없으면 건너뛴다
 node test/browser.mjs    # Playwright 필요. 없으면 실패가 아니라 건너뛴다(exit 0)
 node test/sheet-report.mjs  # 시트 대조 리포트(평균 겹침 + 원인 태그 집계). 실패로 만들지 않는다
 node tools/sim/05-solo.mjs  # 솔로 점수 독립 대조 (불의 수정 0·5·8 × 450판 = 1,350판 · 423만 행 · 1위 불일치 0 이어야 한다 · ~16초 · --all-fc 면 0~8)
