@@ -4,18 +4,8 @@
 //   troops = [{k:자리 0~5, t:병종|null, lv, fc, n:{v, why, draft}, prints, pic, cut}] · null = 병력 줄이 안 보임
 //   칸의 이름: "s7" = 능력치 7번 칸 · "t2.lv" = 둘째 병력의 레벨. why 가 있으면 아직 확인하지 않은 칸이고 보낼 수 없다
 let rep = { s: "idle" }, reader = null, ours = null, peek = false, icons = [];   // icons = 오너가 가르친 병종 그림의 지문 [{t, f}]
-const SIM = "http://localhost:3001/ko";
-// 적은 주소 → {host, far} · 못 쓰면 null. http 는 이 컴퓨터만, https 는 직접 적은 어디든. 이름 · 비밀번호(@)가 든 주소는 안 받는다
-function simAt(s) {
-  if (typeof s !== "string" || !/^https?:\/\/[^\s\\]+$/i.test(s) || /^[^/]*\/\/[^/?#]*@/.test(s)) return null;
-  let u; try { u = new URL(s); } catch (e) { return null; }
-  const here = u.hostname === "localhost" || u.hostname === "127.0.0.1";
-  return here || u.protocol === "https:" ? { host: u.host, far: !here } : null;
-}
 // 지금 보내면 갈 곳. 비어 있으면 처음 주소이고, 저장된 주소를 쓸 수 없으면 null — 몰래 처음 주소로 바꾸지 않는다
-const simUrl = () => String(set.sim || SIM), simTo = () => simAt(simUrl());
-// 긴 이름은 가운데를 줄인다 — 어디의 주소인지는 끝에 적혀 있다
-const shortHost = h => h.length > 30 ? h.slice(0, 9) + "…" + h.slice(-20) : h;
+const simUrl = () => addrOf("sim"), simTo = () => addrAt(simUrl());
 function simHtml() {
   const to = simTo();
   return to ? `<p class="sm sub cut to" title="${esc(to.host)}">보낼 곳 <b>${esc(shortHost(to.host))}</b>${to.far ? "" : " · 이 컴퓨터"}</p>` : `<p class="sm warn cut to">보낼 주소를 쓸 수 없습니다 — 설정에서 고치세요</p>`;

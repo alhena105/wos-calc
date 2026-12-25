@@ -12,7 +12,7 @@ const classes = () => { const s = new Set(); return {add: (...c) => c.forEach(x 
 function el(id, doc) {
   let html = "", kids = [];
   const e = {id, ownerDocument: doc, dataset: {}, classList: classes(), style: {setProperty() {}}, value: "", textContent: "", hidden: false, scrollHeight: 0, clientHeight: 0, on: {},
-    addEventListener(t, f) { (e.on[t] ??= []).push(f); }, contains: () => false, focus() {}, append() {}, getAttribute: k => e[k], setAttribute(k, v) { e[k] = v; }, getContext: () => null,
+    addEventListener(t, f) { (e.on[t] ??= []).push(f); }, contains: () => false, focus() {}, append() {}, getAttribute: k => e[k], setAttribute(k, v) { e[k] = v; }, removeAttribute(k) { delete e[k]; }, getContext: () => null,
     querySelector: () => null, querySelectorAll: q => q === "[data-a]" ? kids : []};
   Object.defineProperty(e, "innerHTML", {get: () => html, set: v => { html = String(v);
     kids = [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].filter(m => /data-a=/.test(m[1])).map(m => { const at = k => (m[1].match(new RegExp(`${k}="([^"]*)"`)) || [])[1], cl = classes();
