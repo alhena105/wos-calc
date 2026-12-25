@@ -1,12 +1,14 @@
 "use strict";
 // 카랠 진행. 화면도 저장소도 모르는 함수만 있다. 시각 산수는 전부 calc/ (wos-calc SvS 엔진)가 한다.
 //   st  엔진 상태(배치 + 진행 중인 집결 · 콜)
-//   ui  {asks:[{rid, gid, why}], ords:{콜: {text, at:{리더:여는 시각}, fail}}, path:{콜: [{vs, base, land}]}, share:{상대 집결: 콜}}
+//   ui  {asks:[{rid, gid, why}], ords:{콜: {text, at:{리더:여는 시각}, fail}}, path:{콜: [{vs, base, land}]}, share:{상대 집결: 콜}, left:{우리 집결: {nm, by, q, foes}}, aim:{rid, cid}}
 //       asks = 사람이 골라야 하는 상대 집결 · why: none 이어 둔 조 없음 / free 쓸 리더 없음 / late 이미 늦음 / full 콜 자리 없음
 //       path = 콜이 겨눠 온 상대 순서 · base 는 그 상대 뒤로 잡은 첫 도착, land 는 다음 상대로 옮겨 가기 직전의 첫 도착(사람이 민 것 포함)
 //       share = 새 콜 없이 이미 선 콜이 같이 받는 상대
+//       left = 콜은 취소됐는데 리더가 이미 연 집결 · nm 취소한 상대 이름 · by 취소한 시각(한 번의 취소를 가리킨다 — 집결 번호는 다시 열면 재사용된다) · q 아직 안 물어본 것이면 true · foes 그 집결이 같이 받는 다른 상대
+//       aim = 사람이 고른 것 · rid 취소할 상대 집결 · cid 조로 골랐을 때 그 콜 — 안 골랐으면 null
 
-const newUi = () => ({ asks: [], ords: {}, path: {}, share: {} });
+const newUi = () => ({ asks: [], ords: {}, path: {}, share: {}, left: {}, aim: null });
 function makeState(plan, live, clock) {
   const l = live || {}, st = svsClean({ ...plan, rallies: l.rallies, calls: l.calls, log: l.log, clock });
   const ui = newUi();
@@ -15,9 +17,12 @@ function makeState(plan, live, clock) {
   const okStep = e => e && typeof e.vs === "string" && Number.isFinite(e.base) && Number.isFinite(e.land);
   for (const cl of st.calls) { const p = (l.path || {})[cl.cid]; if (Array.isArray(p) && p.every(okStep)) ui.path[cl.cid] = p; }
   for (const [rid, cid] of Object.entries(l.share || {})) if (svsRally(st, rid) && typeof cid === "string" && cid && svsCallOf(st, cid)) ui.share[rid] = cid;
+  for (const [id, x] of Object.entries(l.left || {})) if (svsRally(st, id) && x && typeof x.nm === "string" && Number.isFinite(x.by) && Array.isArray(x.foes)) ui.left[id] = { nm: x.nm, by: x.by, q: !!x.q, foes: x.foes.filter(f => typeof f === "string" && svsRally(st, f)) };
+  const a = l.aim, foe = a && st.rallies.some(r => r.side === "en" && r.id === a.rid), call = a && typeof a.cid === "string" && a.cid && svsCallOf(st, a.cid);
+  if (foe || call) ui.aim = { rid: foe ? a.rid : null, cid: call ? a.cid : null };
   return { st, ui };
 }
-const liveOf = (st, ui) => ({ rallies: st.rallies, calls: st.calls, log: st.log, asks: ui.asks, ords: ui.ords, path: ui.path, share: ui.share });
+const liveOf = (st, ui) => ({ rallies: st.rallies, calls: st.calls, log: st.log, asks: ui.asks, ords: ui.ords, path: ui.path, share: ui.share, left: ui.left, aim: ui.aim });
 
 const foesOf = st => svsLeads(st, "en");
 const usableGroups = st => st.groups.filter(g => g.ids.length);
@@ -78,11 +83,18 @@ function goLate(st, ui, rid, mode, now) {
   return cl;
 }
 
-// 잘못 눌렀다 — 상대 집결과 그 콜을 지운다. 이미 연 우리 집결은 실제로 일어난 일이라 남긴다
+const itemOf = (cl, r) => cl.items.some(it => it.id === r.city && it.goal === r.goal);
+// 잘못 눌렀다 · 상대가 취소했다 — 상대 집결과 그 콜을 지운다. 이미 연 우리 집결은 남기고 어떻게 됐는지 묻는다(ui.left)
 function cancelFoe(st, ui, rid, now) {
   const hit = st.calls.filter(cl => cl.vs === rid && cl.auto !== rid && svsRally(st, cl.auto));
   const was = svsRally(st, rid) ? svsCounterLand(st, svsRally(st, rid)) : 0;
-  const mine = foeCall(st, rid);
+  const mine = foeCall(st, rid), nm = svsRally(st, rid) ? svsRallyNm(svsRally(st, rid)) : "";
+  if (mine) {
+    const foes = [...new Set([mine.vs, ...Object.keys(ui.share).filter(id => ui.share[id] === mine.cid)])].filter(id => id && id !== rid);
+    for (const r of st.rallies) if (r.side === "us" && svsPhase(r, now) !== "landed" && itemOf(mine, r)) ui.left[r.id] = { nm, by: now, q: true, foes };
+  }
+  // 전에 남겨 둔 집결이 받던 상대까지 취소됐다 — 사정이 달라졌으니 다시 묻는다
+  for (const x of Object.values(ui.left)) if (x.foes.includes(rid)) Object.assign(x, { nm, by: now, q: true, foes: x.foes.filter(id => id !== rid) });
   if (mine) { svsCallDrop(st, mine.cid); delete ui.ords[mine.cid]; delete ui.path[mine.cid]; }
   if (!svsCancel(st, rid)) return false;
   dropAsk(ui, rid); delete ui.share[rid];
@@ -107,6 +119,68 @@ function cancelFoe(st, ui, rid, now) {
   }
   return true;
 }
+
+// ── 고른 것 · 취소할 상대 ──
+const runFoes = (st, now) => st.rallies.filter(r => r.side === "en" && svsPhase(r, now) !== "landed").sort((a, b) => b.t0 - a.t0);
+// 콜이 받는 상대들 — 콜을 세운 상대가 맨 앞이다(그 상대를 취소해야 콜이 지워진다)
+const callFoes = (st, ui, cl) => [...new Set([cl.auto, ...(ui.path[cl.cid] || []).map(e => e.vs), cl.vs, ...Object.keys(ui.share).filter(id => ui.share[id] === cl.cid)])].filter(id => id && svsRally(st, id));
+// 상대를 받는 콜 — 그 상대 때문에 선 콜 먼저
+const callFor = (st, ui, rid) => foeCall(st, rid) || (ui.share[rid] && svsCallOf(st, ui.share[rid])) || st.calls.find(cl => cl.vs === rid) || null;
+const aimFoe = (st, ui, rid, now) => { if (runFoes(st, now).some(r => r.id === rid)) ui.aim = { rid, cid: null }; };
+function aimCall(st, ui, cid, now) {
+  const cl = svsCallOf(st, cid), run = runFoes(st, now).map(r => r.id);
+  if (cl) ui.aim = { rid: callFoes(st, ui, cl).find(id => run.includes(id)) || null, cid };
+}
+// 고른 상대가 도착했거나 콜이 끝났으면 놓는다. 콜 이름과 집결 번호는 다시 쓰이므로 바로바로 지워야 엉뚱한 것을 가리키지 않는다
+function keepAim(st, ui, now) {
+  const a = ui.aim; if (!a) return;
+  const rid = a.rid && runFoes(st, now).some(r => r.id === a.rid) ? a.rid : null, cid = a.cid && svsCallOf(st, a.cid) ? a.cid : null;
+  if (rid !== a.rid && cid) aimCall(st, ui, cid, now); else ui.aim = rid || cid ? { rid, cid } : null;
+}
+// 취소 버튼이 지울 상대 — 고른 상대 · 안 골랐으면 가장 최근에 누른 상대
+function undoTarget(st, ui, now) { const run = runFoes(st, now); return run.find(r => ui.aim && r.id === ui.aim.rid) || run[0] || null; }
+const aimedCall = (st, ui) => ui.aim && ((ui.aim.cid && svsCallOf(st, ui.aim.cid)) || (ui.aim.rid && callFor(st, ui, ui.aim.rid))) || null;
+
+// ── 콜 없이 남은 우리 집결 ──
+// 도착하기 전이고 어느 콜에도 안 든 우리 집결. 진행 중인 콜의 집결은 여기 없으므로 여기서 풀리지 않는다(그건 ↶ 가 한다)
+const strays = (st, now) => st.rallies.filter(r => r.side === "us" && r.city && svsPhase(r, now) !== "landed" && !st.calls.some(cl => itemOf(cl, r)));
+// 그 집결이 같이 받는, 아직 오고 있는 상대 — 이 집결보다 먼저(같이) 닿는 것만
+const alsoFoes = (st, ui, r, now) => (ui.left[r.id] ? ui.left[r.id].foes : [r.vs]).filter(id => { const e = id && svsRally(st, id); return e && svsPhase(e, now) !== "landed" && svsLand(e) <= svsLand(r); });
+const strayRow = (st, ui, r, now) => ({ id: r.city, rid: r.id, name: svsRallyNm(r), wait: (svsLand(r) - now) / SVS_MS, foes: alsoFoes(st, ui, r, now) });
+// 물어볼 것 — 가장 최근에 취소한 상대의 것 하나. 답을 안 해도 아무 일도 없고, 도착하면 저절로 사라진다
+function questionOf(st, ui, now) {
+  const open = strays(st, now).filter(r => ui.left[r.id] && ui.left[r.id].q), seq = r => ui.left[r.id].by;
+  if (!open.length) return null;
+  const last = open.reduce((a, b) => seq(b) > seq(a) ? b : a), { by, nm } = ui.left[last.id];
+  const rows = open.filter(r => ui.left[r.id].by === by).map(r => strayRow(st, ui, r, now));
+  return { by, nm, rows, foes: [...new Set(rows.flatMap(x => x.foes))] };
+}
+// 우리 집결도 취소됐다 → 그 리더를 바로 푼다. 사이에 낀 우리 도착이 사라지면 콜이 새 맨 뒤로 옮겨 갈 수 있다(상대를 누를 때와 같은 규칙) — 옮긴 콜을 돌려준다
+function freeOwn(st, ui, rids, now) {
+  const go = strays(st, now).filter(r => rids.includes(r.id));
+  for (const r of go) { svsCancel(st, r.id); delete ui.left[r.id]; }
+  return { names: go.map(svsRallyNm), moved: go.length ? st.calls.filter(cl => moveOn(st, ui, cl)).map(cl => cl.cid) : [] };
+}
+function answerOwn(st, ui, by, free, now) {
+  const rids = Object.keys(ui.left).filter(id => ui.left[id].by === by && ui.left[id].q);
+  if (free) return freeOwn(st, ui, rids, now);
+  for (const id of rids) ui.left[id].q = false;
+  return null;
+}
+// 고르는 화면에서 지금 못 쓰는 리더 — 그 조 사람 먼저, 콜 없이 남은 집결(풀 수 있음) 먼저. wait = 몇 초 뒤 풀리나
+function busyOf(st, ui, ask, now) {
+  const g = svsGroup(st, ask.gid), own = g ? g.ids : [], left = strays(st, now), out = [];
+  for (const id of new Set([...own, ...st.groups.flatMap(x => x.ids)])) { const r = left.find(r => r.city === id); if (r) out.push(strayRow(st, ui, r, now)); }
+  for (const id of own) {
+    const cid = svsInCall(st, id, now), cl = cid && svsCallOf(st, cid), c = svsCity(st, id);
+    if (!cl || !c || out.some(x => x.id === id)) continue;
+    const it = cl.items.find(it => it.id === id), r = st.rallies.find(r => r.city === id && r.goal === it.goal);
+    out.push({ id, rid: null, cid, name: svsNm(c), wait: ((r ? svsLand(r) : it.goal > now ? it.goal : svsSyncEnd(st, cl) + SVS_KEEP * SVS_MS) - now) / SVS_MS, foes: [] });
+  }
+  return out;
+}
+// 조에는 있는데 이 콜에 안 든 리더
+function leftOut(st, cl) { const g = svsGroup(st, cl.grp); return g ? g.ids.filter(id => !cl.items.some(it => it.id === id)).map(id => svsCity(st, id)).filter(Boolean) : []; }
 
 // 리더가 열었다 / 잘못 눌렀다
 function markOpen(st, cid, id, now) {
@@ -149,6 +223,7 @@ function sweep(st, ui, now) {
   for (const k of Object.keys(ui.ords)) if (!svsCallOf(st, k)) delete ui.ords[k];
   for (const k of Object.keys(ui.path)) if (!svsCallOf(st, k)) delete ui.path[k];
   for (const k of Object.keys(ui.share)) if (!svsRally(st, k)) delete ui.share[k];
+  for (const k of Object.keys(ui.left)) { const r = svsRally(st, k); if (!r || svsPhase(r, now) === "landed") delete ui.left[k]; }
   return ch || ui.asks.length < n;
 }
 // prev 와 now 사이에 지난 소리 신호 — 5초 전부터 1초마다, 그리고 여는 순간

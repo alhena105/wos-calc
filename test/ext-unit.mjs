@@ -1,12 +1,14 @@
 // 브라우저 확장(extension/)의 시각 계산 · 배치 가져오기 · 창 자리 검사.
 // 기대값은 전부 손으로 셌다(집결 300초 + 행군). 엔진 함수로 기대값을 만들지 않는다.
 //   node test/ext-unit.mjs
+import {FILES as OCR} from "../tools/fetch-ocr.mjs";
 import {readFileSync, readdirSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {dirname, join} from "node:path";
 import vm from "node:vm";
 import {stale} from "../tools/build-extension.mjs";
 import {boot} from "./dom.mjs";
+import {openHelper} from "./ext-dom.mjs";
 import {SHEET_RAW, SHEET_TOKENS} from "./fixtures-sheet.mjs";
 
 const X = join(dirname(fileURLToPath(import.meta.url)), "..", "extension");
@@ -16,8 +18,8 @@ const ok = (c, name, got) => { if (c) pass++; else { fails.push(name); console.l
 const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, a);
 
 const ctx = vm.createContext({console, URLSearchParams});
-const FILES = ["shim.js", "calc/svs-data.js", "calc/svs-engine.js", "calc/svs-order.js", "calc/data.js", "calc/engine.js", "calc/share.js", "place.js", "plan.js", "rally.js", "joiner.js"];
-vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId};", ctx);
+const FILES = ["shim.js", "calc/svs-data.js", "calc/svs-engine.js", "calc/svs-order.js", "calc/data.js", "calc/engine.js", "calc/share.js", "place.js", "plan.js", "rally.js", "joiner.js", "report.js"];
+vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,questionOf,answerOwn,freeOwn,busyOf,leftOut,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId,rpFindTable,rpSpot,rpNum,rpCount,rpJudge,rpOrderOk,RP_ROWS,RP_MIN_PITCH};", ctx);
 const E = ctx.E;
 
 // 지어낸 배치 — 상대 A 55초 → 1조(43 · 39 · 48) · 상대 B 52초 → 2조(41 · 36) · 상대 C 38초 → 없음 · 간격 2 · 연집 1
@@ -131,6 +133,61 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   E.markOpen(s.st, d.cl.cid, "c8", at(17)); s.st.cities.find(c => c.id === "c2").march = 41; const b = E.tapFoe(s.st, s.ui, "c2", at(17)); // 17+341=358
   eq((s.st.calls[0].land - T) / 1000, 360, "1조만 B 뒤 360"); E.cancelFoe(s.st, s.ui, b.rid, at(18)); eq((s.st.calls[0].land - T) / 1000, 358, "취소하면 원래 358");
 }
+// ── 취소한 상대 때 이미 연 우리 집결 ──
+// 우리 1 43초 · 우리 2 39초 · 우리 3 48초 행군. t초에 열면 t + 300 + 행군에 도착하고 그때 풀린다
+{
+  const us = s => s.st.rallies.filter(r => r.side === "us").map(r => r.name), who = x => x && x.rows.map(r => r.name);
+  const ask = (s, t) => who(E.questionOf(s.st, s.ui, at(t)));
+  const run = (open, t) => { const s = fresh(), a = E.tapFoe(s.st, s.ui, "c1", at(0)); for (const [id, sec] of open) E.markOpen(s.st, "A", id, at(sec)); E.cancelFoe(s.st, s.ui, a.rid, at(t)); return s; };
+  const ALL = [["c6", 11], ["c4", 14], ["c5", 19]];
+  { const s = run([], 5); eq([ask(s, 5), us(s), E.tapFoe(s.st, s.ui, "c1", at(6)).cl.items.length], [null, [], 3], "아무도 안 열었으면 묻지 않고 다음 콜에 셋 다 든다"); }
+  for (const re of [false, true]) { const tag = re ? " (닫았다 열어도)" : "", R = s => re ? reopen(s) : s;
+    { // 우리 3 만 11초에 열었다 → 359초에 풀린다. 30초에 취소하고 40초에 A 를 다시: 도착 395 → 397 · 398 → 397−343=54 · 398−339=59
+      let s = R(run([["c6", 11]], 30)); const x = E.questionOf(s.st, s.ui, at(30)); eq([who(x), x.nm, x.foes, x.rows[0].wait], [["우리 3"], "적 A", [], 329], "연 우리 3 만 묻는다 · 329초 뒤 풀림" + tag);
+      E.tapFoe(s.st, s.ui, "c1", at(40)); s = R(s); eq([q(s, 40), E.leftOut(s.st, s.st.calls[0]).map(c => c.name), ask(s, 40), us(s)], [[["우리 1", 54], ["우리 2", 59]], ["우리 3"], ["우리 3"], ["우리 3"]], "답을 안 하고 다시 누르면 진행 중과 같다 — 우리 3 이 빠졌다고 알리고 질문은 남는다" + tag);
+      E.answerOwn(s.st, s.ui, E.questionOf(s.st, s.ui, at(41)).by, true, at(41)); eq([q(s, 41), us(s), ask(s, 41)], [[["우리 1", 54], ["우리 2", 59]], [], null], "늦게 답해도 풀리고, 이미 선 콜의 시각은 그대로" + tag); }
+    { // 셋 다 397 · 398 · 399 → 우리 3 은 399−348=51
+      let s = R(run([["c6", 11]], 30)); E.answerOwn(s.st, s.ui, E.questionOf(s.st, s.ui, at(31)).by, true, at(31)); s = R(s); eq([us(s), ask(s, 31)], [[], null], "우리 집결도 취소 — 바로 풀린다" + tag);
+      const r = E.tapFoe(s.st, s.ui, "c1", at(40)); eq([q(s, 40), r.out, E.leftOut(s.st, r.cl)], [[["우리 3", 51], ["우리 1", 54], ["우리 2", 59]], [], []], "다시 누르면 셋 다 51 · 54 · 59" + tag); }
+    { let s = R(run([["c6", 11]], 30)); E.answerOwn(s.st, s.ui, E.questionOf(s.st, s.ui, at(31)).by, false, at(31)); s = R(s); eq([us(s), ask(s, 31)], [["우리 3"], null], "우리 집결은 진행 중 — 그대로 남고 더 묻지 않는다" + tag);
+      eq(E.tapFoe(s.st, s.ui, "c1", at(40)).out.map(o => o.id), ["c6"], "진행 중이면 다음 콜에서 빠진다" + tag); }
+    { // 신고된 경우: 셋 다 열고(359 · 357 · 358초에 풀림) 30초에 취소, 40초에 다시
+      let s = R(run(ALL, 30)); eq(ask(s, 30), ["우리 3", "우리 1", "우리 2"], "연 셋을 묻는다" + tag); const r = E.tapFoe(s.st, s.ui, "c1", at(40)); s = R(s);
+      const b = () => E.busyOf(s.st, s.ui, s.ui.asks[0], at(45)); eq([r.ask, b().map(x => [x.name, x.wait])], ["free", [["우리 1", 312], ["우리 2", 313], ["우리 3", 314]]], "쓸 리더 없음 — 누가 몇 초 뒤 풀리는지" + tag);
+      const one = b()[0]; E.freeOwn(s.st, s.ui, [one.rid], at(45)); eq([us(s), b().map(x => x.name), ask(s, 45)], [["우리 3", "우리 2"], ["우리 2", "우리 3"], ["우리 3", "우리 2"]], "그 자리에서 우리 1 만 푼다" + tag);
+      E.freeOwn(s.st, s.ui, b().map(x => x.rid), at(45)); s = R(s); const g = E.assign(s.st, s.ui, r.rid, "g1", at(45)); eq([!!g.cl, q(s, 45), us(s)], [true, [["우리 3", 51], ["우리 1", 54], ["우리 2", 59]], []], "나머지도 풀고 1조에 — 시간은 처음 누른 40초부터 51 · 54 · 59" + tag); }
+    { // 질문이 떠 있는데 B 를 60초에: 도착 412 → 2조 414 · 415 → 414−341=73 · 415−336=79. 2조는 온전하고 질문도 그대로
+      let s = R(run([["c6", 11]], 30)); const r = E.tapFoe(s.st, s.ui, "c2", at(60)); s = R(s); eq([q(s, 60), r.out, ask(s, 60), us(s)], [[["우리 5", 73], ["우리 4", 79]], [], ["우리 3"], ["우리 3"]], "다른 상대를 눌러도 그 콜은 온전하고 아무도 저절로 풀리지 않는다" + tag); }
+  }
+  { const s = run([["c6", 11]], 30); eq([ask(s, 358), ask(s, 359), E.sweep(s.st, s.ui, at(400)), Object.keys(s.ui.left)], [["우리 3"], null, true, []], "359초에 도착하면 질문도 사라진다"); }
+  { const s = run(ALL, 30), l = JSON.parse(JSON.stringify(E.liveOf(s.st, s.ui))); delete l.left; const o = E.makeState(PLAN, l, 0); E.tapFoe(o.st, o.ui, "c1", at(40)); const b = E.busyOf(o.st, o.ui, o.ui.asks[0], at(40)); eq([ask(o, 40), b.length], [null, 3], "0.2.1 기록 — 묻지는 않지만 쓸 리더 없음에서 풀 수 있다"); E.freeOwn(o.st, o.ui, b.map(x => x.rid), at(40)); eq(us(o), [], "0.2.1 기록에서도 풀린다");
+    const d = l => E.makeState(PLAN, {...JSON.parse(JSON.stringify(E.liveOf(s.st, s.ui))), left: l}, 0); eq([3, {r2: 1, zz: {foes: []}}, {r2: {nm: 5, by: 1, foes: "x"}}].map(l => Object.keys(d(l).ui.left)), [[], [], []], "깨진 기록은 버린다"); }
+  // ── 같이 받던 콜: 조가 없던 C(0초 → 338)를 2조가 B(5초 → 357)와 함께 받는다. 우리 5 18초 → 359, 우리 4 24초 → 360
+  for (const re of [false, true]) { const tag = re ? " (닫았다 열어도)" : "", R = s => re ? reopen(s) : s; let s = fresh(); const c = E.tapFoe(s.st, s.ui, "c3", at(0)), b = E.tapFoe(s.st, s.ui, "c2", at(5)); E.assign(s.st, s.ui, c.rid, "g2", at(6)); E.markOpen(s.st, s.st.calls[0].cid, "c8", at(18)); s = R(s);
+    E.cancelFoe(s.st, s.ui, b.rid, at(19)); s = R(s); const x = E.questionOf(s.st, s.ui, at(19)); eq([who(x), x.foes, us(s), s.ui.asks.length], [["우리 5"], [c.rid], ["우리 5"], 1], "B 취소 — 우리 5 는 아직 오는 C 도 받는 집결이라고 알린다" + tag);
+    eq(E.busyOf(s.st, s.ui, s.ui.asks[0], at(19)).map(y => [y.name, y.wait, y.foes]), [["우리 5", 340, [c.rid]]], "조를 고르는 화면에서도 같은 표시" + tag);
+    const k = reopen(s); E.answerOwn(k.st, k.ui, x.by, false, at(20)); eq(E.questionOf(k.st, k.ui, at(20)), null, "진행 중"); E.cancelFoe(k.st, k.ui, c.rid, at(21)); const y = E.questionOf(k.st, k.ui, at(21)); eq([who(y), y.nm, y.foes], [["우리 5"], "적 C", []], "C 까지 취소하면 받을 상대가 없으니 다시 묻는다" + tag);
+    E.answerOwn(s.st, s.ui, x.by, true, at(20)); eq([us(s), E.assign(s.st, s.ui, c.rid, "g2", at(20)).ask], [[], "late"], "취소하면 풀리고 C 는 0초부터 센다(340−341 → 이미 늦음)" + tag); }
+  // ── 밀린 콜: A 0초 → 355 · B 4초 → 356 → 1조 · 2조 모두 358
+  for (const re of [false, true]) { const tag = re ? " (닫았다 열어도)" : "", R = s => re ? reopen(s) : s, setup = () => { const s = fresh(), a = E.tapFoe(s.st, s.ui, "c1", at(0)), b = E.tapFoe(s.st, s.ui, "c2", at(4)); return [s, a, b]; };
+    { let [s, a, b] = setup(); E.markOpen(s.st, "A", "c6", at(12)); E.markOpen(s.st, "B", "c8", at(17)); s = R(s); E.cancelFoe(s.st, s.ui, b.rid, at(18)); eq(ask(s, 18), ["우리 5"], "B 취소 — 2조의 우리 5 만 묻고, A 를 받는 1조의 우리 3 은 묻지 않는다" + tag);
+      E.answerOwn(s.st, s.ui, E.questionOf(s.st, s.ui, at(18)).by, true, at(18)); eq([us(s), s.st.calls.length, q(s, 18)], [["우리 3"], 1, [["우리 1", 15], ["우리 2", 20]]], "우리 5 만 풀리고 1조 콜은 그대로" + tag); }
+    { let [s, a, b] = setup(); E.markOpen(s.st, "A", "c6", at(12)); s = R(s); E.cancelFoe(s.st, s.ui, a.rid, at(13)); s = R(s); const x = E.questionOf(s.st, s.ui, at(13)); eq([who(x), x.foes, q(s, 13)], [["우리 3"], [b.rid], [["우리 5", 17], ["우리 4", 23]]], "A 취소 — B 뒤로 밀렸던 우리 3 은 B 도 받는 집결 · 2조 카운트다운은 그대로" + tag);
+      E.answerOwn(s.st, s.ui, x.by, true, at(14)); eq([us(s), q(s, 14)], [[], [["우리 5", 17], ["우리 4", 23]]], "취소해도 2조는 그대로" + tag); }
+  }
+  { // 나중에 건 B 가 먼저 닿는 경우: A 0초 → 355, B 2초 → 354. 2조도 맨 뒤 A 를 받아 357 → 우리 5 는 16초. B 만 취소하면 우리 5 는 A 도 받는 집결
+    const s = fresh(), a = E.tapFoe(s.st, s.ui, "c1", at(0)), b = E.tapFoe(s.st, s.ui, "c2", at(2)); E.markOpen(s.st, b.cl.cid, "c8", at(16)); E.cancelFoe(s.st, s.ui, b.rid, at(17)); const x = E.questionOf(s.st, s.ui, at(17)); eq([who(x), x.nm, x.foes], [["우리 5"], "적 B", [a.rid]], "B 취소 — 우리 5 는 A 도 받는 집결"); }
+  { // 진행 중인 콜의 리더는 어떤 값이 와도 풀리지 않는다 · 콜에 묶인 리더는 풀리는 시각만
+    const s = fresh(); E.tapFoe(s.st, s.ui, "c1", at(0)); const r = E.markOpen(s.st, "A", "c6", at(11)); E.freeOwn(s.st, s.ui, [r.id], at(12)); eq(us(s), ["우리 3"], "진행 중인 콜의 집결은 풀지 않는다");
+    s.st.cities.find(c => c.id === "c3").grp = "g1"; E.tapFoe(s.st, s.ui, "c3", at(60)); eq(E.busyOf(s.st, s.ui, s.ui.asks[0], at(60)).map(x => [x.name, x.rid, x.cid, x.wait]), [["우리 1", null, "A", 297], ["우리 2", null, "A", 298], ["우리 3", null, "A", 299]], "다른 콜에 든 리더 — 풀리는 시각 357 · 358 · 359"); }
+  { // 다시 열면 집결 번호가 앞 번호부터 다시 쓰인다. 그래도 앞에 취소한 콜의 리더와 섞이지 않는다
+    // C 도 1조. A(r1) 0초 → 355, 우리 3(r2) 11초, C(r3) 12초 → 350 은 A 를 받는 1조 콜이 같이 받는다. A · C 를 취소하고 다시 열면 B 가 또 r3 이다
+    const p = JSON.parse(JSON.stringify(PLAN)); p.cities[2].grp = "g1"; let s = fresh(p); const a = E.tapFoe(s.st, s.ui, "c1", at(0)); E.markOpen(s.st, "A", "c6", at(11)); const c = E.tapFoe(s.st, s.ui, "c3", at(12));
+    E.cancelFoe(s.st, s.ui, a.rid, at(28)); E.cancelFoe(s.st, s.ui, c.rid, at(29)); s = E.makeState(p, JSON.parse(JSON.stringify(E.liveOf(s.st, s.ui))), 0);
+    const n = E.tapFoe(s.st, s.ui, "c2", at(60)); eq(n.rid, c.rid, "번호가 다시 쓰였다"); E.markOpen(s.st, n.cl.cid, "c8", at(73)); E.cancelFoe(s.st, s.ui, n.rid, at(74)); const x = E.questionOf(s.st, s.ui, at(74)); eq([who(x), x.nm], [["우리 5"], "적 B"], "방금 취소한 콜의 리더만 묻는다"); E.answerOwn(s.st, s.ui, x.by, true, at(75)); eq([us(s), ask(s, 75)], [["우리 3"], ["우리 3"]], "그 리더만 풀리고 앞의 질문은 남는다"); }
+  { // 연속 취소: 가장 최근 것부터 묻고, 답한 것만 풀린다. B 60초 → 2조 우리 5 73초
+    const s = run([["c6", 11]], 30), b = E.tapFoe(s.st, s.ui, "c2", at(60)); E.markOpen(s.st, b.cl.cid, "c8", at(73)); E.cancelFoe(s.st, s.ui, b.rid, at(80)); eq(ask(s, 80), ["우리 5"], "나중 질문이 먼저"); E.answerOwn(s.st, s.ui, E.questionOf(s.st, s.ui, at(81)).by, true, at(81)); eq([us(s), ask(s, 81)], [["우리 3"], ["우리 3"]], "앞의 질문은 남아 있다"); }
+}
 // ── 이어 둔 조가 없음 · 이미 늦음 ──
 { // C 도착 338. 2조 340 · 341 → 340−341=−1 · 341−336=5. 3초 여유까지 4초 늦추면 3 · 9
   const s = fresh(), r = E.tapFoe(s.st, s.ui, "c3", at(0));
@@ -205,6 +262,40 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   eq(await run([app(1), nor(2)], 1, null), [1, null].map((v, i) => i ? undefined : v), "단축키 — 앱 창을 찾는다"); eq(await run([app(1), app(3)], 3, 1), [1, 1], "버튼 — 누른 창"); eq(await run([app(1), app(3)], 3, null, 1), [1, 1], "앱 창이 둘이면 전에 버튼을 누른 창");
   eq(await run([app(1), nor(2)], 1, null, 2), [1, 2], "앱 창이 있으면 보통 창보다 먼저"); eq(await run([nor(2)], null, null, 2), [2, 2], "앱 창이 없으면 버튼을 누른 보통 창"); eq(await run([nor(2)], null, null), [null, undefined], "모르면 모른다고 한다");
 }
+// ── 리포트: 표 찾기 (지어낸 상자) ──
+{
+  // 실제 그림의 비율: 줄 간격 P, 값은 가운데에서 ±3.18P, 병력 수는 첫 줄의 2.16P 위
+  const boxes = (o = {}) => { const P = o.P || 90, cx = o.cx || 1900, y0 = o.y0 || 600, out = [], add = (x, y, w, h, n) => out.push({x1: x - w / 2, x2: x + w / 2, y1: y - h / 2, y2: y + h / 2, n});
+    for (let r = o.from || 0; r < (o.to || 12); r++) for (const c of [0, 1, 2]) if (!(o.hide || []).includes(r + ":" + c)) add(cx + (c - 1) * 3.18 * P + (o.jit || 0) * ((r * 7 + c * 3) % 5 - 2), y0 + r * P + (o.jit || 0) * ((r * 5 + c) % 5 - 2), c === 1 ? 1.9 * P : 1.75 * P, .42 * P, r + ":" + c);
+    if (!o.noTroop) [-4.83, -3.15, -1.45, 1.48, 3.17, 4.86].forEach((x, i) => { if (i !== o.gap) add(cx + x * P, y0 - 2.16 * P, P, .3 * P, "t" + i); });
+    for (let i = 0; i < (o.noise || 0); i++) add((i * 733) % 3800, (i * 389) % 2000, 60 + i * 13 % 200, 20 + i * 7 % 60, "x" + i);
+    return out; };
+  const names = t => t.cells && t.cells.map(l => l.map(b => b ? b.n : "-").join(" "));
+  const full = Array.from({length: 12}, (_, r) => [0, 1, 2].map(c => r + ":" + c).join(" "));
+  for (const [n, o] of [["보통", {}], ["작은 그림", {P: 37, cx: 700, y0: 250}], ["흔들린 상자", {jit: 5}], ["둘레에 다른 글자", {noise: 60}], ["병력 없음", {noTroop: 1}]]) { const t = E.rpFindTable(boxes(o)); eq(names(t), full, "표 찾기 — " + n); ok(Math.abs(t.p - (o.P || 90)) < 1 && Math.abs(t.half - 3.18 * (o.P || 90)) < 4, "줄 간격 — " + n, [t.p, t.half]); }
+  eq(names(E.rpFindTable([...boxes(), ...[-1, 1].map(k => ({x1: 1900 + k * 243 - 90, x2: 1900 + k * 243 + 90, y1: 600 + 1080 - 20, y2: 600 + 1080 + 20, n: "b" + k}))])), full, "표 바로 아래에 겹친 버튼(±2.7P)을 열셋째 줄로 세지 않는다");
+  const hid = E.rpFindTable(boxes({hide: ["3:0", "7:2", "9:1"]})); eq([names(hid)[3], names(hid)[7], names(hid)[9]], ["- 3:1 3:2", "7:0 7:1 -", "9:0 - 9:2"], "가려진 칸은 비워 둔다");
+  const edge = E.rpFindTable(boxes({hide: ["0:0", "11:2"]})); eq(edge.why ? edge : [names(edge)[0], names(edge)[11]], ["- 0:1 0:2", "11:0 11:1 -"], "첫 줄 · 끝 줄의 값이 가려져도 열두 줄을 센다");
+  const sp = E.rpSpot(hid, 3, -1); ok(sp.x1 < 1900 - 3.18 * 90 && sp.x2 > 1900 - 3.18 * 90 && sp.y1 < 870 && sp.y2 > 870, "빠진 칸의 자리", sp);
+  eq([E.rpFindTable(boxes({to: 8})), E.rpFindTable(boxes({from: 4}))].map(t => [t.why, t.rows]), [["part", 8], ["part", 8]], "줄이 모자라면 몇 줄인지 말한다"); eq(E.rpFindTable(boxes({to: 14})).why, "none", "열두 줄보다 길면 다른 표다");
+  eq([[], boxes({to: 4}), boxes({noise: 80}).filter(b => b.n[0] === "x")].map(b => E.rpFindTable(b).why), ["none", "none", "none"], "표가 없는 화면");
+}
+// ── 리포트: 값 · 확인할 칸 ──
+{
+  eq(["+1234.5%", "+ 98.7 %", "1234.5%", "+1234.5", "+12345.6%", "+1,234.5%", "+1234.56%", "+1234%", "-12.3%", "+12O.4%", ""].map(E.rpNum), [1234.5, 98.7, null, null, null, null, null, null, null, null, null], "값의 꼴이 다르면 못 읽은 것이다");
+  eq(["123,456", "1.234.567", "999", "0", "12,34", "1234", "12a"].map(E.rpCount), [123456, 1234567, 999, 0, null, null, null], "병력 수의 꼴");
+  const mk = f => { const R = []; for (let i = 0; i < 24; i++) { const v = i % 2 ? 100.5 : 200.5; R.push({a: {t: `+${v}%`, c: .99}, b: {t: `+${v}%`, c: .99}, hue: i % 2 ? "r" : "g"}); } f && f(R); return E.rpJudge(R); }, why = r => r.map((c, i) => c.why && i + c.why).filter(Boolean);
+  eq(why(mk()), [], "두 번 같게 읽고 색도 맞으면 통과"); eq(why(mk(R => { R[3].b.t = "+108.5%"; })), ["3differ"], "두 번 읽은 값이 다르다"); eq(why(mk(R => { R[3].a.t = "+1OO.5%"; })), ["3differ"], "한 번만 읽혔다");
+  const un = mk(R => { R[5].a = null; R[5].b.t = "+%"; }); eq([why(un), un[5].v], [["5unread"], null], "못 읽은 칸은 값이 없다"); eq(why(mk(R => { R[8].a.c = .79; })), ["8faint"], "흐린 글자"); eq(why(mk(R => { R[8].a.c = R[8].b.c = .8; })), [], "문턱은 0.8");
+  eq(why(mk(R => { R[2].hue = "r"; R[3].hue = "g"; })), ["2color", "3color"], "색이 뒤집힌 줄은 둘 다"); eq(why(mk(R => { R[2].hue = ""; })), ["2color", "3color"], "색을 모르면 확인");
+  eq(why(mk(R => { R[2].a.t = R[2].b.t = "+20.5%"; })), ["2color", "3color"], "두 번 똑같이 잘못 읽어도 높고 낮음이 뒤집히면 색에서 걸린다"); eq(why(mk(R => { R[2].a.t = R[2].b.t = "+100.5%"; R[2].hue = "r"; })), [], "같은 값 · 같은 색");
+  const nm = i => "x" + (i % 4 === 3 ? " HP" : " ATK"); ok(E.rpOrderOk(Array.from({length: 12}, (_, i) => nm(i))) && !E.rpOrderOk(Array.from({length: 12}, (_, i) => nm(i + 1))) && !E.rpOrderOk(Array.from({length: 11}, (_, i) => nm(i))), "HP 가 4 · 8 · 12번째 줄이 아니면 순서를 믿지 않는다");
+  eq([E.RP_ROWS.length, E.RP_ROWS[0], E.RP_ROWS[11]], [12, {t: "방패병", s: "공격력"}, {t: "궁병", s: "HP"}], "줄 이름");
+  // 시뮬레이터 주소는 이 컴퓨터만
+  const simOk = vm.runInContext("(" + /const simOk = (.*);/.exec(read("reader.js"))[1] + ")", ctx); eq(["http://localhost:3000/ko", "http://127.0.0.1:81/ko", "https://example.com/ko", "http://localhost.example.com/ko", "http://localhost:3000@example.com/", "javascript:alert(1)"].map(simOk), [true, true, false, false, false, false], "시뮬레이터 주소는 이 컴퓨터만 받는다");
+  const all = ["reader.js", "report.js", "ocr-worker.js", "background.js", "helper.js", "helper.html"].map(read).join("\n"); ok(!/능력치 보너스/.test(all) && /속성 버프/.test(all), "표 이름은 속성 버프"); ok(!/executeScript|XMLHttpRequest|WebSocket|sendBeacon|clipboard\.read/.test(all), "넣는 코드 · 통신 · 클립보드 읽기 없음");
+  ok([...all.matchAll(/https?:\/\/[^"'`\s)<]+/g)].every(x => /^http:\/\/localhost:3001\/ko|^https:\/\/alhena105\.github\.io\/wos-calc\//.test(x[0]) || x[0] === 'http://localhost…'), "적힌 주소는 내 컴퓨터와 우리 사이트뿐");
+}
 // ── 조이너: 링크 읽기 ──
 const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jeronimo,mia,bradley&w=10,10,10&r=48,4,48&g=8";
 {
@@ -254,12 +345,73 @@ const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jero
   site.mode("rally").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]).render(); const a = site.js("shareChat()"); site.js('OWN=["jessie","patrick"]'); site.render(); const b = site.js("shareChat()");
   eq([b.split("\n").filter(t => !a.includes(t)).length, /^🎒/.test(b.split("\n").find(t => !a.includes(t))), a === E.solveLineup(E.readLink(LINK).lu).chat], [1, true, true], "보유 조이너는 🎒 줄 하나만 더한다 — 도우미 글은 보유를 안 담은 사이트와 같다");
 }
+// ── 화면의 버튼이 누구를 가리키나 (진짜 helper.js) ──
+{
+  const open = async (acts = [], store = {}) => { const w = await openHelper({plan: PLAN, ...store}, at(0)); for (const [s, r, a, v] of acts) { w.go(at(s)); if (!w.tap(r, a, v)) throw new Error("버튼 없음 " + a + " " + v); w.go(at(s)); } return w; };
+  const step = (w, s, r, a, v) => { w.go(at(s)); const did = w.tap(r, a, v); w.go(at(s)); return did; };
+  const rid = (w, n) => w.js(`(st.rallies.find(r=>r.side==="en"&&r.name===${JSON.stringify(n)})||{}).id`), foes = w => w.js('st.rallies.filter(r=>r.side==="en").map(r=>r.name).join()'), calls = w => w.js('st.calls.map(c=>svsGrpNm(svsGroup(st,c.grp))).join()');
+  // 취소 버튼마다 [적힌 이름, 진짜 지울 상대] — 둘이 다르면 거짓말이다
+  const undo = (w, r) => w.btns(r, "undo").map(b => { const real = w.js(`(svsRally(st,${JSON.stringify(b.v)})||{}).name`); return b.text.includes(real) ? real : `${b.text} ≠ ${real}`; });
+  const both = w => [undo(w, "pip"), undo(w, "rally")], A = "적 A", B = "적 B", C = "적 C";
+  // 적 A 0초(355 도착) → 적 B 1초(353 도착): B 가 먼저 닿아 두 콜이 따로 선다
+  const two = [[0, "pip", "foe", "c1"], [1, "pip", "foe", "c2"]];
+  { const w = await open([two[0]]); eq(both(w), [[A], [A]], "상대 하나 — 고르지 않아도 이름이 적힌 취소 하나"); step(w, 1, "pip", "undo"); eq([foes(w), calls(w)], ["", ""], "한 번에 취소"); }
+  { const w = await open(two); eq(both(w), [[B], [B]], "안 골랐으면 마지막에 누른 상대"); eq(w.btns("rally", "sel").map(b => b.pressed), ["false", "false"], "안 고른 조는 고른 것처럼 보이지 않는다");
+    step(w, 2, "rally", "sel", "A"); eq(both(w), [[A], [A]], "1조를 고르면 두 창 모두 적 A 취소"); eq(w.btns("rally", "sel").map(b => b.pressed), ["true", "false"], "고른 조");
+    step(w, 3, "rally", "undo"); eq([foes(w), calls(w)], [B, "2조"], "고른 1조의 적 A 만 지운다"); eq(both(w), [[B], [B]], "남은 상대로 — 이름이 바뀐다"); }
+  { const w = await open(two); step(w, 2, "pip", "aim", rid(w, A)); eq([both(w), w.btns("pip", "aim").map(b => [b.text, b.pressed])], [[[A], [A]], [["적 A 고름", "true"], ["적 B 진행 중", "false"]]], "작은 창 — 진행 중인 상대를 누르면 그 상대 취소"); eq(w.btns("rally", "push").map(b => b.v), ["A|-1", "A|1"], "도우미도 그 조를 보여 준다"); step(w, 3, "pip", "undo"); eq(foes(w), B, "작은 창에서 먼저 누른 상대 취소"); }
+  // 셋 — 처음 · 가운데 · 마지막
+  for (const [n, name] of [[0, A], [1, B], [2, C]]) for (const r of ["pip", "rally"]) {
+    const w = await open(two); step(w, 2, "pip", "foe", "c3");
+    eq(undo(w, "pip"), [C], "조 없음 — 묻는 상대의 취소"); if (n < 2) { step(w, 3, r, "aim", rid(w, name)); ok(undo(w, r).includes(name) && undo(w, "pip").includes(C), `묻는 동안에도 ${name} 취소가 나온다`, both(w)); const b = w.btns(r, "undo").find(b => b.v === rid(w, name)); step(w, 4, r, "undo", b.v); } else step(w, 4, r, "undo", rid(w, C));
+    eq(foes(w), [A, B, C].filter(x => x !== name).join(), `셋 중 ${name} 만 취소 (${r})`);
+  }
+  // 밀린 콜 — A 0초(355) · B 5초(357): 1조는 적 B 뒤로 밀린다. 1조를 고르면 1조를 세운 적 A 를 지운다
+  const late = [[0, "pip", "foe", "c1"], [5, "pip", "foe", "c2"]];
+  { const w = await open(late); ok(w.btns("rally", "sel")[0].text.includes("적 A · 적 B"), "밀린 콜은 두 상대를 다 적는다", w.btns("rally", "sel").map(b => b.text));
+    step(w, 6, "rally", "sel", "A"); eq(both(w), [[A], [A]], "밀린 1조 → 적 A"); ok(/1조 콜도 지움/.test(w.html("rally")) && /적 B 뒤에 도착하던 콜/.test(w.html("rally")), "무엇이 지워지는지 적는다"); step(w, 7, "rally", "undo"); eq([foes(w), calls(w)], [B, "2조"], "밀린 1조와 적 A 가 지워진다"); }
+  { const w = await open(late); step(w, 6, "rally", "sel", "B"); eq(both(w), [[B], [B]], "2조 → 적 B"); ok(/2조 콜도 지움/.test(w.html("rally")) && /1조 콜은 앞당겨짐/.test(w.html("rally")), "1조는 돌아온다고 적는다"); step(w, 7, "pip", "undo"); eq([foes(w), calls(w), w.js("st.calls[0].vs===st.rallies[0].id")], [A, "1조", true], "2조만 지워지고 1조는 적 A 로"); }
+  // 한 콜이 둘을 받는다 — 둘 다 1조. B 0초(352) · A 1초(356)면 둘째는 콜이 새로 안 서거나 앞의 콜이 옮겨 간다
+  { const P = JSON.parse(JSON.stringify(PLAN)); P.cities[1].grp = "g1"; const w = await open([[0, "pip", "foe", "c1"], [1, "pip", "foe", "c2"]], {plan: P});
+    eq([calls(w), both(w)], ["1조", [[B], [B]]], "콜 하나가 둘을 받는다"); ok(/1조 콜은 남음/.test(w.html("rally")), "같이 받는 상대만 지우면 콜은 남는다고 적는다"); step(w, 2, "pip", "aim", rid(w, A)); eq(both(w), [[A], [A]], "콜을 세운 적 A 를 고른다"); step(w, 3, "pip", "aim", rid(w, B)); step(w, 4, "pip", "undo"); eq([foes(w), calls(w)], [A, "1조"], "적 B 만 지워지고 1조는 남는다"); }
+  // 고른 것은 저절로 안 바뀐다
+  { const w = await open(two); step(w, 2, "rally", "sel", "A"); step(w, 3, "pip", "foe", "c3"); ok(undo(w, "rally").at(-1) === A && undo(w, "pip").join() === [C, A].join(), "고른 뒤 새 상대를 눌러도 고른 적 A 그대로 — 묻는 상대는 따로 적힌다", both(w));
+    step(w, 4, "pip", "pick", w.btns("pip", "pick").find(b => !b.disabled)?.v || ""); eq(undo(w, "rally").at(-1), A, "조를 골라도 그대로"); for (let s = 5; s < 40; s += .5) w.go(at(s)); eq(undo(w, "rally").at(-1), A, "시간이 지나 다음 차례가 바뀌어도 그대로"); }
+  { const w = await open([two[0], [1, "pip", "aim", ""]]); w.go(at(2)); w.tap("pip", "foe", "c2"); eq([undo(w, "pip"), w.btns("pip", "undo")[0].held], [[A], true], "고른 채 새 상대를 누른 직후 — 취소는 잠깐 쉰다"); w.tap("pip", "undo"); eq(foes(w), "적 A,적 B", "쉬는 동안의 누르기는 버린다"); w.go(at(3)); eq(w.btns("pip", "undo")[0].held, false, "곧 풀린다"); }
+  // 고른 상대가 도착해 없어지면 이름이 바뀌고, 바뀐 직후의 누르기는 버린다
+  { const w = await open([...two, [2, "rally", "sel", "B"]]); w.go(at(352.9)); eq(both(w), [[B], [B]], "도착 직전까지 그대로"); w.go(at(353.05)); eq([undo(w, "pip"), w.btns("pip", "undo")[0].held], [[A], true], "도착하면 남은 상대로 · 잠깐 쉰다"); w.tap("pip", "undo"); ok(foes(w).includes(A), "보던 버튼이 바뀐 순간의 누르기로는 안 지운다"); w.go(at(354)); w.tap("pip", "undo"); ok(!foes(w).includes(A), "그 뒤에는 한 번에"); }
+  { const w = await open(two); step(w, 2, "pip", "undo"); eq(w.btns("pip", "undo")[0].held, true, "취소 뒤 같은 자리에 온 다른 상대의 취소도 잠깐 쉰다"); w.go(at(2.2)); w.tap("pip", "undo"); eq(foes(w), A, "이어 누른 손가락이 적 A 까지 지우지 않는다"); }
+  { const w = await open(two); w.go(at(352.5)); const v = rid(w, B); ok(w.btns("pip", "aim").some(b => b.v === v), "도착 전에는 고를 수 있다"); w.go(at(353.1)); w.tap("pip", "foe", "c2"); eq(w.js('st.rallies.filter(r=>r.name==="적 B").length'), 1, "고르려던 순간 도착한 상대를 눌러도 새 집결로 세지 않는다"); }
+  { const w = await open([...two, [20, "pip", "foe", "c3"]]); w.go(at(352.9)); w.go(at(353.1)); w.tap("pip", "foe", "c2"); eq(w.js('st.rallies.filter(r=>r.name==="적 B").length'), 1, "모두 진행 중이다가 하나만 도착해도 같다"); w.go(at(354)); w.tap("pip", "foe", "c2"); eq(w.js('st.rallies.filter(r=>r.name==="적 B").length'), 2, "그 뒤에는 새 집결로 센다"); }
+  { const w = await open([...two, [2, "rally", "sel", "A"]]); for (let s = 300; s < 420; s += 5) w.go(at(s)); eq([w.js("st.calls.length"), w.js("ui.aim")], [0, null], "콜이 시간이 지나 끝나면 고른 것도 풀린다"); }
+  { const w = await open([two[0], [1, "pip", "undo"]]); ok(w.tap("pip", "foe", "c1") && foes(w) === A, "취소하자마자 그 상대가 진짜로 걸어도 바로 센다"); }
+  { const w = await open([two[0]]); w.js("for(const it of st.calls[0].items.slice())markOpen(st,'A',it.id,clockNow());draw()"); step(w, 1, "pip", "undo"); step(w, 2, "pip", "foe", "c1"); const n0 = w.btns("pip", "free").length; w.tap("pip", "free"); w.tap("pip", "free"); eq([n0, w.js('st.rallies.filter(r=>r.side==="us").length')], [4, 1], "묶인 리더는 연달아 바로 풀 수 있다"); }
+  // 닫았다 다시
+  { const w = await open([...two, [2, "rally", "sel", "A"]]), w2 = await openHelper(w.saved, at(5)); w2.go(at(5)); eq([both(w2), w2.btns("rally", "sel").map(b => b.pressed)], [[[A], [A]], ["true", "false"]], "다시 열어도 고른 것 그대로"); step(w2, 6, "pip", "undo"); eq(foes(w2), B, "다시 열고 취소");
+    delete w.saved.live.aim; const w3 = await openHelper(w.saved, at(5)); w3.go(at(5)); eq(both(w3), [[B], [B]], "0.3.0 이 저장한 진행(고른 것 없음)도 그대로 열린다"); const w4 = await openHelper({...w.saved, live: {...w.saved.live, aim: {rid: "r99", cid: 7}}}, at(5)); w4.go(at(5)); eq(both(w4), [[B], [B]], "없는 상대를 가리키는 값은 버린다"); }
+  { const w = await open([...two, [2, "rally", "sel", "A"], [3, "rally", "undo"], [5, "pip", "foe", "c1"]]); eq([w.js("st.calls.map(c=>c.cid).join()").split(",").sort().join(), undo(w, "pip"), w.btns("rally", "sel").map(b => b.pressed).includes("true")], ["A,B", [A], false], "콜 이름 A 가 다시 쓰여도 예전에 고른 것으로 보지 않는다"); }
+  // 다른 버튼 — 복사 · −1/+1 · 열었음 · 되돌리기
+  { const w = await open([...two, [2, "rally", "sel", "B"]]); eq([w.btns("rally", "copy").map(b => b.v), w.btns("rally", "push").map(b => b.v), w.btns("pip", "copy").map(b => [b.v, /2조/.test(b.text)])], [["B"], ["B|-1", "B|1"], [["B", true]]], "고른 2조의 복사 · −1/+1");
+    step(w, 3, "pip", "copy"); step(w, 3, "pip", "copy", "B"); await null; const small = w.js("pip.document.clip"); ok(/^\[2조/.test(small), "작은 창 복사도 2조 오더", small);
+    const L = w.js("st.calls.map(c=>c.land).join()").split(",").map(Number); step(w, 4, "rally", "push", "B|1"); eq(w.js("st.calls.map(c=>c.land).join()").split(",").map((x, i) => x - L[i]), [0, 1000], "+1초는 2조만"); }
+  { const w = await open(two); ok(/1조|2조/.test(w.btns("pip", "copy")[0].text), "콜이 둘이면 작은 창 복사에 조 이름", w.btns("pip", "copy")); const u = w.js("queueOf(st,clockNow()).map(x=>x.cid+'|'+x.id+'|'+(x.start-st.rallies[0].t0)/1000).join()").split(",").map(x => x.split("|")), i = u.findIndex((x, i) => i && x[0] !== u[i - 1][0]);
+    const t0 = +u[i][2]; w.go(at(t0 - .02)); const v0 = w.btns("rally", "push")[0].v; w.go(at(t0 + .02)); const p = w.btns("rally", "push")[0]; ok(p.v !== v0 && p.held && w.btns("pip", "open")[0].held, "안 골랐을 때 다음 차례로 넘어가며 조가 바뀐 버튼은 잠깐 쉰다", [v0, p]); w.tap("pip", "open"); eq(w.js('st.rallies.filter(r=>r.side==="us").length'), 0, "바뀐 순간의 「열었음」은 버린다"); w.go(at(t0 + .8)); w.tap("pip", "open"); eq(w.js('st.rallies.filter(r=>r.side==="us").map(r=>r.city).join()'), u[i][1], "그 뒤에는 보이는 사람을 연다"); }
+  // 상대가 많아도 작은 창에서 전부 고를 수 있다
+  { const P = {...PLAN, cities: PLAN.cities.concat([...Array(7)].map((_, i) => ({...city("c" + (11 + i), "en", "더 " + i, 50, 9 + i), y: 1})))}, w = await openHelper({plan: P}, at(0)); w.go(at(0)); for (const c of ["c1", "c2", "c3", "c11", "c12", "c13", "c14", "c15", "c16", "c17"]) w.js(`tapFoe(st,ui,"${c}",clockNow())`); w.js("draw()"); const seen = new Set(); for (let i = 0; i < 6; i++) { w.btns("pip", "aim").forEach(b => seen.add(b.v)); w.go(at(1 + i)); w.tap("pip", "page"); } eq(seen.size, 10, "열 명이 동시에 걸어도 작은 창에서 전부 고를 수 있다"); }
+  { const w = await open([[0, "pip", "foe", "c3"], [1, "pip", "foe", "c2"]]); eq(undo(w, "pip"), [C, B], "묻는 중에 마지막에 누른 적 B 도 고르지 않고 바로 취소"); step(w, 2, "pip", "undo", rid(w, B)); eq([foes(w), undo(w, "pip")], [C, [C]], "적 B 만 취소"); }
+  // 시뮬레이터 주소
+  { const w = await open(); w.js('tab("s")'); await w.js("rep.s='none',Promise.resolve()"); eq([w.js("SIM"), w.main.getElementById("sim").value], ["http://localhost:3001/ko", "http://localhost:3001/ko"], "안 바꾼 사람은 새 기본 주소"); const w2 = await open([], {set: {sound: true, clock: 0, sim: "http://localhost:3000/ko"}}); w2.js('tab("s")'); eq(w2.main.getElementById("sim").value, "http://localhost:3000/ko", "직접 넣은 주소는 그대로"); ok(read("README.md").includes("localhost:3001/ko") && !read("README.md").includes("localhost:3000"), "설명서 주소"); }
+}
 // ── 권한과 약속 ──
 {
-  const m = JSON.parse(read("manifest.json")); eq(m.permissions, ["storage"], "권한은 storage 하나"); ok(!["host_permissions", "optional_permissions", "optional_host_permissions", "content_scripts", "web_accessible_resources", "externally_connectable"].some(k => k in m), "사이트 권한 · 넣는 코드 없음"); ok(/connect-src 'none'/.test(m.content_security_policy.extension_pages), "통신 막음");
+  const m = JSON.parse(read("manifest.json")); eq(m.permissions, ["storage", "activeTab"], "권한은 storage · activeTab 둘"); ok(!["host_permissions", "optional_permissions", "optional_host_permissions", "content_scripts", "web_accessible_resources", "externally_connectable"].some(k => k in m), "사이트 권한 · 넣는 코드 없음"); eq(m.content_security_policy, {extension_pages: "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"}, "통신은 확장 자신의 파일만 · 늘어난 것은 WASM 하나");
+  eq([m.commands.report.suggested_key.default, !!m.commands.report.global], ["Ctrl+Shift+2", false], "리포트 단축키는 브라우저 안에서만");
   const code = readdirSync(X).filter(f => /\.(js|html)$/.test(f)).map(read).join("\n");
-  ok(!/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|chrome\.scripting|captureVisibleTab|executeScript|playwos|\.(url|title)\b(?!\s*=)/.test(code), "통신 · 화면 읽기 · 주소 읽기 코드가 없다", (code.match(/.{20}\.(url|title)\b(?!\s*=).{20}/) || [])[0]);
-  eq(stale(), [], "extension/calc 가 src 와 같다"); ok(!/리포트/.test(read("helper.html") + read("helper.js")), "아직 안 만든 기능의 탭이 없다");
+  ok(!/XMLHttpRequest|WebSocket|sendBeacon|EventSource|chrome\.scripting|executeScript|playwos|\.(url|title)\b(?!\s*=)/.test(code), "통신 · 주소 읽기 코드가 없다", (code.match(/.{20}\.(url|title)\b(?!\s*=).{20}/) || [])[0]);
+  eq(code.match(/\bfetch\([^)]*/g), ['fetch("ocr/" + f'], "가져오기는 폴더 안의 인식 파일뿐"); eq([(code.match(/captureVisibleTab/g) || []).length, /captureVisibleTab/.test(read("background.js"))], [1, true], "화면을 찍는 곳은 한 곳");
+  eq((read("background.js").match(/\bshoot\(tab, (true|false)\)/g) || []).length, 2, "찍는 때는 버튼과 단축키 둘뿐");
+  eq(stale(), [], "extension/calc 가 src 와 같다");
+  ok(/^extension\/ocr\/$/m.test(readFileSync(join(X, "..", ".gitignore"), "utf8")) && Object.values(OCR).every(f => /^[0-9a-f]{64}$/.test(f.sha) && (f.npm || /\/v\d+\.\d+\.\d+\//.test(f.url))), "인식 파일은 저장소에 안 올리고 버전 · 해시를 고정한다"); ok(Object.keys(OCR).filter(f => /^LICENSE|^NOTICE/.test(f)).every(f => read("THIRD-PARTY.txt").includes(f)), "라이선스 안내");
   ok(!/점검용/.test(read("README.md") + read("helper.html")), "설명서와 화면이 배포하지 않는 확장을 지우라고 하지 않는다");
 }
 console.log(`\n${"=".repeat(62)}\n통과 ${pass} · 실패 ${fails.length}`); if (fails.length) process.exit(1);

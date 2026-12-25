@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><title>WOS 도우미</title><link rel="stylesheet" href="helper.css"></head>
 <body class="hlp">
-<nav class="tabs"><button data-a="tab" data-v="r" id="tabR">카랠</button><button data-a="tab" data-v="j" id="tabJ">조이너</button><button data-a="tab" data-v="s" id="tabS">설정</button></nav>
+<nav class="tabs"><button data-a="tab" data-v="r" id="tabR">카랠</button><button data-a="tab" data-v="j" id="tabJ">조이너</button><button data-a="tab" data-v="p" id="tabP">리포트</button><button data-a="tab" data-v="s" id="tabS">설정</button></nav>
 <main class="body" id="rally"></main>
 <main class="body" id="join" hidden>
   <div id="joinOut"></div>
@@ -10,18 +10,21 @@
     <div class="row sm" id="linkRow"><span class="pill" id="linkTag" hidden></span><span class="grow" id="linkMsg" role="status"></span><button class="b s" data-a="linkoff" id="linkOff">닫기</button><button class="b s pri" data-a="linkadd" id="linkAdd" disabled>넣기</button></div>
     <p class="sm sub" id="linkHint"></p></section>
 </main>
+<main class="body" id="rep" hidden></main>
 <main class="body" id="settings" hidden>
   <section class="card"><h3>플래너에서 가져오기 <span class="pill" id="planNow"></span></h3>
     <textarea id="planText" spellcheck="false" aria-label="플래너 내보내기 글" placeholder="플래너 ⚙ 탭의 「JSON 내보내기」 글을 붙여넣으세요"></textarea>
     <div class="row sm" id="planRow"><span class="pill" id="planTag" hidden></span><span class="grow" id="planMsg" role="status"></span><button class="b s pri" data-a="apply" id="planApply" disabled>적용</button></div>
     <p class="sm" id="planHint"></p></section>
-  <section class="card"><h3>단축키</h3><div class="row"><span class="grow">도우미 열기</span><span id="key"></span></div><p class="sm warn" id="keyHint" hidden>키가 비어 있습니다. 주소창에 chrome://extensions/shortcuts 를 열어 넣으세요.</p></section>
+  <section class="card"><h3>단축키</h3><div class="row"><span class="grow">도우미 열기</span><span id="key"></span></div><div class="row gap"><span class="grow">리포트 읽기 (게임 창에서)</span><span id="key2"></span></div><p class="sm warn" id="keyHint" hidden>키가 비어 있습니다. 주소창에 chrome://extensions/shortcuts 를 열어 넣으세요.</p></section>
   <section class="card"><h3>카랠</h3><label class="row"><span class="grow">여는 순간 소리 (5초 전부터)</span><input type="checkbox" id="sound"></label>
     <div class="row gap"><span class="grow">게임 시계 맞추기 <b id="clock"></b></span><button class="b s" data-a="clock0" id="clock0">되돌리기</button><button class="b s" data-a="clock">:00 에 누르기</button></div>
-    <p class="sm mut">게임 시계의 초가 00이 되는 순간 누르세요. 오더에 적는 시각에만 쓰입니다.</p></section>
-  <p class="sm mut">자료는 이 브라우저에만 저장됩니다. 게임 페이지는 읽지도 건드리지도 않습니다.</p>
+    <p class="sm mut">초가 00이 될 때 누르세요 · 오더 시각에만 쓰입니다</p></section>
+  <section class="card"><label class="row"><span class="sm">시뮬레이터 주소</span><input class="grow in" id="sim" spellcheck="false"></label>
+    <div class="row gap"><span class="grow">배운 병종 그림 <b id="iconsN"></b></span><button class="b s" data-a="forget" id="forget">모두 지우기</button></div></section>
+  <p class="sm mut">자료는 이 브라우저에만 남습니다. 리포트 그림은 저장하지 않습니다.</p>
 </main>
 <footer class="foot"><span id="note" role="status"></span><a id="foot" href="https://alhena105.github.io/wos-calc/?tab=svs" target="_blank" rel="noreferrer">플래너 열기 ↗</a></footer>
 <script src="shim.js"></script><script src="calc/svs-data.js"></script><script src="calc/svs-engine.js"></script><script src="calc/svs-order.js"></script><script src="calc/data.js"></script><script src="calc/engine.js"></script><script src="calc/share.js"></script>
-<script src="place.js"></script><script src="plan.js"></script><script src="rally.js"></script><script src="joiner.js"></script><script src="helper.js"></script>
+<script src="place.js"></script><script src="plan.js"></script><script src="rally.js"></script><script src="joiner.js"></script><script src="report.js"></script><script src="reader.js"></script><script src="helper.js"></script>
 </body></html>

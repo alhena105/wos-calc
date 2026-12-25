@@ -134,8 +134,12 @@ src/
   render.js        편성 출력 HTML(랠리·수성 render · 솔로 renderSolo) + 프리셋/합계 경고 + 편성 저장·이전 편성(localStorage) + 공유(채팅용 복사 · 편성 링크) + 보유 영웅 풀(localStorage) + 모바일 하단 바 + init IIFE
   svs-render.js    SvS 탭 렌더 — SVG 지도 · 선택 패널 · 트래커 · 카운터 가능 표 · 명단 · 100ms 틱 · 저장(localStorage) · JSON 입출력
   gear-render.js   장비 탭 렌더 + **탭 전환(세 탭 공용 — gearShowTab)** + JSON 입출력 + 닫는 script/body/html 태그
-extension/         브라우저 확장 「WOS 도우미」(카랠 · 조이너) — 폴더째로 로드한다. 권한은 storage 하나 · 게임 페이지 무접촉 · 네트워크 0
+extension/         브라우저 확장 「WOS 도우미」(카랠 · 조이너 · 리포트) — 폴더째로 로드한다. 권한은 storage · activeTab(누른 순간 화면 한 장) · 게임 페이지 무접촉 · 네트워크 0
                    calc/ 는 src 의 svs-data · svs-engine · svs-order · data · engine · share 사본이다. 직접 고치지 말고 tools/build-extension.mjs 로 다시 만든다
+                   report.js 속성 버프 표 · 병력 줄 찾기 · 확인할 칸 · 병종 지문 · 시뮬레이터로 넘기는 값(순수) / ocr-worker.js 글자 인식(다른 스레드) / reader.js 리포트 탭
+                   병종은 자리로 정하지 않는다(빠진 병종이 있으면 당겨진다) — 모르는 그림은 묻고, 저장은 지문 213바이트 + 병종뿐. 게임 그림 · 지문을 저장소에 넣지 말 것
+                   시뮬레이터로는 확인 안 한 칸이 하나라도 있으면 안 보낸다. 넘기는 꼴(#wosr1= · v1)은 시뮬레이터 저장소와의 약속이라 한쪽만 바꾸지 말 것
+                   ocr/ 는 .gitignore 다(27MB) — tools/fetch-ocr.mjs 가 고정한 버전 · 해시로 받는다
                    place.js 게임 창 찾기 · 창 자리 / plan.js 가져오기 / rally.js 진행(순수) / joiner.js 편성 링크 읽기 · 목록 · 답(순수) / helper.js 화면
 test/
   fixtures.mjs     가이드 카운터표 — 편성 쪽 정답지 (랠리 11점 + 그것을 뒤집은 수비 11점)
@@ -145,6 +149,7 @@ test/
                    opts.patch=[[앵커, 바꿀 글]…] 면 번들 소스를 고쳐 띄운다(const 상수를 바꿔 "화면이 상수를 따라가는가" 를 볼 때 · 앵커가 정확히 한 번이 아니면 던진다)
   unit.mjs         편성: 빌드 최신 · 스키마 · 카운터표 무결성 · 랠리/수비 판정 · 렌더 · i18n
   gear-unit.mjs    장비: 청크·마스터리·순서 28스텝·무료 XP·엣지 케이스 골든 픽스처 (정답지가 이 파일 안에 있다)
+  ext-dom.mjs      확장의 진짜 helper.js 를 브라우저 없이 띄운다 — 그려진 버튼이 누구를 가리키는지 보고 누른다(ext-unit · ext-troops 가 쓴다)
   svs-unit.mjs     SvS: 격자 · 행군 추정(WoS Guru 맵 10점 — 정답지 SVS_REF 가 이 파일 안에 있다) · 랠리 · 카운터 · 동시 도착 · 저장값 정리 · 렌더 · 틱 · i18n
   ext-unit.mjs     확장: 여는 시각 · 이어서 집결 · 늦음 · 취소 · 다시 열기 · 가져오기 · 창 자리 · 조이너 링크/목록/배율(기대값은 손계산 · 시트 칸은 fixtures-sheet) + 시트 60행이 사이트와 같은 답인가 + calc/ 가 src 와 같은가
   browser.mjs      Playwright 로 랠리·수비 4상태 · 프리셋 · 장비 탭 · SvS 탭(진짜 클릭 → 전투 → 틱 중 클릭) · 딥링크 · 한글 잔존 · pageerror 검사
@@ -183,6 +188,9 @@ node test/gear-unit.mjs  # 장비. 빠름. 커밋 전 항상
 node test/svs-unit.mjs   # SvS 탭. 빠름. 커밋 전 항상
 node tools/build-extension.mjs   # src 의 계산을 extension/calc/ 로 복사 (--check 는 대조만). svs-data · svs-engine · svs-order · data · engine · share 를 고쳤으면 항상
 node test/ext-unit.mjs   # 확장. 빠름. 커밋 전 항상
+node tools/fetch-ocr.mjs  # 리포트 읽기의 글자 인식 파일을 extension/ocr/ 에 받는다 (--check 는 대조만). 커밋하지 않는다
+node test/ext-troops.mjs # 병력 줄 · 병종 배우기 · 고치기 · 시뮬레이터로 보내기. 빠름. 커밋 전 항상
+node test/ext-report.mjs # 리포트 읽기를 브라우저에서 지어낸 그림으로. Playwright 나 extension/ocr/ 가 없으면 건너뛴다. 진짜 캡처 · 그 숫자를 저장소에 넣지 말 것
 node test/browser.mjs    # Playwright 필요. 없으면 실패가 아니라 건너뛴다(exit 0)
 node test/sheet-report.mjs  # 시트 대조 리포트(평균 겹침 + 원인 태그 집계). 실패로 만들지 않는다
 node tools/sim/05-solo.mjs  # 솔로 점수 독립 대조 (불의 수정 0·5·8 × 450판 = 1,350판 · 423만 행 · 1위 불일치 0 이어야 한다 · ~16초 · --all-fc 면 0~8)
