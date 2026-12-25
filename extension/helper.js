@@ -30,10 +30,11 @@ function foesHtml(now, small, max, fill) {
   return `<div class="foes${small ? " t" : ""}${fill ? " fill" + (show.length <= 3 ? " one" : "") : ""}" data-c="${cols}">${show.map(cell).join("")}</div>` +
     (all.length > max ? `<p class="sm mut">외 ${all.length - max}명은 ${max < 12 ? "도우미 창에" : "다 못 보임 — 플래너에서 줄이세요"}</p>` : "");
 }
-function heroHtml(x, now) {
+const outNames = cl => leftOut(st, cl).map(c => esc(svsNm(c)));
+function heroHtml(x, now, asking) {
   if (x) {
-    const s = x.wait <= 0 ? "now" : x.wait <= 5 ? "soon" : "wait";
-    return `<div class="cd ${s}"><div class="who"><span class="sub sm cut">${toFoe(svsCallOf(st, x.cid))} · 다음</span><b class="cut">${esc(x.name)}</b></div>${num("hero", left(x.wait), "n" + (x.wait >= 60 ? " l" : ""))}${btn("open", x.cid + "|" + x.id, "열었음", s === "now" ? "go" : "")}</div>`;
+    const cl = svsCallOf(st, x.cid), out = asking ? [] : outNames(cl), s = x.wait <= 0 ? "now" : x.wait <= 5 ? "soon" : "wait";
+    return `<div class="cd ${s}"><div class="who"><span class="sub sm cut">${toFoe(cl)} · 다음</span><b class="cut">${esc(x.name)}</b>${out.length ? `<span class="warn sm cut">${out[0]}${out.length > 1 ? ` 외 ${out.length - 1}명` : ""} 빠짐</span>` : ""}</div>${num("hero", left(x.wait), "n" + (x.wait >= 60 ? " l" : ""))}${btn("open", x.cid + "|" + x.id, "열었음", s === "now" ? "go" : "")}</div>`;
   }
   const foes = st.rallies.filter(r => r.side === "en" && svsLand(r) > now).sort((a, b) => svsLand(a) - svsLand(b));
   const mine = st.rallies.filter(r => r.side === "us" && svsLand(r) > now).sort((a, b) => svsLand(a) - svsLand(b));
@@ -53,38 +54,59 @@ function copyHtml(cid, now, small) {
   const s = orderState(st, ui, cid, now);
   return btn("copy", cid, small ? "📣 오더 복사" : "📣 복사", "s" + (s === "changed" ? " warn" : small ? "" : " pri")) + `<span class="pill ${STATE[s][0]}">${STATE[s][1]}</span>`;
 }
-// 취소할 상대 = 가장 최근에 누른 상대. 이미 연 리더가 있으면 두 번 눌러야 한다
+// 취소한 상대 때 이미 연 우리 집결은 어떻게 됐나 — 답을 안 해도 된다(진행 중으로 친다). 카운트다운을 가리지 않는 자리에만 놓는다
+function leftHtml(x, tall) {
+  if (!x) return "";
+  const names = x.rows.map(r => esc(r.name)), foes = x.foes.map(foeName).join(" · "), out = st.calls.some(cl => leftOut(st, cl).some(c => x.rows.some(r => r.id === c.id)));
+  return `<div class="left${tall ? " card" : ""}"><div class="row sm"><span class="pill w cut">${esc(x.nm)} 취소</span><b class="cut grow" title="${names.join(" · ")}">${names.length > 3 ? names[0] + ` 외 ${names.length - 1}명` : names.join(" · ")}</b><span class="mut">${out ? "콜에서 빠짐" : "이미 열었음"}</span></div>` +
+    (foes ? `<p class="sm warn${tall ? "" : " cut"}">⚠ ${foes}도 받는 집결 — 취소하면 거기서도 빠집니다</p>` : "") +
+    `<div class="picks" data-c="2">${btn("own", x.by + "|free", "우리 집결도 취소", "warn")}${btn("own", x.by + "|keep", "우리 집결은 진행 중")}</div></div>`;
+}
+// 취소할 상대 = 가장 최근에 누른 상대
 function lastFoe(now) { return st.rallies.filter(r => r.side === "en" && svsPhase(r, now) !== "landed").sort((a, b) => b.t0 - a.t0)[0] || null; }
 function undoHtml(now, cls) {
   const r = lastFoe(now); if (!r) return "";
   const many = st.rallies.filter(x => x.side === "en" && svsPhase(x, now) !== "landed").length > 1;
-  return btn("undo", r.id, isArmed("undo" + r.id) ? "한 번 더 누르면 취소" : "↶ " + (many || !cls.includes("s") ? foeName(r.id) + " " : "") + "취소", cls, `title="${foeName(r.id)} 집결과 그 콜을 지웁니다"`);
+  return btn("undo", r.id, "↶ " + (many || !cls.includes("s") ? foeName(r.id) + " " : "") + "취소", cls, `title="${foeName(r.id)} 집결과 그 콜을 지웁니다"`);
+}
+// 고르는 화면의 묶인 리더 — 이름과 풀릴 때까지 남은 시간. 콜 없이 남은 집결은 누르면 바로 풀린다
+function busyHtml(all, tall) {
+  if (!all.length) return "";
+  const max = tall ? 8 : 3, show = all.slice(0, max), own = all.filter(x => x.rid), foes = [...new Set(own.flatMap(x => x.foes))].map(foeName).join(" · ");
+  const cell = x => { const t = num("f" + (x.rid || x.id), svsMs(x.wait)), nm = `<b class="cut">${x.foes.length ? "⚠ " : ""}${esc(x.name)}</b>`;
+    return x.rid ? btn("free", x.rid, `${nm}<small>${t} 뒤</small>`, x.foes.length ? "warn" : "", `title="${esc(x.name)} — 이 집결을 취소한 것으로 하고 바로 풉니다"`) : `<button class="b" disabled title="${gname(svsCallOf(st, x.cid).grp)} 콜에 들어 있습니다">${nm}<small>콜 ${t}</small></button>`; };
+  const more = own.length > 1 ? btn("free", own.map(x => x.rid).join(","), `<b>모두</b><small>${own.length}명 취소</small>`) : "";
+  return (foes ? `<p class="sm warn">⚠ 는 ${foes}도 받는 집결 — 취소하면 거기서도 빠집니다</p>` : "") +
+    `<div class="picks busy" data-c="${tall ? Math.min(4, Math.max(3, show.length + !!more)) : 4}">${show.map(cell).join("")}${more}</div>` + (all.length > max && (tall || usableGroups(st).length <= 4) ? `<p class="sm mut">외 ${all.length - max}명${tall ? "" : "은 도우미 창에"}</p>` : "");
 }
 // 사람이 골라야 하는 상대 집결
 function askHtml(ask, now, tall) {
+  const busy = busyOf(st, ui, ask, now), own = busy.some(x => x.rid), tap = " 취소한 집결이면 누르세요.";
   const nm = foeName(ask.rid), head = (tag, cls, text) => `<div class="row"><span class="pill ${cls}">${tag}</span><b class="grow cut">${text}</b>${btn("undo", ask.rid, "↶ 취소", "s")}</div>`;
   const x = ask.why === "late" ? lateOf(st, ask, now) : null;
   if (x) {
     const w = esc(svsNm(svsCity(st, x.worst))), drop = x.drop.map(id => esc(svsNm(svsCity(st, id))));
     const why = x.over > 0 ? `<b>${w}</b> — 지금 열어도 <b class="bad">${num("over", String(Math.ceil(x.over)))}초 늦습니다.</b>` : `<b>${w}</b> — 여는 시각까지 ${SVS_MIN_OPEN}초도 안 남았습니다.`;
-    return head("못 맞춤", "r", `${gname(ask.gid)} → ${nm}`) + `<p class="sm">${why}</p><div class="picks" data-c="${x.keep.length ? 2 : 1}">${btn("late", ask.rid + "|delay", `전원 ${num("delay", String(x.delay))}초 늦춰 걸기`, "pri")}${x.keep.length ? btn("late", ask.rid + "|drop", `${drop.length > 1 ? drop.length + "명" : drop[0]} 빼고 걸기`) : ""}</div>`;
+    return head("못 맞춤", "r", `${gname(ask.gid)} → ${nm}`) + `<p class="sm">${why}</p><div class="picks" data-c="${x.keep.length ? 2 : 1}">${btn("late", ask.rid + "|delay", `전원 ${num("delay", String(x.delay))}초 늦춰 걸기`, "pri")}${x.keep.length ? btn("late", ask.rid + "|drop", `${drop.length > 1 ? drop.length + "명" : drop[0]} 빼고 걸기`) : ""}</div>${own ? `<p class="sm sub">집결 중이라 빠짐 — 취소한 집결이면 누르세요</p>` + busyHtml(busy, tall) : ""}`;
   }
   const gs = usableGroups(st), cols = gs.length > 4 ? 4 : Math.max(2, Math.min(gs.length, tall ? 2 : 4));
   const none = !gs.some(g => svsGroupFree(st, g.id, now).ids.length);
-  const why = none ? "지금 쓸 리더가 있는 조가 없습니다. 다른 콜이 끝나면 고르세요." : { free: `${gname(ask.gid)}에 지금 쓸 리더가 없습니다. 다른 조를 고르세요.`, full: "한꺼번에 세울 수 있는 콜 8개가 찼습니다. 끝난 뒤 고르세요." }[ask.why] || "어느 조가 받을까요? 시간은 이미 재고 있습니다.";
-  return head(ask.why === "none" ? "조 없음" : "못 받음", "w", nm + " 집결 시작") + `<p class="sm sub">${why}</p><div class="picks" data-c="${cols}">${gs.map(g => { const n = svsGroupFree(st, g.id, now).ids.length; return btn("pick", ask.rid + "|" + g.id, `${gname(g.id)}<br><small>${n}명</small>`, "pri", n ? "" : "disabled"); }).join("")}</div>`;
+  const n = g => svsGroupFree(st, g.id, now).ids.length, back = ask.why === "free" && svsGroup(st, ask.gid) && n(svsGroup(st, ask.gid));
+  const why = back ? `${gname(ask.gid)} — 다시 쓸 수 있습니다. 바로 고르세요.` : ask.why === "free" && own ? `${gname(ask.gid)} 모두 집결 중입니다.${tap}` : none ? "지금 쓸 리더가 있는 조가 없습니다." + (own ? tap : " 다른 콜이 끝나면 고르세요.") :
+    { free: `${gname(ask.gid)}에 지금 쓸 리더가 없습니다. 다른 조를 고르세요.`, full: "한꺼번에 세울 수 있는 콜 8개가 찼습니다. 끝난 뒤 고르세요." }[ask.why] || (own ? "받을 조를 고르세요." + tap : "어느 조가 받을까요? 시간은 이미 재고 있습니다.");
+  return head(ask.why === "none" ? "조 없음" : "못 받음", "w", nm + " 집결 시작") + `<p class="sm sub">${why}</p><div class="picks${busy.length || ask.why === "free" || (!tall && gs.length > 4) ? " one" : ""}" data-c="${cols}">${gs.map(g => btn("pick", ask.rid + "|" + g.id, `${gname(g.id)} <br><small>${n(g) < g.ids.length ? n(g) + "/" : ""}${g.ids.length}명</small>`, "pri", n(g) ? "" : "disabled")).join("")}</div>${busyHtml(busy, tall)}`;   // 묶인 리더는 조 버튼 아래 — 풀어도 조 버튼이 움직이지 않는다
 }
 
 function pipHtml(now) {
   if (!plan) return `<div class="mid"><h3>배치가 없습니다</h3><p>도우미 창의 설정에서 플래너 글을 붙여넣으세요.</p></div>`;
-  const q = queueOf(st, now), hero = heroOf(q);
+  const q = queueOf(st, now), hero = heroOf(q), x = questionOf(st, ui, now);
   if (ui.asks.length) return askHtml(ui.asks[0], now) + `<div class="grow"></div>` +
-    (hero ? `<div class="q"><span class="cut">다음 <b>${esc(hero.name)}</b></span><b class="warn">${num("strip", left(hero.wait))}</b>${hero.wait <= 0 ? btn("open", hero.cid + "|" + hero.id, "열었음", "go xs") : ""}</div>` : "") + foesHtml(now, true, 4);
-  if (!st.calls.length && !lastFoe(now)) return `<div class="row"><b class="grow">대기 중</b>${soundHtml()}</div><p class="sub">상대가 집결을 거는 순간 누르세요.</p>` + foesHtml(now, false, 8, true);
+    (hero ? `<div class="q"><span class="cut">다음 <b>${esc(hero.name)}</b></span><b class="warn">${num("strip", left(hero.wait))}</b>${hero.wait <= 0 ? btn("open", hero.cid + "|" + hero.id, "열었음", "go xs") : ""}</div>` : "") + foesHtml(now, true, 4).replace(usableGroups(st).length > 4 ? /<p.*$/ : "", "");   // 조가 많으면 자리가 없다 — 카운트다운이 먼저다
+  if (!st.calls.length && !lastFoe(now)) return `<div class="row"><b class="grow">대기 중</b>${soundHtml()}</div>${x ? leftHtml(x) : `<p class="sub">상대가 집결을 거는 순간 누르세요.</p>`}` + foesHtml(now, false, 8, true);
   const cid = hero ? hero.cid : (st.calls[st.calls.length - 1] || {}).cid;
   const other = st.calls.find(cl => cl.cid !== cid && ["changed", "fail"].includes(orderState(st, ui, cl.cid, now)));
   return `<div class="row">${other ? btn("copy", other.cid, "📣 " + (orderState(st, ui, other.cid, now) === "fail" ? "복사 안 됨 · " : "바뀜 · ") + gname(other.grp), "s warn") : !cid || !hero ? `<span class="pill g">${cid ? "진행 중" : "조 없이 진행"}</span>` : copyHtml(cid, now, true)}<span class="grow"></span>${undoHtml(now, "s")}</div>` +
-    heroHtml(hero, now) + queueHtml(q, hero, 3) + foesHtml(now, true, 8);
+    heroHtml(hero, now, !!x) + queueHtml(q, hero, 3) + leftHtml(x) + foesHtml(now, true, 8);
 }
 function soundHtml() {
   if (!set.sound) return `<span class="mut sm">소리 끔</span>`;
@@ -97,8 +119,9 @@ function helperHtml(now) {
   const live = st.calls.length || lastFoe(now);
   let h = foesHtml(now, live && n > 3, 12);
   if (ui.asks.length) h += `<section class="card">${askHtml(ui.asks[0], now, true)}</section>` + (ui.asks.length > 1 ? `<p class="sm warn">고를 것이 ${ui.asks.length - 1}개 더 있습니다</p>` : "");
+  else h += leftHtml(questionOf(st, ui, now), true);
   if (!live) return h + `<div class="mid"><div class="g">⏱</div><h3>대기 중</h3><p>상대가 집결을 거는 순간 위의 버튼을 누르면<br>이어 둔 조의 여는 시각과 오더가 나옵니다.</p>${btn("pip", "", pip ? "작은 창 닫기" : "작은 창으로 띄우기", pip ? "" : "pri")}${soundHtml()}</div>`;
-  h += `<section class="card hero">${heroHtml(hero, now)}</section>`;
+  h += `<section class="card hero">${heroHtml(hero, now, true)}</section>`;
   const cl = svsCallOf(st, sel) && sel ? svsCallOf(st, sel) : svsCallOf(st, hero ? hero.cid : (st.calls[st.calls.length - 1] || {}).cid);
   if (!cl) return h + `<div class="grow"></div><div class="row">${undoHtml(now, "grow")}${pop}</div>`;
   if (st.calls.length > 1) h += `<div class="foes t" data-c="${Math.min(4, st.calls.length)}">${st.calls.slice(-4).map(c => { const s = orderState(st, ui, c.cid, now); return btn("sel", c.cid, (st.calls.length > 2 ? gname(c.grp) : toFoe(c)) + (s === "changed" ? " ⚠" : ""), "s" + (c === cl ? " pri" : ""), `aria-pressed="${c === cl}"`); }).join("")}</div>`;
@@ -108,9 +131,9 @@ function helperHtml(now) {
     const mid = w.state === "done" ? `${x.r ? t(x.r.t0) + " " : ""}열었음${Math.abs(dv) > SVS_OPEN_TOL ? ` <span class="warn">${svsSgn(dv)}초</span>` : ""}` : w.state === "busy" ? `<span class="warn">다른 집결 중</span>` : t(w.start) + " 열기";
     return [x.land, `<li><b class="cut">${esc(svsNm(w))}</b><span class="sub sm">${mid}</span>${x.r ? btn("unopen", cl.cid + "|" + w.id, "↶", "xs", 'title="열었음 되돌리기" aria-label="열었음 되돌리기"') : late && w.state !== "busy" ? btn("open", cl.cid + "|" + w.id, "열었음", "go xs") : ""}<span class="t">${svsSgn((x.land - base) / 1000)}초</span></li>`]; };
   const list = rows.map(li).concat(en ? [[base, `<li class="en"><b class="cut">${foeName(en.id)}</b><span class="sub sm">상대</span><span class="t">${t(base)}</span></li>`]] : []).sort((a, b) => a[0] - b[0]);
-  const o = orderOf(st, cl.cid, now), clash = svsCallClash(st, cl), done = rows.every(x => x.w.state === "done");
+  const o = orderOf(st, cl.cid, now), clash = svsCallClash(st, cl), out = outNames(cl), busy = leftOut(st, cl).every(c => svsBusy(st, c.id, now)), done = rows.every(x => x.w.state === "done");
   const warn = clash.overlap.length ? `${clash.overlap.map(c => gname(svsCallOf(st, c).grp)).join(" · ")} 콜과 도착 시각이 겹칩니다` : clash.order.length ? `${foeName(clash.order[0])} 집결이 이 조보다 먼저 닿습니다` : "";
-  if (!ui.asks.length) h += `<section class="card"><h3>캐슬 도착 순서 <span class="pill cut">${gname(cl.grp)}${list.length > 9 ? " · 외 " + (list.length - 9) + "명" : ""}</span><span class="grow"></span>${btn("push", cl.cid + "|-1", "−1초", "s", done ? "disabled" : "")}${btn("push", cl.cid + "|1", "+1초", "s", done ? "disabled" : "")}</h3><ul class="tl">${list.slice(0, 9).map(x => x[1]).join("")}</ul>${warn ? `<p class="sm warn">⚠ ${warn}</p>` : ""}</section>`;
+  if (!ui.asks.length) h += `<section class="card"><h3>캐슬 도착 순서 <span class="pill cut">${gname(cl.grp)}${list.length > 9 ? " · 외 " + (list.length - 9) + "명" : ""}</span><span class="grow"></span>${btn("push", cl.cid + "|-1", "−1초", "s", done ? "disabled" : "")}${btn("push", cl.cid + "|1", "+1초", "s", done ? "disabled" : "")}</h3><ul class="tl">${list.slice(0, 9).map(x => x[1]).join("")}</ul>${out.length ? `<p class="sm warn">${out.join(" · ")} 빠짐${busy ? " — 아직 집결 중" : ""}</p>` : ""}${warn ? `<p class="sm warn">⚠ ${warn}</p>` : ""}</section>`;
   h += `<section class="card"><h3>오더 <span class="grow"></span>${done ? '<span class="pill g">모두 열었음</span>' : copyHtml(cl.cid, now)}</h3><div class="ord">${esc(o.text)}</div></section>`;
   return h + `<div class="grow"></div><div class="row">${undoHtml(now, "grow")}${pop}</div>`;
 }
@@ -298,17 +321,24 @@ const outNote = out => out && out.length ? "뺀 리더: " + out.map(o => svsNm(s
 function after(res, w) {                           // 콜이 섰으면 그 클릭 안에서 오더를 복사한다
   if (!res) return;
   const msg = [outNote(res.out)];
-  if (res.moved && res.moved.length) msg.push(res.moved.map(c => svsGrpNm(svsGroup(st, svsCallOf(st, c).grp))).join(" · ") + " 여는 시각이 바뀌었습니다");
+  if (res.moved && res.moved.length) msg.push(movedNote(res.moved));
   if (res.has) msg.push(svsGrpNm(svsGroup(st, res.has.grp)) + " 콜이 이 상대까지 함께 받습니다");
   if (msg.some(Boolean)) say(msg.filter(Boolean).join(" · "), 12);
   if (res.cl) { sel = null; copy(res.cl.cid, w); }
+}
+const movedNote = cids => cids.map(c => svsGrpNm(svsGroup(st, svsCallOf(st, c).grp))).join(" · ") + " 여는 시각이 바뀌었습니다";
+function freed(r) {
+  if (!r || !r.names.length) return;
+  say(r.names.join(" · ") + " — 다시 쓸 수 있습니다." + (r.moved.length ? " " + movedNote(r.moved) : ""), 12);
 }
 const DO = {
   tab: v => tab(v), pip: () => openPip(), wake: () => {}, sel: v => { sel = v; }, apply: () => apply(),
   foe: (v, now, w) => after(tapFoe(st, ui, v, now), w),
   pick: (v, now, w) => { const [rid, gid] = v.split("|"); after(assign(st, ui, rid, gid, now), w); },
   late: (v, now, w) => { const [rid, mode] = v.split("|"), cl = goLate(st, ui, rid, mode, now); if (cl) after({ cl }, w); else say("그 사이 시간이 지났습니다 — 다시 고르세요"); },
-  undo: (v, now) => { const cl = foeCall(st, v); if (cl && openedOf(st, cl, now) && !arm("undo" + v)) return; cancelFoe(st, ui, v, now); },
+  undo: (v, now) => { cancelFoe(st, ui, v, now); },
+  free: (v, now) => freed(freeOwn(st, ui, v.split(","), now)),
+  own: (v, now) => { const [by, a] = v.split("|"); freed(answerOwn(st, ui, +by, a === "free", now)); },
   open: (v, now) => { const [cid, id] = v.split("|"); markOpen(st, cid, id, now); },
   unopen: (v, now) => { const [cid, id] = v.split("|"); unOpen(st, cid, id, now); },
   push: v => { const [cid, d] = v.split("|"); svsCallNudge(st, +d, cid); },
@@ -327,7 +357,7 @@ const DO = {
   clock: (v, now) => { set.clock = st.clock = clockFrom(now); put({ set }); settings(); },
   clock0: () => { set.clock = st.clock = 0; put({ set }); settings(); },
 };
-const KEEP = new Set(["foe", "pick", "late", "undo", "open", "unopen", "push"]);   // 진행 상태를 바꾸는 것 — 바로 저장한다
+const KEEP = new Set(["foe", "pick", "late", "undo", "free", "own", "open", "unopen", "push"]);   // 진행 상태를 바꾸는 것 — 바로 저장한다
 function listen(d) {
   d.addEventListener("pointerdown", () => { down = true; }, true);
   const up = () => setTimeout(() => { down = false; draw(); }, 0);

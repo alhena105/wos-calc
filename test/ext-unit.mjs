@@ -17,7 +17,7 @@ const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, a);
 
 const ctx = vm.createContext({console, URLSearchParams});
 const FILES = ["shim.js", "calc/svs-data.js", "calc/svs-engine.js", "calc/svs-order.js", "calc/data.js", "calc/engine.js", "calc/share.js", "place.js", "plan.js", "rally.js", "joiner.js"];
-vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId};", ctx);
+vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,questionOf,answerOwn,freeOwn,busyOf,leftOut,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId};", ctx);
 const E = ctx.E;
 
 // 지어낸 배치 — 상대 A 55초 → 1조(43 · 39 · 48) · 상대 B 52초 → 2조(41 · 36) · 상대 C 38초 → 없음 · 간격 2 · 연집 1
@@ -130,6 +130,61 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   const s = fresh(p); E.tapFoe(s.st, s.ui, "c1", at(1)); const d = E.tapFoe(s.st, s.ui, "c3", at(2)); ok(d.cl && s.st.calls.every(c => (c.land - T) / 1000 === 358), "두 조 모두 358", s.st.calls);
   E.markOpen(s.st, d.cl.cid, "c8", at(17)); s.st.cities.find(c => c.id === "c2").march = 41; const b = E.tapFoe(s.st, s.ui, "c2", at(17)); // 17+341=358
   eq((s.st.calls[0].land - T) / 1000, 360, "1조만 B 뒤 360"); E.cancelFoe(s.st, s.ui, b.rid, at(18)); eq((s.st.calls[0].land - T) / 1000, 358, "취소하면 원래 358");
+}
+// ── 취소한 상대 때 이미 연 우리 집결 ──
+// 우리 1 43초 · 우리 2 39초 · 우리 3 48초 행군. t초에 열면 t + 300 + 행군에 도착하고 그때 풀린다
+{
+  const us = s => s.st.rallies.filter(r => r.side === "us").map(r => r.name), who = x => x && x.rows.map(r => r.name);
+  const ask = (s, t) => who(E.questionOf(s.st, s.ui, at(t)));
+  const run = (open, t) => { const s = fresh(), a = E.tapFoe(s.st, s.ui, "c1", at(0)); for (const [id, sec] of open) E.markOpen(s.st, "A", id, at(sec)); E.cancelFoe(s.st, s.ui, a.rid, at(t)); return s; };
+  const ALL = [["c6", 11], ["c4", 14], ["c5", 19]];
+  { const s = run([], 5); eq([ask(s, 5), us(s), E.tapFoe(s.st, s.ui, "c1", at(6)).cl.items.length], [null, [], 3], "아무도 안 열었으면 묻지 않고 다음 콜에 셋 다 든다"); }
+  for (const re of [false, true]) { const tag = re ? " (닫았다 열어도)" : "", R = s => re ? reopen(s) : s;
+    { // 우리 3 만 11초에 열었다 → 359초에 풀린다. 30초에 취소하고 40초에 A 를 다시: 도착 395 → 397 · 398 → 397−343=54 · 398−339=59
+      let s = R(run([["c6", 11]], 30)); const x = E.questionOf(s.st, s.ui, at(30)); eq([who(x), x.nm, x.foes, x.rows[0].wait], [["우리 3"], "적 A", [], 329], "연 우리 3 만 묻는다 · 329초 뒤 풀림" + tag);
+      E.tapFoe(s.st, s.ui, "c1", at(40)); s = R(s); eq([q(s, 40), E.leftOut(s.st, s.st.calls[0]).map(c => c.name), ask(s, 40), us(s)], [[["우리 1", 54], ["우리 2", 59]], ["우리 3"], ["우리 3"], ["우리 3"]], "답을 안 하고 다시 누르면 진행 중과 같다 — 우리 3 이 빠졌다고 알리고 질문은 남는다" + tag);
+      E.answerOwn(s.st, s.ui, E.questionOf(s.st, s.ui, at(41)).by, true, at(41)); eq([q(s, 41), us(s), ask(s, 41)], [[["우리 1", 54], ["우리 2", 59]], [], null], "늦게 답해도 풀리고, 이미 선 콜의 시각은 그대로" + tag); }
+    { // 셋 다 397 · 398 · 399 → 우리 3 은 399−348=51
+      let s = R(run([["c6", 11]], 30)); E.answerOwn(s.st, s.ui, E.questionOf(s.st, s.ui, at(31)).by, true, at(31)); s = R(s); eq([us(s), ask(s, 31)], [[], null], "우리 집결도 취소 — 바로 풀린다" + tag);
+      const r = E.tapFoe(s.st, s.ui, "c1", at(40)); eq([q(s, 40), r.out, E.leftOut(s.st, r.cl)], [[["우리 3", 51], ["우리 1", 54], ["우리 2", 59]], [], []], "다시 누르면 셋 다 51 · 54 · 59" + tag); }
+    { let s = R(run([["c6", 11]], 30)); E.answerOwn(s.st, s.ui, E.questionOf(s.st, s.ui, at(31)).by, false, at(31)); s = R(s); eq([us(s), ask(s, 31)], [["우리 3"], null], "우리 집결은 진행 중 — 그대로 남고 더 묻지 않는다" + tag);
+      eq(E.tapFoe(s.st, s.ui, "c1", at(40)).out.map(o => o.id), ["c6"], "진행 중이면 다음 콜에서 빠진다" + tag); }
+    { // 신고된 경우: 셋 다 열고(359 · 357 · 358초에 풀림) 30초에 취소, 40초에 다시
+      let s = R(run(ALL, 30)); eq(ask(s, 30), ["우리 3", "우리 1", "우리 2"], "연 셋을 묻는다" + tag); const r = E.tapFoe(s.st, s.ui, "c1", at(40)); s = R(s);
+      const b = () => E.busyOf(s.st, s.ui, s.ui.asks[0], at(45)); eq([r.ask, b().map(x => [x.name, x.wait])], ["free", [["우리 1", 312], ["우리 2", 313], ["우리 3", 314]]], "쓸 리더 없음 — 누가 몇 초 뒤 풀리는지" + tag);
+      const one = b()[0]; E.freeOwn(s.st, s.ui, [one.rid], at(45)); eq([us(s), b().map(x => x.name), ask(s, 45)], [["우리 3", "우리 2"], ["우리 2", "우리 3"], ["우리 3", "우리 2"]], "그 자리에서 우리 1 만 푼다" + tag);
+      E.freeOwn(s.st, s.ui, b().map(x => x.rid), at(45)); s = R(s); const g = E.assign(s.st, s.ui, r.rid, "g1", at(45)); eq([!!g.cl, q(s, 45), us(s)], [true, [["우리 3", 51], ["우리 1", 54], ["우리 2", 59]], []], "나머지도 풀고 1조에 — 시간은 처음 누른 40초부터 51 · 54 · 59" + tag); }
+    { // 질문이 떠 있는데 B 를 60초에: 도착 412 → 2조 414 · 415 → 414−341=73 · 415−336=79. 2조는 온전하고 질문도 그대로
+      let s = R(run([["c6", 11]], 30)); const r = E.tapFoe(s.st, s.ui, "c2", at(60)); s = R(s); eq([q(s, 60), r.out, ask(s, 60), us(s)], [[["우리 5", 73], ["우리 4", 79]], [], ["우리 3"], ["우리 3"]], "다른 상대를 눌러도 그 콜은 온전하고 아무도 저절로 풀리지 않는다" + tag); }
+  }
+  { const s = run([["c6", 11]], 30); eq([ask(s, 358), ask(s, 359), E.sweep(s.st, s.ui, at(400)), Object.keys(s.ui.left)], [["우리 3"], null, true, []], "359초에 도착하면 질문도 사라진다"); }
+  { const s = run(ALL, 30), l = JSON.parse(JSON.stringify(E.liveOf(s.st, s.ui))); delete l.left; const o = E.makeState(PLAN, l, 0); E.tapFoe(o.st, o.ui, "c1", at(40)); const b = E.busyOf(o.st, o.ui, o.ui.asks[0], at(40)); eq([ask(o, 40), b.length], [null, 3], "0.2.1 기록 — 묻지는 않지만 쓸 리더 없음에서 풀 수 있다"); E.freeOwn(o.st, o.ui, b.map(x => x.rid), at(40)); eq(us(o), [], "0.2.1 기록에서도 풀린다");
+    const d = l => E.makeState(PLAN, {...JSON.parse(JSON.stringify(E.liveOf(s.st, s.ui))), left: l}, 0); eq([3, {r2: 1, zz: {foes: []}}, {r2: {nm: 5, by: 1, foes: "x"}}].map(l => Object.keys(d(l).ui.left)), [[], [], []], "깨진 기록은 버린다"); }
+  // ── 같이 받던 콜: 조가 없던 C(0초 → 338)를 2조가 B(5초 → 357)와 함께 받는다. 우리 5 18초 → 359, 우리 4 24초 → 360
+  for (const re of [false, true]) { const tag = re ? " (닫았다 열어도)" : "", R = s => re ? reopen(s) : s; let s = fresh(); const c = E.tapFoe(s.st, s.ui, "c3", at(0)), b = E.tapFoe(s.st, s.ui, "c2", at(5)); E.assign(s.st, s.ui, c.rid, "g2", at(6)); E.markOpen(s.st, s.st.calls[0].cid, "c8", at(18)); s = R(s);
+    E.cancelFoe(s.st, s.ui, b.rid, at(19)); s = R(s); const x = E.questionOf(s.st, s.ui, at(19)); eq([who(x), x.foes, us(s), s.ui.asks.length], [["우리 5"], [c.rid], ["우리 5"], 1], "B 취소 — 우리 5 는 아직 오는 C 도 받는 집결이라고 알린다" + tag);
+    eq(E.busyOf(s.st, s.ui, s.ui.asks[0], at(19)).map(y => [y.name, y.wait, y.foes]), [["우리 5", 340, [c.rid]]], "조를 고르는 화면에서도 같은 표시" + tag);
+    const k = reopen(s); E.answerOwn(k.st, k.ui, x.by, false, at(20)); eq(E.questionOf(k.st, k.ui, at(20)), null, "진행 중"); E.cancelFoe(k.st, k.ui, c.rid, at(21)); const y = E.questionOf(k.st, k.ui, at(21)); eq([who(y), y.nm, y.foes], [["우리 5"], "적 C", []], "C 까지 취소하면 받을 상대가 없으니 다시 묻는다" + tag);
+    E.answerOwn(s.st, s.ui, x.by, true, at(20)); eq([us(s), E.assign(s.st, s.ui, c.rid, "g2", at(20)).ask], [[], "late"], "취소하면 풀리고 C 는 0초부터 센다(340−341 → 이미 늦음)" + tag); }
+  // ── 밀린 콜: A 0초 → 355 · B 4초 → 356 → 1조 · 2조 모두 358
+  for (const re of [false, true]) { const tag = re ? " (닫았다 열어도)" : "", R = s => re ? reopen(s) : s, setup = () => { const s = fresh(), a = E.tapFoe(s.st, s.ui, "c1", at(0)), b = E.tapFoe(s.st, s.ui, "c2", at(4)); return [s, a, b]; };
+    { let [s, a, b] = setup(); E.markOpen(s.st, "A", "c6", at(12)); E.markOpen(s.st, "B", "c8", at(17)); s = R(s); E.cancelFoe(s.st, s.ui, b.rid, at(18)); eq(ask(s, 18), ["우리 5"], "B 취소 — 2조의 우리 5 만 묻고, A 를 받는 1조의 우리 3 은 묻지 않는다" + tag);
+      E.answerOwn(s.st, s.ui, E.questionOf(s.st, s.ui, at(18)).by, true, at(18)); eq([us(s), s.st.calls.length, q(s, 18)], [["우리 3"], 1, [["우리 1", 15], ["우리 2", 20]]], "우리 5 만 풀리고 1조 콜은 그대로" + tag); }
+    { let [s, a, b] = setup(); E.markOpen(s.st, "A", "c6", at(12)); s = R(s); E.cancelFoe(s.st, s.ui, a.rid, at(13)); s = R(s); const x = E.questionOf(s.st, s.ui, at(13)); eq([who(x), x.foes, q(s, 13)], [["우리 3"], [b.rid], [["우리 5", 17], ["우리 4", 23]]], "A 취소 — B 뒤로 밀렸던 우리 3 은 B 도 받는 집결 · 2조 카운트다운은 그대로" + tag);
+      E.answerOwn(s.st, s.ui, x.by, true, at(14)); eq([us(s), q(s, 14)], [[], [["우리 5", 17], ["우리 4", 23]]], "취소해도 2조는 그대로" + tag); }
+  }
+  { // 나중에 건 B 가 먼저 닿는 경우: A 0초 → 355, B 2초 → 354. 2조도 맨 뒤 A 를 받아 357 → 우리 5 는 16초. B 만 취소하면 우리 5 는 A 도 받는 집결
+    const s = fresh(), a = E.tapFoe(s.st, s.ui, "c1", at(0)), b = E.tapFoe(s.st, s.ui, "c2", at(2)); E.markOpen(s.st, b.cl.cid, "c8", at(16)); E.cancelFoe(s.st, s.ui, b.rid, at(17)); const x = E.questionOf(s.st, s.ui, at(17)); eq([who(x), x.nm, x.foes], [["우리 5"], "적 B", [a.rid]], "B 취소 — 우리 5 는 A 도 받는 집결"); }
+  { // 진행 중인 콜의 리더는 어떤 값이 와도 풀리지 않는다 · 콜에 묶인 리더는 풀리는 시각만
+    const s = fresh(); E.tapFoe(s.st, s.ui, "c1", at(0)); const r = E.markOpen(s.st, "A", "c6", at(11)); E.freeOwn(s.st, s.ui, [r.id], at(12)); eq(us(s), ["우리 3"], "진행 중인 콜의 집결은 풀지 않는다");
+    s.st.cities.find(c => c.id === "c3").grp = "g1"; E.tapFoe(s.st, s.ui, "c3", at(60)); eq(E.busyOf(s.st, s.ui, s.ui.asks[0], at(60)).map(x => [x.name, x.rid, x.cid, x.wait]), [["우리 1", null, "A", 297], ["우리 2", null, "A", 298], ["우리 3", null, "A", 299]], "다른 콜에 든 리더 — 풀리는 시각 357 · 358 · 359"); }
+  { // 다시 열면 집결 번호가 앞 번호부터 다시 쓰인다. 그래도 앞에 취소한 콜의 리더와 섞이지 않는다
+    // C 도 1조. A(r1) 0초 → 355, 우리 3(r2) 11초, C(r3) 12초 → 350 은 A 를 받는 1조 콜이 같이 받는다. A · C 를 취소하고 다시 열면 B 가 또 r3 이다
+    const p = JSON.parse(JSON.stringify(PLAN)); p.cities[2].grp = "g1"; let s = fresh(p); const a = E.tapFoe(s.st, s.ui, "c1", at(0)); E.markOpen(s.st, "A", "c6", at(11)); const c = E.tapFoe(s.st, s.ui, "c3", at(12));
+    E.cancelFoe(s.st, s.ui, a.rid, at(28)); E.cancelFoe(s.st, s.ui, c.rid, at(29)); s = E.makeState(p, JSON.parse(JSON.stringify(E.liveOf(s.st, s.ui))), 0);
+    const n = E.tapFoe(s.st, s.ui, "c2", at(60)); eq(n.rid, c.rid, "번호가 다시 쓰였다"); E.markOpen(s.st, n.cl.cid, "c8", at(73)); E.cancelFoe(s.st, s.ui, n.rid, at(74)); const x = E.questionOf(s.st, s.ui, at(74)); eq([who(x), x.nm], [["우리 5"], "적 B"], "방금 취소한 콜의 리더만 묻는다"); E.answerOwn(s.st, s.ui, x.by, true, at(75)); eq([us(s), ask(s, 75)], [["우리 3"], ["우리 3"]], "그 리더만 풀리고 앞의 질문은 남는다"); }
+  { // 연속 취소: 가장 최근 것부터 묻고, 답한 것만 풀린다. B 60초 → 2조 우리 5 73초
+    const s = run([["c6", 11]], 30), b = E.tapFoe(s.st, s.ui, "c2", at(60)); E.markOpen(s.st, b.cl.cid, "c8", at(73)); E.cancelFoe(s.st, s.ui, b.rid, at(80)); eq(ask(s, 80), ["우리 5"], "나중 질문이 먼저"); E.answerOwn(s.st, s.ui, E.questionOf(s.st, s.ui, at(81)).by, true, at(81)); eq([us(s), ask(s, 81)], [["우리 3"], ["우리 3"]], "앞의 질문은 남아 있다"); }
 }
 // ── 이어 둔 조가 없음 · 이미 늦음 ──
 { // C 도착 338. 2조 340 · 341 → 340−341=−1 · 341−336=5. 3초 여유까지 4초 늦추면 3 · 9
