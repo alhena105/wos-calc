@@ -12,6 +12,14 @@ function simAt(s) {
   const here = u.hostname === "localhost" || u.hostname === "127.0.0.1";
   return here || u.protocol === "https:" ? { host: u.host, far: !here } : null;
 }
+// 지금 보내면 갈 곳. 비어 있으면 처음 주소이고, 저장된 주소를 쓸 수 없으면 null — 몰래 처음 주소로 바꾸지 않는다
+const simUrl = () => String(set.sim || SIM), simTo = () => simAt(simUrl());
+// 긴 이름은 가운데를 줄인다 — 어디의 주소인지는 끝에 적혀 있다
+const shortHost = h => h.length > 30 ? h.slice(0, 9) + "…" + h.slice(-20) : h;
+function simHtml() {
+  const to = simTo();
+  return to ? `<p class="sm sub cut to" title="${esc(to.host)}">보낼 곳 <b>${esc(shortHost(to.host))}</b>${to.far ? "" : " · 이 컴퓨터"}</p>` : `<p class="sm warn cut to">보낼 주소를 쓸 수 없습니다 — 설정에서 고치세요</p>`;
+}
 const cellOf = k => k[0] === "s" ? rep.cells[+k.slice(1)] : rep.troops[+k[1]][k.slice(3)];
 const sideOf = q => q.k < 3 ? 0 : 1, troopsAt = side => (rep.troops || []).filter(q => sideOf(q) === side);
 const sideName = s => ours == null ? ["왼쪽", "오른쪽"][s] : s === ours ? "우리" : "상대";
@@ -142,7 +150,7 @@ function doneHtml() {
   const end = rep.which ? `<div class="row whose"><b class="grow">우리는 어느 쪽?</b>${btn("whose", 0, "왼쪽", "pri")}${btn("whose", 1, "오른쪽", "pri")}${btn("whose", "", "✕", "", 'aria-label="그만두기"')}</div>`
     : `<div class="row">${btn("tcopy", "", "표 복사", "grow")}${btn("peek", "", "그림 보기", "grow")}${btn("sim", "", "시뮬레이터로 보내기 ↗", "grow")}</div>`;
   return `<div class="row"><span class="pill ${n ? "w" : "g"}" title="${left.join(", ")}">${n ? `확인할 칸 ${n}개` : "모두 확인됨"}</span><span class="grow"></span><span class="sm sub">우리 쪽</span>${side(0, "왼쪽")}${side(1, "오른쪽")}</div>${at < 0 ? `<p class="sm sub">${line}</p>` : pickHtml(at)}
-    <table class="rp"><thead><tr><th>속성 버프 %</th><th>${sideName(a)}</th><th>${sideName(1 - a)}</th><th>차이</th></tr></thead><tbody>${rows}</tbody></table>${troopsHtml(a)}${end}`;
+    <table class="rp"><thead><tr><th>속성 버프 %</th><th>${sideName(a)}</th><th>${sideName(1 - a)}</th><th>차이</th></tr></thead><tbody>${rows}</tbody></table>${troopsHtml(a)}${simHtml()}${end}`;
 }
 function reportHtml() {
   if (peek && rep.blob) return `<canvas id="peekC"></canvas><div class="row">${btn("peek", "", "그림 닫기", "grow")}</div>`;
@@ -185,12 +193,12 @@ function tableText() {
 function sendSim() {
   const left = remains(); rep.which = false;
   if (left.length) { rsay(`아직 못 보냅니다 — 확인할 칸: ${left.slice(0, 3).join(", ")}${left.length > 3 ? ` 외 ${left.length - 3}개` : ""}`, 15); return focusCell(); }
+  const to = simTo(); if (!to) return rsay("보내지 않았습니다 — 저장된 시뮬레이터 주소를 쓸 수 없습니다. 설정에서 고치세요", 15);
   if (ours == null) { rep.which = true; return; }
   const side = s => ({ stats: RP_ROWS.map((r, i) => rep.cells[i * 2 + s].v), troops: troopsAt(s).map(q => ({ u: q.t, lv: q.lv.v, fc: q.fc.v, n: q.n.v })) });
-  const to = simAt(set.sim);
-  chrome.tabs.create({ url: rpHandoff(to ? set.sim : SIM, side(ours), side(1 - ours)) });
+  chrome.tabs.create({ url: rpHandoff(simUrl(), side(ours), side(1 - ours)) });
   // 열렸는지는 알 수 없다(그 주소를 볼 권한이 없다)
-  rsay(to && to.far ? `값을 실어 시뮬레이터(${to.host})를 열었습니다. 로그인 화면이 나오면 로그인한 뒤 다시 누르세요` : "값을 실어 시뮬레이터를 열었습니다. 화면이 안 열리면 이 컴퓨터의 시뮬레이터 서버를 먼저 켜고 다시 누르세요", 20);
+  rsay(to.far ? `값을 실어 시뮬레이터(${to.host})를 열었습니다. 로그인 화면이 나오면 로그인한 뒤 다시 누르세요` : "값을 실어 시뮬레이터를 열었습니다. 화면이 안 열리면 이 컴퓨터의 시뮬레이터 서버를 먼저 켜고 다시 누르세요", 20);
 }
 const calm = f => (...a) => { if (note && note === repNote) note = null; f(...a); };   // 무언가 고쳤으면 앞의 안내는 묵은 글이다
 const REP_DO = {
