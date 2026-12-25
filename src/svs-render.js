@@ -64,8 +64,6 @@ var SVS_ORDFAIL = {};       // 콜 id → 자동 복사가 막혔다(글을 상�
 var SVS_FREEOPEN = false;   // 「우리 리더」 접기를 펼쳤다
 
 /* ── 이름 · 자리 표기 ──────────────────────────────────────────────────── */
-function svsNm(c){return c.name||("#"+String(c.id||"").slice(1));}
-function svsRallyNm(r){return r.name||L("이름 없는 랠리","Unnamed rally");}
 function svsSideNm(s){return s==="en"?L("상대","Enemy"):L("우리","Ours");}
 /* 지도 라벨은 칸 폭에 맞춰 자른다 — 한글은 두 칸으로 센다 */
 function svsShort(s){
@@ -458,7 +456,6 @@ function svsMapPick(t){
 /* ── 랠리 조 (2026-12-09) — 우리 랠리 리더를 착탄 순서대로 묶어 이름을 붙인다 ──────────
    전투 탭 맨 끝 자리에서 조 한 줄의 버튼 한 번으로 콜 · 카운터 · 대기 콜을 건다. 콜이 끝나도 조는 남는다.
    버튼은 data-r = 조 id · data-id = 리더 id 로 적는다 — svsKeepFocus 가 그 둘로 다시 그린 뒤의 같은 버튼을 찾는다. */
-function svsGrpNm(g){return g&&g.name?g.name:L("이름 없는 조","Unnamed group");}
 function svsGrpNew(){var n=SVS.groups.length+1;return L(n+"조","Group "+n);}
 function svsGrpsHtml(){
  var us=svsLeads(SVS,"us"), h='<p class="note" data-k="ghelp">'+L("조 = 우리 랠리 리더를 <b>착탄 순서대로</b> 묶은 것입니다. 「전투」 탭 맨 아래에서 조 옆의 버튼 한 번으로 콜 · 카운터 · 대기 콜을 겁니다. 콜이 끝나도 조는 남고, 한 리더가 여러 조에 들어도 됩니다.",
@@ -617,9 +614,6 @@ function svsCdNode(kind,a,b,now,cls){
  return '<b'+(cls?' class="'+cls+'"':"")+' data-cd="'+kind+":"+a+(b?":"+b:"")+'">'+svsCdText(kind,a,b,now)+"</b>";
 }
 function svsPhaseNm(ph){return {gather:L("집결 중","Gathering"),march:L("행군 중","Marching"),landed:L("도착함","Landed")}[ph];}
-function svsKindNm(k){
- return {now:L("지금 콜","Now call"),at:L("시각 지정 콜","Timed call"),counter:L("카운터 콜","Counter call")}[k]||L("동시 도착","Sync landing");
-}
 function svsCallPhNm(ph){
  return {wait:L("대기 · 집결 시작까지","Wait · opens in"),soon:L("곧 · 집결 시작까지","Soon · opens in"),ready:L("준비 · 집결 시작까지","Ready · opens in"),
   open:L("지금 집결을 여세요","Open your rally now"),fill:L("집결 중 · 출발까지","Filling · departs in"),
@@ -1534,24 +1528,8 @@ function svsAutoUndo(cid,now){
  return true;
 }
 function svsOrdForget(cid){delete SVS_ORDS[cid];delete SVS_ORDFAIL[cid];if(SVS_AUTO&&SVS_AUTO.cid===cid)SVS_AUTO=null;}
-function svsSgn(sec){var v=Math.round(sec*10)/10;return (v<0?"−":"+")+String(Math.abs(v));}
-/* 조에 내릴 오더 한 줄 — 「[1조 카렐 → Rex] Ace 15:31:05 열기 · Bolt 15:31:07 · Cyan 15:31:09 · 도착 Rex+2초」.
-   시각은 집결을 여는 시각(게임 시각 · 시계 보정 반영)이고 착탄 순서다. 이미 연 리더는 실제로 연 시각이고, 정한 시각과 SVS_OPEN_TOL 넘게 다르면 몇 초 일찍 · 늦게인지 붙인다.
-   조에 있는데 이 콜에 안 든 리더는 끝에 「제외」로 적는다. 오더 글은 이 함수 하나에서만 만든다. */
-function svsOrderText(now,cid){
- var cl=svsCallOf(SVS,cid); if(!cl)return "";
- var rows=svsSyncRows(SVS,now,cl.cid), en=cl.vs?svsRally(SVS,cl.vs):null, g=cl.grp?svsGroup(SVS,cl.grp):null;
- var who=g?svsGrpNm(g):L("콜 "+cl.cid,"Call "+cl.cid);
- var head="["+who+" "+(cl.kind==="counter"?L("카렐","counter"):svsKindNm(cl.kind))+(en?" → "+svsRallyNm(en):"")+"]";
- var parts=rows.map(function(w,i){
-  var r=w.done?svsRally(SVS,w.done):null, t=r?r.t0:w.start, dv=r?(r.t0-w.start)/SVS_MS:0;
-  var off=r&&Math.abs(dv)>SVS_OPEN_TOL?L(" ("+svsSgn(dv)+"초)"," ("+svsSgn(dv)+"s)"):"";
-  return svsNm(w)+" "+(r?L(svsGT(t)+" 열었음"+off,"opened "+svsGT(t)+off):i?svsGT(t):L(svsGT(t)+" 열기","open "+svsGT(t)));
- });
- var land=en?L("도착 "+svsRallyNm(en)+svsSgn((cl.land-svsLand(en))/SVS_MS)+"초","land "+svsRallyNm(en)+svsSgn((cl.land-svsLand(en))/SVS_MS)+"s"):L("도착 "+svsGT(cl.land),"land "+svsGT(cl.land));
- var ids=cl.items.map(function(it){return it.id;}), left=g?g.ids.filter(function(id){return ids.indexOf(id)<0;}).map(function(id){var c=svsCity(SVS,id);return c?svsNm(c):id;}):[];
- return head+" "+parts.concat([land]).join(" · ")+(left.length?L(" · 제외 "," · left out ")+left.join(", "):"");
-}
+/* 오더 글은 svs-order.js 가 만든다 — 브라우저 확장(extension/)도 같은 함수를 쓴다 */
+function svsOrderText(now,cid){return svsOrderLine(SVS,now,cid);}
 /* 오더 상태 — "" 아직 복사 안 함 · ok 복사한 그대로 · ch 복사한 뒤 바뀜 · fail 자동 복사가 막힘 */
 function svsOrdState(cid,now){
  var t=SVS_ORDS[cid];

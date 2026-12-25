@@ -552,57 +552,14 @@ function soloCalc(picks,r,gcap){
   rules:soloRules({r:r,gcap:gcap,base:base,top:top,mine:mine,flips:flips,newest:newest,renee:renee})});
 }
 
-function calc(){
- const mode=modeNow();
- const picks=[["hInf","wInf"],["hLan","wLan"],["hMar","wMar"]].map(([h,w])=>({
-   hero:byId[document.getElementById(h).value]||null,
-   wl:Math.max(0,Math.min(10,+document.getElementById(w).value||0))}));
- // 병비 칸은 음수를 0 으로 읽는다(모든 모드 공통) — 안 자르면 −5/50/55 같은 입력이 지분 합 1 을 깨고 스탯 항이 가능한 최대값을 넘는다
- const rv=id=>Math.max(0,+document.getElementById(id).value||0);
- const r=norm(rv("r1"),rv("r2"),rv("r3"));
- const leaders=picks.filter(p=>p.hero);
- // 일반공격(솔로) — 조이너 순위 · 시트 조회 · 카운터 · 위젯을 하지 않는다. 리더를 비워도 추천은 뜬다.
- if(mode==="solo"){soloCalc(picks,r,+document.getElementById("gcap").value||99);return;}
- // #out 은 setOut(render.js) 하나로만 갈아끼운다. 여기서 innerHTML 을 직접 쓰면 "마지막으로 그린 HTML" 기억(LAST_OUT)이 안 지워져,
- // 리더를 다 비웠다가 같은 리더를 다시 고르면 안내문이 그대로 남는다(2026-11-11 리뷰에서 잡힘).
- if(leaders.length===0){setOut('<div class="callout co-tip"><p>'+S("needLeader")+'</p></div>');return;}
-
- // ── 버킷 집계 (리더 9스킬) ──
- // 점수는 scoreAtoms 가 낸다. 여기서는 화면용 출처(src) · 병종 전용 판정(cls) · 배율 제외 칩(leaderOnly) · 수치 미확인(unknown)을 모은다.
- const base=[],src={},cls=[],leaderOnly=[],unknown=[],offs=[];
- ORDER.forEach(s=>{src[s]=[];});
- leaders.forEach(({hero})=>hero.exp.forEach(e=>{
-   if(e.slot==="ECO")return;
-   [e].concat(e.also?[e.also]:[]).forEach(q=>{
-    if(EXCL.indexOf(q.slot)>=0)leaderOnly.push({hero,skill:e.n,slot:q.slot});
-    else if(q.v==null)unknown.push({hero,skill:e.n,slot:q.slot,reason:"v:null"});
-    // rest — 같은 스킬에 점수에 드는 다른 몫이 있는가(헥터 S2 의 궁병 몫 · 아모세 S1 의 창·궁 몫). 화면이 "나머지 몫은 그대로 계산" 을 그때만 적는다.
-    else if(q.off)offs.push({hero,skill:e.n,tgt:q.tgt,rest:[e].concat(e.also?[e.also]:[]).some(x=>x!==q&&!x.off&&x.v!=null&&x.slot!=="ECO"&&EXCL.indexOf(x.slot)<0)});
-    else if(q.unsure)unknown.push({hero,skill:e.n,slot:q.slot==="X"?(q.bk||"X"):q.slot,reason:"unsure"});
-    // X 는 병종 전용 판정(cls)으로도 빠진다 — 한 스킬이 두 병종에 다르게 걸리면 also 로 둘 다 단다.
-    // off 는 그 몫 자신의 표시다 — also 가 본체의 off 를 물려받지 않게 따로 적는다.
-    if(q.slot==="X"){const[st,lbl,v]=tgtStat(q.tgt,r);cls.push({hero,e:q===e?e:Object.assign({},e,q,{off:q.off||0}),st,lbl,v});}});
-   const at=atoms(e,r);
-   at.forEach(a=>{
-    if(a.t==="det")src[a.sl].push(HN(hero)+" "+e.n+" +"+(a.v*100).toFixed(0)+"%"+
-      (a.x?L(" (병종 지분 환산)"," (class share)"):a.an?L(" (일반공격 비중 "+(NA_SHARE*100)+"% 환산)"," (normal-attack share "+(NA_SHARE*100)+"%)"):""));
-    else if(a.t==="ch")src[a.sl].push(HN(hero)+" "+e.n+" "+(a.p*100).toFixed(0)+"%×"+(a.m*100).toFixed(0)+"%"+
-      (a.n>1?L(" (병종 "+a.n+"회 판정)"," ("+a.n+" rolls, one per troop type)"):"")+L(" — 확률형"," — chance"));});
-   base.push.apply(base,at);
- }));
+// ── 조이너 안내의 계산 ────────────────────────────────────────────────
+// 리더 id 셋 · 병비 · 세대 → 단일 순위 · 걸리는 시트 행 · 계산 추천. 화면(DOM)도 저장소도 모른다 —
+// 사이트(calc → render)와 브라우저 확장(extension/joiner.js)이 같은 함수를 부른다. 고르는 규칙은 여기 한 곳에만 있다.
+//   ids  [보, 창, 궁] 리더 id("" = 비움)   own  보유 영웅 id 목록(없으면 ownRes 는 null)
+function joinerGuide(ids,r,gcap,own){
+ const base=[],lid=new Set(ids.filter(Boolean));
+ ids.forEach(id=>{if(byId[id])byId[id].exp.forEach(e=>{if(e.slot!=="ECO")base.push.apply(base,atoms(e,r));});});
  const s0=scoreAtoms(base),buck=s0.b;
-
- // ── 위젯 ──
- const wg=picks.filter(p=>p.hero&&p.hero.w).map(p=>({
-   hero:p.hero,w:p.hero.w,lv:p.wl,pct:wpct(p.wl),fire:p.hero.w.side===mode&&wpct(p.wl)>0}));
- const wstat={};wg.filter(x=>x.fire).forEach(x=>{wstat[x.w.stat]=(wstat[x.w.stat]||0)+x.pct;});
- const wmul=Object.values(wstat).reduce((a,v)=>a*(1+v/100),1);
- const wDmg=["Attack","Lethality"].reduce((a,s)=>a*(1+(wstat[s]||0)/100),1);
- const wSur=["Defense","Health"].reduce((a,s)=>a*(1+(wstat[s]||0)/100),1);
-
- // ── 조이너 순위 ──
- const lid=new Set(leaders.map(l=>l.hero.id));
- const gcap=+document.getElementById("gcap").value||99;
  const rank=HEROES.filter(h=>h.gen<=gcap).map(h=>{
    const e=h.exp[0];if(!e||e.slot==="ECO")return null;
    const at=atoms(e,r),s1=scoreAtoms(base.concat(at)),mul=s1.s/s0.s;
@@ -645,12 +602,104 @@ function calc(){
  // sort 는 ES2019 부터 안정 정렬이라 ⑤ 는 따로 안 적어도 지켜진다.
  // 이 편성이 시트에 있는 행인가 — 있으면 화면의 📋 시트 카드가 그 행을 그대로 보여 준다(render.js). 계산 추천은 이 행을 보지 않는다.
  // ② 의 빈도에서 이 행들을 빼야 하므로 정렬보다 먼저 구한다.
- const comps=matchComps(picks.map(p=>p.hero&&p.hero.id||""),r,gcap);
+ const comps=matchComps(ids,r,gcap);
  const use=sheetUse(gcap,comps);
  const tkey=x=>Math.round(x.mul*1e6);
  rank.sort((a,b)=>(tkey(b)-tkey(a))||((b.h.s?1:0)-(a.h.s?1:0))||
    ((use[b.h.id]||0)-(use[a.h.id]||0))||
    ((b.h.rar==="epic")-(a.h.rar==="epic"))||(a.h.gen-b.h.gen));
+ const comp=comps.length?comps[0]:null;
+ // 칸이 다른 나머지 행 — 시트가 이 입력에 답을 둘 적어 둔 경우다. 화면이 그대로 알린다.
+ const rivals=compRivals(comps);
+ // 병비가 맞는 행이 없을 때만 — 리더가 같은 행을 안내한다(판정에는 안 쓴다)
+ const near=comps.length?[]:nearComps(ids,gcap);
+ // ── 계산 추천 ──
+ const pool=rank.filter(x=>x.mul>1.001);
+ const poolS=pool.filter(x=>x.h.s);
+ // 네 명을 한 버킷 묶음에 다 넣고 최종 값으로 잰다 — 각자의 한계 배율을 곱하면 같은 버킷에 겹칠 때의 포화를 놓친다
+ // (Ton 시트 Rally Joiners 탭이 4×제시를 1.25⁴=2.441 이 아니라 2.0 으로 적는다). 생존 버킷도 같은 무게로 센다 —
+ // R = (내딜증 × 내감소) / (상대딜증 × 상대감소). 엔진의 scoreAtoms 를 그대로 쓴다(단일 배율 · 이 추천 · Top 5 가 같은 산수).
+ const comboAll=list=>scoreAtoms(base.concat.apply(base,list.map(q=>q.at))).s/s0.s;
+ // 넷을 고르는 방법: 단독 배율 상위 4명을 자르지 않고 **포화를 보며 한 명씩**(2026-09-12). 동률이면 rank 순서(투자 문턱)가 이긴다.
+ // 같은 영웅을 다시 고를 수 있는 건 stack:1(시트가 한 행에 두 칸 이상 적은 영웅 — 노라·패트릭)뿐이다.
+ // once — 보유 영웅으로 고를 때. 보유 수를 받지 않으므로 한 영웅은 한 장이다.
+ const canRepeat=(out,c,once)=>(!once&&c.h.stack)||out.indexOf(c)<0;
+ const pick4=(list,once)=>{const out=[];
+  for(let k=0;k<4;k++){let best=null,bv=-1;
+   list.forEach(c=>{if(!canRepeat(out,c,once))return;const v=comboAll(out.concat([c]));if(v>bv+1e-9){bv=v;best=c;}});
+   if(!best)break;out.push(best);}
+  return out;};
+ // 시트 행의 칸마다 한 명 — 칸에 이름이 여럿이면(제시* = 제시·제셀·제로니모) 배율이 가장 커지는 하나로 **잴 뿐**이다.
+ // 화면에는 칸에 적힌 이름을 전부 그대로 보여 준다. 중복·겹침을 따지지 않는다(시트가 적은 그대로가 이 카드의 요점이다).
+ const sheetPick=c=>{const out=[];
+  c.j.forEach(cell=>{let best=null,bv=-1;const cur=out.filter(Boolean);
+   cell.forEach(id=>{const z=rank.filter(q=>q.h.id===id)[0];if(!z)return;
+    const v=comboAll(cur.concat([z]));if(v>bv+1e-9){bv=v;best=z;}});
+   out.push(best);});
+  return out;};
+ // 배율에 드는가 = S1 이 버킷 원자를 하나라도 내는가(레니·무명은 버킷 미확정이라 원자가 없다).
+ // 원자는 있는데 이 병비에서 값이 0 인 것(대상 병종이 없는 병종 한정 스킬)과는 다르다 — 그건 0 으로 "들어간" 것이다.
+ const scored=z=>z.at.length>0;
+ const top=pick4(poolS),calcTop=pick4(pool);
+ // 시트 등재 영웅은 에픽 8명이 gen 0 이라 gcap 을 아무리 낮춰도 넷은 남는다. 그래도 비면 전체 풀로 되돌린다.
+ const rec=top.length?top:calcTop;
+ const recV=comboAll(rec),allV=comboAll(calcTop);
+ const sheetRows=comp?[comp].concat(rivals||[]):[];
+ // 보유 영웅 풀(내 계정 하나 · 시트 조이너 명단 안) — 같은 방법으로 고르고 후보만 좁힌다. #rec · #recAll 은 이 풀을 모른다.
+ const mine=(own||[]).filter(id=>byId[id]&&byId[id].s);
+ let ownRes=null;
+ if(mine.length){const top=pick4(poolS.filter(x=>mine.indexOf(x.h.id)>=0),true);ownRes={top,ids:top.map(x=>x.h.id),v:top.length?comboAll(top):1};}
+ return {base,s0:s0.s,buck,rank,comps,comp,rivals,near,sheetRows,poolS,comboAll,sheetPick,scored,rec,recV,calcTop,allV,own:mine,ownRes};
+}
+function calc(){
+ const mode=modeNow();
+ const picks=[["hInf","wInf"],["hLan","wLan"],["hMar","wMar"]].map(([h,w])=>({
+   hero:byId[document.getElementById(h).value]||null,
+   wl:Math.max(0,Math.min(10,+document.getElementById(w).value||0))}));
+ // 병비 칸은 음수를 0 으로 읽는다(모든 모드 공통) — 안 자르면 −5/50/55 같은 입력이 지분 합 1 을 깨고 스탯 항이 가능한 최대값을 넘는다
+ const rv=id=>Math.max(0,+document.getElementById(id).value||0);
+ const r=norm(rv("r1"),rv("r2"),rv("r3"));
+ const leaders=picks.filter(p=>p.hero);
+ // 일반공격(솔로) — 조이너 순위 · 시트 조회 · 카운터 · 위젯을 하지 않는다. 리더를 비워도 추천은 뜬다.
+ if(mode==="solo"){soloCalc(picks,r,+document.getElementById("gcap").value||99);return;}
+ // #out 은 setOut(render.js) 하나로만 갈아끼운다. 여기서 innerHTML 을 직접 쓰면 "마지막으로 그린 HTML" 기억(LAST_OUT)이 안 지워져,
+ // 리더를 다 비웠다가 같은 리더를 다시 고르면 안내문이 그대로 남는다(2026-11-11 리뷰에서 잡힘).
+ if(leaders.length===0){setOut('<div class="callout co-tip"><p>'+S("needLeader")+'</p></div>');return;}
+
+ // ── 버킷 집계 (리더 9스킬) ──
+ // 점수는 scoreAtoms 가 낸다. 여기서는 화면용 출처(src) · 병종 전용 판정(cls) · 배율 제외 칩(leaderOnly) · 수치 미확인(unknown)을 모은다.
+ const src={},cls=[],leaderOnly=[],unknown=[],offs=[];
+ ORDER.forEach(s=>{src[s]=[];});
+ leaders.forEach(({hero})=>hero.exp.forEach(e=>{
+   if(e.slot==="ECO")return;
+   [e].concat(e.also?[e.also]:[]).forEach(q=>{
+    if(EXCL.indexOf(q.slot)>=0)leaderOnly.push({hero,skill:e.n,slot:q.slot});
+    else if(q.v==null)unknown.push({hero,skill:e.n,slot:q.slot,reason:"v:null"});
+    // rest — 같은 스킬에 점수에 드는 다른 몫이 있는가(헥터 S2 의 궁병 몫 · 아모세 S1 의 창·궁 몫). 화면이 "나머지 몫은 그대로 계산" 을 그때만 적는다.
+    else if(q.off)offs.push({hero,skill:e.n,tgt:q.tgt,rest:[e].concat(e.also?[e.also]:[]).some(x=>x!==q&&!x.off&&x.v!=null&&x.slot!=="ECO"&&EXCL.indexOf(x.slot)<0)});
+    else if(q.unsure)unknown.push({hero,skill:e.n,slot:q.slot==="X"?(q.bk||"X"):q.slot,reason:"unsure"});
+    // X 는 병종 전용 판정(cls)으로도 빠진다 — 한 스킬이 두 병종에 다르게 걸리면 also 로 둘 다 단다.
+    // off 는 그 몫 자신의 표시다 — also 가 본체의 off 를 물려받지 않게 따로 적는다.
+    if(q.slot==="X"){const[st,lbl,v]=tgtStat(q.tgt,r);cls.push({hero,e:q===e?e:Object.assign({},e,q,{off:q.off||0}),st,lbl,v});}});
+   const at=atoms(e,r);
+   at.forEach(a=>{
+    if(a.t==="det")src[a.sl].push(HN(hero)+" "+e.n+" +"+(a.v*100).toFixed(0)+"%"+
+      (a.x?L(" (병종 지분 환산)"," (class share)"):a.an?L(" (일반공격 비중 "+(NA_SHARE*100)+"% 환산)"," (normal-attack share "+(NA_SHARE*100)+"%)"):""));
+    else if(a.t==="ch")src[a.sl].push(HN(hero)+" "+e.n+" "+(a.p*100).toFixed(0)+"%×"+(a.m*100).toFixed(0)+"%"+
+      (a.n>1?L(" (병종 "+a.n+"회 판정)"," ("+a.n+" rolls, one per troop type)"):"")+L(" — 확률형"," — chance"));});
+ }));
+
+ // ── 위젯 ──
+ const wg=picks.filter(p=>p.hero&&p.hero.w).map(p=>({
+   hero:p.hero,w:p.hero.w,lv:p.wl,pct:wpct(p.wl),fire:p.hero.w.side===mode&&wpct(p.wl)>0}));
+ const wstat={};wg.filter(x=>x.fire).forEach(x=>{wstat[x.w.stat]=(wstat[x.w.stat]||0)+x.pct;});
+ const wmul=Object.values(wstat).reduce((a,v)=>a*(1+v/100),1);
+ const wDmg=["Attack","Lethality"].reduce((a,s)=>a*(1+(wstat[s]||0)/100),1);
+ const wSur=["Defense","Health"].reduce((a,s)=>a*(1+(wstat[s]||0)/100),1);
+
+ // ── 조이너 순위 ──
+ const gcap=+document.getElementById("gcap").value||99;
+ const J=joinerGuide(picks.map(p=>p.hero&&p.hero.id||""),r,gcap,OWN),{base,buck,rank,comps,comp,rivals,near}=J;
 
  // ── 카운터 ──
  const ev=[rv("e1"),rv("e2"),rv("e3")];
@@ -662,16 +711,11 @@ function calc(){
    ctr=Object.assign({mode,en:ea},
      mode==="defender"?garrisonVerdict(mine,ea):sheetVerdict(ea,mine));
  }
- const comp=comps.length?comps[0]:null;
- // 칸이 다른 나머지 행 — 시트가 이 입력에 답을 둘 적어 둔 경우다. 화면이 그대로 알린다.
- const rivals=compRivals(comps);
- // 병비가 맞는 행이 없을 때만 — 리더가 같은 행을 안내한다(판정에는 안 쓴다)
- const near=comps.length?[]:nearComps(picks.map(p=>p.hero&&p.hero.id||""),gcap);
  // ── 버킷 조합 Top 5 · 규칙 레이어 · 시트 비교 (2026-11-10) ──
  // 계산 추천(#rec · #recAll)은 한 명씩 고르는 탐욕이다. 여기는 4명 조합 전수 탐색이다.
  const combos=bestJoiners(base,rank,{top:5});
  const skHeavy=!!document.getElementById("skHeavy").checked;
  const ids=picks.map(p=>p.hero&&p.hero.id||"");
  // 규칙 칩(joinerRules)은 render 가 낸다 — 화면의 시트 조합·계산 추천이 정해진 뒤라야 겹침을 볼 수 있어서다.
- render({mode,leaders,picks,r,buck,src,cls,leaderOnly,unknown,offs,base,s0:s0.s,wg,wstat,wmul,wDmg,wSur,rank,ctr,gcap,comp,rivals,comps,near,combos,skHeavy,ids});
+ render({mode,leaders,picks,r,buck,src,cls,leaderOnly,unknown,offs,base,s0:J.s0,J,wg,wstat,wmul,wDmg,wSur,rank,ctr,gcap,comp,rivals,comps,near,combos,skHeavy,ids});
 }

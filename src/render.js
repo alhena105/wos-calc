@@ -177,7 +177,9 @@ function renderSolo(d){
 
 function render(d){
  if(d.mode==="solo")return renderSolo(d);
- const {mode,leaders,picks,r,buck,src,cls,leaderOnly,unknown,offs,base,s0,wg,wstat,wmul,wDmg,wSur,rank,ctr,gcap,comp,rivals,near,combos}=d;
+ const {mode,leaders,picks,r,buck,src,cls,leaderOnly,unknown,offs,wg,wstat,wmul,wDmg,wSur,rank,ctr,gcap,comp,near,combos}=d;
+ // 조이너 고르기는 engine.js 의 joinerGuide 가 한다 — 여기는 그 답을 그리기만 한다
+ const {sheetRows,poolS,comboAll,sheetPick,scored,rec,recV,calcTop,allV,own,ownRes}=d.J;
  // 섹션을 조각으로 모았다가 맨 끝에서 순서대로 잇는다. 번호({{n}})는 그때 매긴다 — 카운터처럼 있을 때만 나오는 섹션이 있어서다.
  let o="";const part={};
  const modeKr=mode==="rally"?L("공성(랠리)","Rally (offense)"):L("수성(개리슨)","Garrison (defense)");
@@ -295,31 +297,6 @@ function render(d){
  //   🧮 #recAll — 전체 영웅으로 한 계산(#rec 과 다를 때만).
  // 예전의 "시트 칸 우선 + 셋째 장부터 교체" 혼합 추천(SHEET_EDGE · fillCells · 🔀 · 📐)은 걷어냈다 — 시트도 계산도 아닌 답이라
  // "시트가 뭐라고 적었나" 와 "공식으로는 뭐가 나오나" 가 둘 다 흐려졌다. 시트 조합에 우리 공식을 대 본 배율은 시트 카드에 따로 찍는다.
- const pool=rank.filter(x=>x.mul>1.001);
- const poolS=pool.filter(x=>x.h.s);
- // 네 명을 한 버킷 묶음에 다 넣고 최종 값으로 잰다 — 각자의 한계 배율을 곱하면 같은 버킷에 겹칠 때의 포화를 놓친다
- // (Ton 시트 Rally Joiners 탭이 4×제시를 1.25⁴=2.441 이 아니라 2.0 으로 적는다). 생존 버킷도 같은 무게로 센다 —
- // R = (내딜증 × 내감소) / (상대딜증 × 상대감소). 엔진의 scoreAtoms 를 그대로 쓴다(단일 배율 · 이 추천 · Top 5 가 같은 산수).
- const comboAll=list=>scoreAtoms(base.concat.apply(base,list.map(q=>q.at))).s/s0;
- // 넷을 고르는 방법: 단독 배율 상위 4명을 자르지 않고 **포화를 보며 한 명씩**(2026-09-12). 동률이면 rank 순서(투자 문턱)가 이긴다.
- // 같은 영웅을 다시 고를 수 있는 건 stack:1(시트가 한 행에 두 칸 이상 적은 영웅 — 노라·패트릭)뿐이다.
- const canRepeat=(out,c)=>c.h.stack||out.indexOf(c)<0;
- const pick4=list=>{const out=[];
-  for(let k=0;k<4;k++){let best=null,bv=-1;
-   list.forEach(c=>{if(!canRepeat(out,c))return;const v=comboAll(out.concat([c]));if(v>bv+1e-9){bv=v;best=c;}});
-   if(!best)break;out.push(best);}
-  return out;};
- // 시트 행의 칸마다 한 명 — 칸에 이름이 여럿이면(제시* = 제시·제셀·제로니모) 배율이 가장 커지는 하나로 **잴 뿐**이다.
- // 화면에는 칸에 적힌 이름을 전부 그대로 보여 준다. 중복·겹침을 따지지 않는다(시트가 적은 그대로가 이 카드의 요점이다).
- const sheetPick=c=>{const out=[];
-  c.j.forEach(cell=>{let best=null,bv=-1;const cur=out.filter(Boolean);
-   cell.forEach(id=>{const z=rank.filter(q=>q.h.id===id)[0];if(!z)return;
-    const v=comboAll(cur.concat([z]));if(v>bv+1e-9){bv=v;best=z;}});
-   out.push(best);});
-  return out;};
- // 배율에 드는가 = S1 이 버킷 원자를 하나라도 내는가(레니·무명은 버킷 미확정이라 원자가 없다).
- // 원자는 있는데 이 병비에서 값이 0 인 것(대상 병종이 없는 병종 한정 스킬)과는 다르다 — 그건 0 으로 "들어간" 것이다.
- const scored=z=>z.at.length>0;
  const uniq=a=>a.filter((x,i)=>a.indexOf(x)===i);
  // 같은 영웅을 겹쳐 넣은 자리의 **이 편성 실제 값**. 순서는 고른(적힌) 순서 그대로 — comboAll 은 순서 불변이라 곱은 같지만,
  // 순서를 바꾸면 어느 장이 "첫 장" 인지가 달라져 단일 순위표와의 대조가 깨진다. 한 영웅의 기여는 S1 하나다.
@@ -420,11 +397,6 @@ function render(d){
    for(let k=0;k<cells.length;k++)if(!used[k]&&cells[k].indexOf(picks[i].h.id)>=0){used[k]=1;cur[i]=k;go(i+1,n+1);used[k]=0;}
    cur[i]=-1;go(i+1,n);})(0,0);
   return {n:bn,a:ba};};
- const top=pick4(poolS),calcTop=pick4(pool);
- // 시트 등재 영웅은 에픽 8명이 gen 0 이라 gcap 을 아무리 낮춰도 넷은 남는다. 그래도 비면 전체 풀로 되돌린다.
- const rec=top.length?top:calcTop;
- const recV=comboAll(rec),allV=comboAll(calcTop);
- const sheetRows=comp?[comp].concat(rivals||[]):[];
  o+='<h2>{{n}} '+L("조이너 안내","Joiner guide")+' <span>'+L("시트 조합 · 계산 추천 · S1만 기여","sheet set · calculated pick · only S1 counts")+
   (gcap<99?(LANG==="en"?' · Gen '+gcap+' and below':' · Gen '+gcap+' 이하'):'')+L(" · 병비 "," · ratio ")+r.inf.toFixed(0)+"/"+r.lan.toFixed(0)+"/"+r.mar.toFixed(0)+'</span></h2><!--jsum--><div class="jgrid">';
  // ── 📋 시트 카드 ──
@@ -459,15 +431,8 @@ function render(d){
  // ── 🎒 보유 영웅으로 (2026-12-03 · 벤치마크 M1) — 입력 패널의 보유 영웅 풀(내 계정 하나 · 시트 조이너 명단 안)에서 같은 방법으로 고른다.
  // 보유 수를 받지 않으므로 **한 영웅은 한 장**이다(#rec 은 노라·패트릭을 두 장까지 집는다 — 여러 연맹원이 같은 영웅을 데려온다는 가정).
  // 풀이 비면 카드를 안 낸다. #rec · #recAll 은 이 풀을 모른다 — 기존 지표 · 검사가 그대로다.
- let ownRes=null;
- const own=OWN.filter(id=>byId[id]&&byId[id].s);
  if(own.length){
-  const oPool=poolS.filter(x=>own.indexOf(x.h.id)>=0);
-  const oTop=(()=>{const out=[];for(let k=0;k<4;k++){let best=null,bv=-1;
-   oPool.forEach(c=>{if(out.indexOf(c)>=0)return;const v=comboAll(out.concat([c]));if(v>bv+1e-9){bv=v;best=c;}});
-   if(!best)break;out.push(best);}return out;})();
-  const oV=oTop.length?comboAll(oTop):1;
-  ownRes={ids:oTop.map(x=>x.h.id),v:oV};
+  const oTop=ownRes.top,oV=ownRes.v;
   // 대기 — 담았지만 넷에 못 든 영웅. 지금 넷 중 한 장과 바꿔 넣었을 때 가장 덜 깎이는 값을 적는다(누구와 바꾸는지도).
   const wait=own.filter(id=>oTop.every(x=>x.h.id!==id)).map(id=>{
    const h=byId[id],z=poolS.filter(x=>x.h.id===id)[0];
@@ -643,22 +608,7 @@ function render(d){
  part.ctr=o;
  // 순서 (2026-11-11 사용자 결정): 조이너 안내가 맨 위. 상대 병비를 넣었으면 카운터 판정이 그다음이고, 리더·버킷·위젯·병종 진단은 그 아래다.
  const NUM=["①","②","③","④","⑤","⑥","⑦"];let k=0;
- // 채팅용 복사 — 화면의 카드와 **같은 값**에서 만든다. 시트 줄과 계산 줄을 섞지 않는다(라벨로 가른다 · 배율은 계산 줄에만).
- const nmCell=cell=>cell.map(id=>HN(byId[id])).join("/");
- const shareLines=[(mode==="rally"?"⚔️ "+L("공성","Rally"):"🛡️ "+L("수성","Garrison"))+" · "+leaders.map(p=>HN(p.hero)).join(" / ")+
-   " · "+L("병비 ","ratio ")+[r.inf,r.lan,r.mar].map(v=>v.toFixed(0)).join("/")+" · "+(gcap<99?L("Gen "+gcap+" 이하","Gen "+gcap+" and below"):L("세대 전체","all generations"))];
- if(sheetRows.length)sheetRows.forEach((c,i)=>{
-  const seq=c.ao||(c.alt||[]).map((_,j)=>j);
-  shareLines.push("📋 "+L("시트 조합(원문)","Sheet set (as written)")+(sheetRows.length>1?" "+(i+1):"")+": "+c.j.map(nmCell).join(" · ")+
-   (c.j.length<4?" · "+L("빈칸 ","blank ")+(4-c.j.length):"")+
-   (seq.length?" — "+L("대안 ","alternatives ")+seq.map(a=>typeof a==="number"?nmCell(c.alt[a]):"“"+a+"”").join(" · "):""));});   // 자유 문구 칸(or 25% 등)은 원문 그대로 따옴표 안에
- else shareLines.push("📋 "+L("시트: 이 편성의 행 없음","Sheet: no row for this lineup")+
-   (near&&near.length?" ("+L("같은 리더가 다른 병비로 있음: ","same leaders at other ratios: ")+uniq(near.map(c=>c.rs.map(v=>v.join("/")).join(", "))).join(" · ")+")":""));
- shareLines.push("🧮 "+L("계산 추천(우리 공식 · 시트 등재만)","Calculated pick (our formula · sheet-listed only)")+": "+rec.map(x=>HN(x.h)).join(" · ")+" — "+L("전투 배율 ×","combat multiplier ×")+recV.toFixed(3));
- if(mode==="defender")shareLines.push("🛡️ "+L("주둔 조이너도 같은 공식 — 위 계산 추천이 그대로입니다(수성용 조이너는 따로 없음)","Garrison joiners use the same formula — the calculated pick above stands (no separate defensive joiners)"));
- if(ownRes)shareLines.push("🎒 "+L("보유 영웅으로(담은 영웅 안에서 · 한 영웅 한 장)","With your heroes (from your picks · one copy each)")+": "+
-  (ownRes.ids.length?ownRes.ids.map(id=>HN(byId[id])).join(" · ")+" — "+L("전투 배율 ×","combat multiplier ×")+ownRes.v.toFixed(3):L("이 편성에서 값이 있는 영웅 없음","none adds anything here")));
- setOut(["warn","join","ctr","lead","buck","wid","cls"].map(key=>part[key]?part[key].replace("{{n}}",()=>NUM[k++]):"").join(""),{lines:shareLines,bar:{ids:rec.map(x=>x.h.id),v:recV}});
+ setOut(["warn","join","ctr","lead","buck","wid","cls"].map(key=>part[key]?part[key].replace("{{n}}",()=>NUM[k++]):"").join(""),{lines:joinerChat(mode,leaders.map(p=>p.hero),r,gcap,d.J),bar:{ids:rec.map(x=>x.h.id),v:recV}});
 }
 // #out 을 갈아끼우는 **유일한 자리**다 — render 도, calc 의 "리더를 고르세요" 안내도 여기를 거친다.
 // 결과가 같으면 다시 그리지 않는다. 입력칸은 input 과 change 를 둘 다 듣는데, 숫자를 고치고 곧바로 결과 안의 버튼·접기를 누르면
@@ -762,24 +712,9 @@ function mountPicker(selId,detId,sumId,gridId,cls){
 //  · **칩을 눌러 떠날 때만은 머문 시간을 묻지 않는다** — 화면에 있던 편성을 언제나 남긴다. 방금 다 고른 편성을 3초 안에 칩으로 덮으면
 //    어디에도 안 남아 되돌아갈 길이 없었다(독립 검증이 짚었다). 목록이 바뀌는 순간이 어차피 그 클릭이라 "누르려는 찰나에 밀림" 과도 무관하다.
 //  · 지금 화면의 편성은 목록에서 뺀다(입력칸이 곧 그것이다). 그래서 칩을 누르면 그 칩이 사라지고 방금까지의 편성이 맨 앞에 생긴다 — 첫 칩을 누르면 되돌아간다.
-const COMP_LS="wos-calc:comp:v1",HIST_MAX=12,LU_CLS=["infantry","lancer","marksman"];
+const COMP_LS="wos-calc:comp:v1",HIST_MAX=12;
 let HIST_SETTLE_MS=3000;   // let — 검사가 0 으로 내려 타이머 없이 돌린다. 값 자체는 우리가 고른 것이다(픽커에서 옆 픽커로 넘어가는 1~2초보다 길고, 결과를 훑어보는 시간보다 짧게)
 let LU_PREV=null,LU_SETTLED=false,LU_TIMER=null,HIST_HTML=null;
-function luClean(x){
- if(!x||typeof x!=="object")return null;
- const a3=a=>Array.isArray(a)&&a.length===3;
- if(!a3(x.l)||!a3(x.w)||!a3(x.r)||!a3(x.e))return null;
- const num=(v,max)=>{const t=String(v==null?"":v).trim();if(t==="")return "";const n=+t;return isFinite(n)?String(Math.max(0,Math.min(max,n))):"";};
- const g=String(x.g),maxGen=Math.max.apply(null,HEROES.map(h=>h.gen||0));
- return {m:x.m==="defender"||x.m==="solo"?x.m:"rally",
-  l:x.l.map((id,i)=>{const h=byId[id];return h&&h.cls===LU_CLS[i]?h.id:"";}),   // 없어진 영웅 · 병종이 안 맞는 id 는 빈 칸으로
-  w:x.w.map(v=>num(v,10)),r:x.r.map(v=>num(v,9999)),e:x.e.map(v=>num(v,9999)),
-  g:g==="99"||(/^\d+$/.test(g)&&+g>=1&&+g<=maxGen)?String(+g):"99",sk:x.sk?1:0,t:+x.t||0,   // String(+g) — "007" 같은 값이 select 에 없는 옵션으로 들어가 칸이 비지 않게
-  b:SOLO_BASES.indexOf(+x.b)>=0&&String(x.b).trim()!==""?String(+x.b):String(SOLO_BASE_DEF),   // 일반공격의 계정 기본 스탯 — 옛 저장값(필드 없음)은 기본값
-  // 일반공격의 병영 불의 수정 — 문자열 · 숫자만 받는다(배열 [5] 도 +[5]===5 라 걸러야 한다) · 목록 밖이거나 옛 저장값(필드 없음)이면 0
-  fc:(typeof x.fc==="string"||typeof x.fc==="number")&&String(x.fc).trim()!==""&&SOLO_FCS.indexOf(+x.fc)>=0?String(+x.fc):String(SOLO_FC_DEF)};
-}
-function luKey(s){return [s.m,s.l.join(","),s.r.map(v=>+v||0).join("/"),s.g].join("|");}
 function luState(){
  const v=id=>document.getElementById(id).value;
  return luClean({m:modeNow(),b:v("soloBase"),fc:v("soloFc"),
@@ -935,22 +870,13 @@ function mbarSync(){
 let SHARE=null;
 const SHARE_KEYS=["m","l","w","r","e","g","sk","b","fc"];
 function shareUrl(){
- const s=luState(),enc=a=>a.map(v=>encodeURIComponent(v)).join(",");
- const q=["m="+s.m,"l="+enc(s.l),"w="+enc(s.w),"r="+enc(s.r)];
- if(s.m!=="solo"&&s.e.some(v=>v!==""))q.push("e="+enc(s.e));   // 일반공격은 상대 병비를 안 쓴다
- q.push("g="+s.g);
- if(s.m!=="solo"&&s.sk)q.push("sk=1");
- if(s.m==="solo")q.push("b="+s.b,"fc="+s.fc);
  let base="";try{base=String(location.href).split(/[?#]/)[0];}catch(e){}
- return base+"?"+q.join("&");
+ return luUrl(luState(),base);
 }
 // 링크로 열었는가 — l(리더)이 있으면 링크다. 없는 칸은 화면 기본값으로 채우고 전부 luClean 을 거친다.
 function luFromUrl(){
  let q=null;try{q=new URLSearchParams(location.search);}catch(e){return null;}
- if(!q||!q.has("l"))return null;
- const a3=(k,def)=>{if(!q.has(k))return def.slice();const v=String(q.get(k)).split(",");while(v.length<3)v.push("");return v.slice(0,3);};
- return luClean({m:q.get("m")||"rally",l:a3("l",["","",""]),w:a3("w",["10","10","10"]),r:a3("r",["48","4","48"]),e:a3("e",["","",""]),
-  g:q.get("g")||"99",sk:q.get("sk")==="1"?1:0,b:q.get("b")||"",fc:q.get("fc")||""});
+ return q&&q.has("l")?luFromQuery(q):null;
 }
 // 링크로 연 편성은 "마지막 편성" 이 되고, 그 전에 화면에 있던 내 편성은 이전 편성 칩으로 남긴다(링크 하나로 내 편성을 잃지 않게).
 // 주소창에서는 편성 값을 걷어낸다 — 남겨 두면 편성을 고친 뒤 새로 고칠 때 링크 편성으로 되돌아간다.
