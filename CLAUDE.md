@@ -129,9 +129,13 @@ src/
   engine.js        편성 계산 로직 + calc() (DOM 읽기) · 일반공격(솔로) 점수 soloScore/soloTable/soloRank · soloCalc
   gear-engine.js   장비 계산 — 순수 함수만. DOM 접근도 상수 하드코딩도 없다
   svs-engine.js    SvS 계산 — 순수 함수만(격자 · 행군 추정 · 랠리 · 카운터 · 동시 도착 · 저장값 정리). DOM 도 Date.now 도 상수도 없다
+  svs-order.js     SvS 이름 · 오더 글(svsOrderLine) — 상태를 인자로 받는다. 사이트와 브라우저 확장이 같이 쓴다
   render.js        편성 출력 HTML(랠리·수성 render · 솔로 renderSolo) + 프리셋/합계 경고 + 편성 저장·이전 편성(localStorage) + 공유(채팅용 복사 · 편성 링크) + 보유 영웅 풀(localStorage) + 모바일 하단 바 + init IIFE
   svs-render.js    SvS 탭 렌더 — SVG 지도 · 선택 패널 · 트래커 · 카운터 가능 표 · 명단 · 100ms 틱 · 저장(localStorage) · JSON 입출력
   gear-render.js   장비 탭 렌더 + **탭 전환(세 탭 공용 — gearShowTab)** + JSON 입출력 + 닫는 script/body/html 태그
+extension/         브라우저 확장 「WOS 도우미」(카랠) — 폴더째로 로드한다. 권한은 storage 하나 · 게임 페이지 무접촉 · 네트워크 0
+                   calc/ 는 src 의 svs-data · svs-engine · svs-order 사본이다. 직접 고치지 말고 tools/build-extension.mjs 로 다시 만든다
+                   place.js 게임 창 찾기 · 창 자리 / plan.js 가져오기 / rally.js 진행(순수) / helper.js 화면
 test/
   fixtures.mjs     가이드 카운터표 — 편성 쪽 정답지 (랠리 11점 + 그것을 뒤집은 수비 11점)
   dom.mjs          최소 DOM 스텁 — 브라우저 없이 render.js·gear-render.js 까지 돌려 결과 HTML 을 받는다
@@ -141,6 +145,7 @@ test/
   unit.mjs         편성: 빌드 최신 · 스키마 · 카운터표 무결성 · 랠리/수비 판정 · 렌더 · i18n
   gear-unit.mjs    장비: 청크·마스터리·순서 28스텝·무료 XP·엣지 케이스 골든 픽스처 (정답지가 이 파일 안에 있다)
   svs-unit.mjs     SvS: 격자 · 행군 추정(WoS Guru 맵 10점 — 정답지 SVS_REF 가 이 파일 안에 있다) · 랠리 · 카운터 · 동시 도착 · 저장값 정리 · 렌더 · 틱 · i18n
+  ext-unit.mjs     확장: 여는 시각 · 이어서 집결 · 늦음 · 취소 · 다시 열기 · 가져오기 · 창 자리(기대값은 손계산) + calc/ 가 src 와 같은가
   browser.mjs      Playwright 로 랠리·수비 4상태 · 프리셋 · 장비 탭 · SvS 탭(진짜 클릭 → 전투 → 틱 중 클릭) · 딥링크 · 한글 잔존 · pageerror 검사
   fixtures-joiners.mjs  Ton 시트 2026-11-10 조이너 행 60개 — **정답지가 아니라 비교 기준** (BUCKET-ENGINE-PROMPT §5)
   sheet-report.mjs 버킷 조합 Top 1 vs 시트 겹침 · 원인 태그 리포트. **테스트가 아니다**(항상 exit 0)
@@ -157,7 +162,7 @@ tools/sim/         엔진을 안 보고 볼트 공식에서 독립 구현한 시
 ```
 
 **조립 순서가 곧 의존 순서다:
-`part1 → i18n → data → gear-data → svs-data → engine → gear-engine → svs-engine → render → svs-render → gear-render`.**
+`part1 → i18n → data → gear-data → svs-data → engine → gear-engine → svs-engine → svs-order → render → svs-render → gear-render`.**
 `i18n` 이 앞인 이유 — `engine.js` 도 `gear-data.js` 도 `svs-data.js` 도 최상위에서 `L()` 을 호출한다.
 `gear-render` 가 맨 뒤인 이유 — 닫는 `script`·`body`·`html` 태그를 마지막 파트가 내고, 탭 전환(`gearShowTab`)이 `svsShow()` 를 부르므로 `svs-render` 가 그 앞이어야 한다.
 ※ **주석 안이라도 닫는 script 태그를 문자 그대로 쓰지 말 것.** HTML 파서는 주석을 모르고
@@ -175,6 +180,8 @@ node build.mjs --check   # 산출물이 src 와 일치하는지만 확인 (쓰�
 node test/unit.mjs       # 편성. 빠름. 커밋 전 항상
 node test/gear-unit.mjs  # 장비. 빠름. 커밋 전 항상
 node test/svs-unit.mjs   # SvS 탭. 빠름. 커밋 전 항상
+node tools/build-extension.mjs   # src 의 SvS 계산을 extension/calc/ 로 복사 (--check 는 대조만). svs-data · svs-engine · svs-order 를 고쳤으면 항상
+node test/ext-unit.mjs   # 확장. 빠름. 커밋 전 항상
 node test/browser.mjs    # Playwright 필요. 없으면 실패가 아니라 건너뛴다(exit 0)
 node test/sheet-report.mjs  # 시트 대조 리포트(평균 겹침 + 원인 태그 집계). 실패로 만들지 않는다
 node tools/sim/05-solo.mjs  # 솔로 점수 독립 대조 (불의 수정 0·5·8 × 450판 = 1,350판 · 423만 행 · 1위 불일치 0 이어야 한다 · ~16초 · --all-fc 면 0~8)
@@ -2502,7 +2509,7 @@ R = SkillMod(나) / SkillMod(상대)
 이 저장소는 **main / root** 를 GitHub Pages 로 서빙한다(`.nojekyll` 있음).
 
 ```bash
-node build.mjs && node test/unit.mjs && node test/gear-unit.mjs && node test/svs-unit.mjs && node test/browser.mjs
+node build.mjs && node test/unit.mjs && node test/gear-unit.mjs && node test/svs-unit.mjs && node test/ext-unit.mjs && node test/browser.mjs
 git add -A && git commit -m "..." && git push
 ```
 
@@ -2521,7 +2528,7 @@ md5sum /tmp/live.html index.html
 ## 작업 규칙
 
 1. **`index.html` 을 직접 고치지 않는다.** `src/*` 를 고치고 `node build.mjs`.
-2. **커밋 전 `node test/unit.mjs` · `node test/gear-unit.mjs` · `node test/svs-unit.mjs` 를 돌린다.** 판정 로직이나 UI 문구를 건드렸으면 `test/browser.mjs` 도.
+2. **커밋 전 `node test/unit.mjs` · `node test/gear-unit.mjs` · `node test/svs-unit.mjs` · `node test/ext-unit.mjs` 를 돌린다.** 판정 로직이나 UI 문구를 건드렸으면 `test/browser.mjs` 도.
 3. **새 문자열은 반드시 `L("한글","English")`** 로 감싼다. `unit.mjs` 가 L() 밖의 한글 리터럴을 스캔한다.
    그리고 **언어에 따라 값이 달라지는 최상위 표는 반드시 `i18nFill()` 로 만든다.**
    `const X={...L()...}` 로 두면 로드 시점 언어로 굳어서, `?lang=en` 직행은 멀쩡한데
