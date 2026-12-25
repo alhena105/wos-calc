@@ -2912,13 +2912,13 @@ section("일반공격(솔로) (2026-11-17)");
     const f3 = fH(WH.logan), f4 = fH(WH.reina), want = stH([60, 40, 0], [f3, f4, 1], 0);
     const got = E.soloStat([H.logan, H.reina, H.alonso], RR([60, 40, 0]), 600, 0).t;
     ok(Math.abs(want - 2.805545) < 5e-6 && rel(got, want) < 1e-12, "U9 스탯 항(logan · reina · alonso · 60/40 · 불의 수정 없음) = 2.805545 (오차 1e-4 면 실패)", got.toFixed(6) + " / " + want.toFixed(6));
-    // 점수 골든 — 헥터(G5) · 미아(G3) · 린(G4) 50/20/30 · 600% · 불의 수정 0 과 8. 스탯 항은 위 식으로, 점수는 잰 값을 글자로 박는다(스킬 항 5.791019 은 레벨과 무관)
-    const fh = [fH(WH.hector), fH(WH.mia), fH(WH.lynn)], gold = {0: [3.372632, 19.530973], 8: [3.370768, 19.520179]}, gbad = [];
+    // 점수 골든 — 헥터(G5) · 미아(G3) · 린(G4) 50/20/30 · 600% · 불의 수정 0 과 8. 스탯 항은 위 식으로, 점수는 잰 값을 글자로 박는다(스킬 항 5.559378 은 레벨과 무관 · 2026-12-25 추가 타격을 더하기로 바꾼 뒤 — 그 전 5.791019 · ×19.530973 · ×19.520179)
+    const fh = [fH(WH.hector), fH(WH.mia), fH(WH.lynn)], gold = {0: [3.372632, 18.749734], 8: [3.370768, 18.739372]}, gbad = [];
     for (const fc of [0, 8]) {
       const sc = E.soloScore([H.hector, H.mia, H.lynn], RR([50, 20, 30]), 600, fc), w = stH([50, 20, 30], fh, fc);
-      if (Math.abs(w - gold[fc][0]) > 5e-6 || rel(sc.st, w) > 1e-12 || Math.abs(sc.s - gold[fc][1]) > 5e-6 || Math.abs(sc.sk - 5.791019) > 5e-6) gbad.push("fc" + fc + " st " + sc.st.toFixed(6) + "/" + w.toFixed(6) + " s " + sc.s.toFixed(6));
+      if (Math.abs(w - gold[fc][0]) > 5e-6 || rel(sc.st, w) > 1e-12 || Math.abs(sc.s - gold[fc][1]) > 5e-6 || Math.abs(sc.sk - 5.559378) > 5e-6) gbad.push("fc" + fc + " st " + sc.st.toFixed(6) + "/" + w.toFixed(6) + " s " + sc.s.toFixed(6));
     }
-    ok(!gbad.length, "U9 점수 골든 — 헥터 · 미아 · 린 50/20/30 · 600% = ×19.530973(불의 수정 없음) · ×19.520179(불의 수정 8) · 스탯 항 3.372632 · 3.370768", gbad.join(" · "));
+    ok(!gbad.length, "U9 점수 골든 — 헥터 · 미아 · 린 50/20/30 · 600% = ×18.749734(불의 수정 없음) · ×18.739372(불의 수정 8) · 스탯 항 3.372632 · 3.370768", gbad.join(" · "));
   }
   // U10 스킬 항 == scoreAtoms(soloAtoms 합) — SOLO_SKILL 을 비우면 랠리의 atoms 만 쓴 값과 같다
   {
@@ -2943,62 +2943,62 @@ section("일반공격(솔로) (2026-11-17)");
     const h1 = a.render(), hs = a.mode("solo").render(), h2 = a.mode("rally").render();
     ok(/조이너 안내/.test(h1) && /id="soloRank"/.test(hs) && h2 === h1, "U11 랠리 → 솔로 → 랠리 왕복 뒤 랠리 결과 HTML 이 같다");
   }
-  // U12 기준 설정(600%)의 세대별 1위 — 2026-11-17 구현 뒤 다시 잰 값(설계 §2.7 과 같다 · Gen 18 포함)
+  // U12 기준 설정(600%)의 세대별 1위 — 2026-11-17 구현 뒤 다시 잰 값(Gen 18 포함). 2026-12-25 시간 평균 셋 · 추가 타격 더하기로 여덟 칸이 바뀌었다
   {
     const T_IN = {
       1: ["jeronimo,molly,zinman", "jeronimo,molly,zinman", "jeronimo,molly,zinman"],
       2: ["jeronimo,philly,alonso", "jeronimo,philly,alonso", "jeronimo,philly,alonso"],
       3: ["logan,mia,alonso", "logan,mia,alonso", "logan,mia,alonso"],
       4: ["logan,reina,alonso", "logan,mia,lynn", "logan,mia,lynn"],
-      5: ["hector,norah,alonso", "hector,mia,lynn", "hector,mia,gwen"],
-      6: ["hector,norah,alonso", "hector,mia,wayne", "hector,mia,wayne"],
-      7: ["edith,reina,bradley", "edith,mia,bradley", "hector,mia,bradley"],
+      5: ["logan,reina,alonso", "hector,mia,lynn", "hector,mia,lynn"],
+      6: ["logan,reina,alonso", "hector,mia,wayne", "hector,mia,wayne"],
+      7: ["edith,reina,bradley", "edith,mia,bradley", "edith,mia,bradley"],
       8: ["gatot,sonya,bradley", "gatot,mia,bradley", "gatot,mia,bradley"],
       9: ["magnus,fred,bradley", "magnus,fred,xura", "magnus,mia,xura"],
       10: ["gregory,freya,bradley", "gregory,freya,blanchette", "gregory,mia,blanchette"],
       11: ["eleonora,lloyd,bradley", "eleonora,lloyd,rufus", "eleonora,mia,rufus"],
-      12: ["eleonora,lloyd,bradley", "eleonora,karol,ligeia", "eleonora,mia,ligeia"],
-      13: ["gisela,flora,bradley", "eleonora,flora,ligeia", "eleonora,mia,ligeia"],
+      12: ["eleonora,lloyd,bradley", "eleonora,karol,ligeia", "eleonora,karol,ligeia"],
+      13: ["gisela,flora,bradley", "gisela,flora,ligeia", "gisela,karol,ligeia"],
       14: ["elif,dominic,bradley", "elif,flora,ligeia", "elif,mia,ligeia"],
-      15: ["hank,estrella,bradley", "hank,estrella,ligeia", "hank,mia,ligeia"],
+      15: ["hank,estrella,bradley", "hank,estrella,ligeia", "hank,karol,ligeia"],
       16: ["seigel,ursar,bradley", "seigel,estrella,aisling", "seigel,mia,aisling"],
       17: ["aiden,bertha,bradley", "aiden,bertha,eleanor", "aiden,mia,eleanor"],
       18: ["jordan,bertha,bradley", "aiden,bertha,eleanor", "aiden,mia,eleanor"]};
-    // SOLO_SKILL=[] 로 잰 표 — 그 결정으로 바뀌면 이쪽을 기대한다
+    // SOLO_SKILL=[] 로 잰 표(2026-12-25 시간 평균 뒤 다시 잼) — 그 결정으로 바뀌면 이쪽을 기대한다
     const T_EX = {
       1: ["jeronimo,molly,zinman", "jeronimo,molly,zinman", "jeronimo,patrick,zinman"],
       2: ["jeronimo,philly,zinman", "jeronimo,philly,zinman", "jeronimo,philly,zinman"],
       3: ["logan,mia,zinman", "jeronimo,mia,greg", "jeronimo,mia,greg"],
       4: ["logan,mia,lynn", "logan,mia,lynn", "logan,mia,lynn"],
-      5: ["logan,norah,lynn", "logan,norah,lynn", "hector,norah,lynn"],
-      6: ["logan,norah,lynn", "logan,norah,lynn", "hector,norah,lynn"],
-      7: ["edith,gordon,lynn", "edith,norah,bradley", "edith,norah,bradley"],
-      8: ["gatot,sonya,lynn", "gatot,norah,hendrik", "gatot,norah,hendrik"],
-      9: ["magnus,fred,zinman", "magnus,norah,hendrik", "magnus,norah,xura"],
-      10: ["gregory,freya,lynn", "gregory,freya,blanchette", "gregory,norah,blanchette"],
-      11: ["eleonora,lloyd,hendrik", "eleonora,lloyd,rufus", "eleonora,norah,rufus"],
-      12: ["eleonora,lloyd,hendrik", "eleonora,lloyd,rufus", "eleonora,norah,ligeia"],
-      13: ["gisela,flora,lynn", "eleonora,flora,vulcanus", "eleonora,flora,vulcanus"],
-      14: ["elif,dominic,lynn", "elif,dominic,cara", "elif,norah,cara"],
+      5: ["logan,mia,lynn", "hector,mia,lynn", "hector,mia,lynn"],
+      6: ["wuming,mia,zinman", "hector,mia,lynn", "hector,mia,lynn"],
+      7: ["edith,gordon,lynn", "edith,mia,bradley", "edith,mia,bradley"],
+      8: ["gatot,gordon,lynn", "gatot,mia,hendrik", "gatot,mia,hendrik"],
+      9: ["magnus,fred,zinman", "magnus,fred,hendrik", "magnus,mia,xura"],
+      10: ["gregory,freya,lynn", "gregory,freya,blanchette", "gregory,mia,blanchette"],
+      11: ["eleonora,lloyd,hendrik", "eleonora,lloyd,rufus", "eleonora,mia,rufus"],
+      12: ["eleonora,lloyd,hendrik", "eleonora,lloyd,rufus", "eleonora,mia,ligeia"],
+      13: ["gisela,flora,lynn", "gisela,flora,vulcanus", "gisela,flora,vulcanus"],
+      14: ["elif,dominic,lynn", "elif,dominic,cara", "elif,flora,cara"],
       15: ["hank,estrella,greg", "hank,estrella,viveca", "hank,estrella,viveca"],
-      16: ["seigel,estrella,lynn", "seigel,estrella,viveca", "seigel,norah,viveca"],
-      17: ["aiden,bertha,greg", "aiden,bertha,eleanor", "aiden,norah,eleanor"],
-      18: ["aiden,bertha,greg", "aiden,bertha,aisha", "aiden,norah,aisha"]};
+      16: ["seigel,estrella,lynn", "seigel,estrella,viveca", "seigel,estrella,viveca"],
+      17: ["aiden,bertha,greg", "aiden,bertha,eleanor", "aiden,flora,eleanor"],
+      18: ["aiden,bertha,greg", "aiden,bertha,aisha", "aiden,bertha,aisha"]};
     const T = INCL ? T_IN : T_EX, miss = [];
     for (let g = 1; g <= 18; g++) [[60, 40, 0], [50, 20, 30], [48, 4, 48]].forEach((rr, j) => {
       const got = rankAt(g, rr)[0].ids.join(",");
       if (got !== T[g][j]) miss.push("G" + g + " " + rr.join("/") + " " + got + " (기대 " + T[g][j] + ")");
     });
     ok(!miss.length, "U12 세대별 1위 (Gen 1~18 × 60/40/0 · 50/20/30 · 48/4/48 · 600% · 불의 수정 없음) — 바뀌면 CLAUDE.md 의 표를 같이 고칠 것", miss.slice(0, 4).join(" · "));
-    // 불의 수정 레벨은 기준 설정의 1위를 거의 안 바꾼다(2026-11-18 측정 — 1~8 중 6 에서 한 칸만). 바뀐 칸을 글자로 박는다
+    // 불의 수정 레벨은 기준 설정의 1위를 거의 안 바꾼다(2026-12-25 측정 — 1~8 중 6 에서 한 칸만). 바뀐 칸을 글자로 박는다
     if (INCL) {
-      const FC_DIFF = {5: "", 6: "G8 48/4/48 hector,mia,hendrik", 8: ""}, fbad = [];
+      const FC_DIFF = {5: "", 6: "G7 48/4/48 hector,mia,bradley", 8: ""}, fbad = [];
       for (const fc of [5, 6, 8]) {
         const d = [];
         for (let g = 1; g <= 18; g++) [[60, 40, 0], [50, 20, 30], [48, 4, 48]].forEach((rr, j) => { const got = rankAt(g, rr, 600, fc)[0].ids.join(","); if (got !== T[g][j]) d.push("G" + g + " " + rr.join("/") + " " + got); });
         if (d.join(" · ") !== FC_DIFF[fc]) fbad.push("fc" + fc + ": " + (d.join(" · ") || "(같음)"));
       }
-      ok(!fbad.length, "U12 불의 수정 5 · 8 의 1위 표는 위와 같고, 6 은 G8 48/4/48 한 칸만 다르다 (헥터 · 미아 · 헨드릭)", fbad.join(" | "));
+      ok(!fbad.length, "U12 불의 수정 5 · 8 의 1위 표는 위와 같고, 6 은 G7 48/4/48 한 칸만 다르다 (헥터 · 미아 · 브레들리)", fbad.join(" | "));
     }
   }
   // U13 병력 0% 병종의 영웅은 스탯 항에 기여하지 않는다
@@ -3055,6 +3055,31 @@ section("일반공격(솔로) (2026-11-17)");
     ok(bl.length === 2 && vs.every(x => x.every(q => q.v === 0)) && vs.every(x => E.scoreAtoms(x).s === 1),
        "U16 블랑쉬의 궁병 대상 SKILL 둘은 60/40 에서 값 0 (계수 ×1.000)", JSON.stringify(vs));
   }
+  // U16d 추가 타격(SKILL)은 서로 더하고 특정 병종 상대(VSTROOP)는 곱한다 (2026-12-25 소유자 결정). 값은 데이터에서 읽지 않고 글자로 적는다
+  if (INCL) {
+    const r = RR([60, 40, 0]), at = (...x) => [].concat(...x.map(([id, n]) => { const e = H[id].exp.find(q => q.n === n); if (!e) throw new Error(id + " " + n); return E.soloAtoms(H[id], e, r); }));
+    const s = (...x) => E.scoreAtoms(at(...x)).s, PH = ["philly", "Dosage Boost"], HE = ["hector", "Blitz"], AL = ["alonso", "Poison Harpoon"], BR = ["bradley", "Power Shot"];
+    const near = (a, b) => Math.abs(a - b) < 1e-12;
+    ok(near(s(PH), 1.25) && near(s(AL), 1.25) && near(s(PH, AL), 1.5) && near(s(PH, HE, AL), 1.75), "U16d 추가 타격 둘 · 셋은 더한다 — 필리 + 알론소 ×1.5 · 필리 + 헥터 + 알론소 ×1.75 (곱이면 ×1.5625 · ×1.953)", [s(PH), s(AL), s(PH, AL), s(PH, HE, AL)].join(" · "));
+    ok(near(s(PH, BR), 1.5625) && near(s(PH, AL, BR), 1.875), "U16d 브레들리 2번(특정 병종 상대)은 추가 타격이 아니라 곱한다 — 필리 + 브레들리 ×1.5625 · 둘 + 브레들리 ×1.875", [s(PH, BR), s(PH, AL, BR)].join(" · "));
+    const hit = E.HEROES.filter(h => h.exp.some(e => E.atoms(e, r).some(a => a.t === "hit"))).map(h => h.id);
+    ok(!hit.length, "U16d 랠리 · 조이너 원자에는 추가 타격(hit)이 없다", hit.join(" "));
+    const html = boot("ko").leaders("hector", "philly", "bradley").mode("solo").mine([60, 40, 0]).gcap(7).render(), row = (html.match(/data-k="hits">([\s\S]*?)<\/p>/) || [])[1] || "";
+    ok(/Dosage Boost \+25\.0%/.test(row) && /Blitz \+25\.0%/.test(row) && !/Power Shot/.test(row) && /×1\.500/.test(row) && /Power Shot ×1\.250/.test(html), "U16d 버킷 맵이 추가 타격을 더한 값(×1.500)으로, 브레들리는 따로 ×1.250 으로 적는다", row.replace(/<[^>]+>/g, " ").slice(0, 160));
+  }
+  // U16e 켜져 있는 시간만큼만 센다 — 값 × 켜진 턴 ÷ 주기 (2026-12-25 소유자 결정 · 행크 Flying Sparks 와 같은 환산)
+  {
+    const g = (id, n) => H[id].exp.find(e => e.n === n), m = g("norah", "Momentum"), f = g("eleonora", "Soaring Flame"), b = g("sonya", "Bounty Temptation"), k = g("hank", "Flying Sparks");
+    const near = (a, w) => Math.abs(a - w) < 1e-12;
+    ok([m, f].every(e => e.slot === "A" && near(e.v, .25 * 2 / 5) && e.also.slot === "D" && near(e.also.v, .25 * 2 / 5)) && near(k.v, m.v), "U16e 노라 Momentum · 엘레오노라 Soaring Flame = 피해량 .10 · 받피 .10 (.25 × 2턴 ÷ 5공격)", JSON.stringify([m.v, m.also, f.v, f.also]));
+    ok(b.slot === "B" && near(b.v, .25 / 2), "U16e 소냐 Bounty Temptation 전 부대 공격력 = .125 (.25 × 1턴 ÷ 2공격)", String(b.v));
+    ok([m, f].every(e => /각 10%로 계산/.test(e.t) && /10% time average/.test(e.te)) && /12\.5%로 계산/.test(b.t) && /12\.5% time average/.test(b.te), "U16e 스킬 설명이 계산에 쓰는 값을 같이 적는다 (한·영)");
+    const tip = (mode, lead, rr) => boot("ko").leaders(...lead).mode(mode).mine(rr).gcap(99).render();
+    for (const mode of ["solo", "rally"]) {
+      const h1 = tip(mode, ["eleonora", "sonya", "bradley"], [60, 40, 0]);
+      ok(/Bounty Temptation \+12\.5%/.test(h1) && /Soaring Flame \+10%/.test(h1) && !/Bounty Temptation \+(13|12|25)%/.test(h1), "U16e 버킷 맵(" + mode + ")의 글자가 쓰는 값과 같다 — 소냐 +12.5% · 엘레오노라 +10%");
+    }
+  }
   // U16c 솔로에만 — 랠리 · 수성이 쓰는 atoms() 에는 SKILL · VSTROOP 몫이 하나도 없다(64명 × 원정 스킬 × 병비 셋).
   //   솔로가 넣는 몫(soloAtoms 가 atoms 위에 얹는 free 원자)이 랠리 쪽으로 새면 조이너 순위가 통째로 바뀐다.
   {
@@ -3070,7 +3095,7 @@ section("일반공격(솔로) (2026-11-17)");
       const bare = Object.assign({}, e, so(e) ? {v: null} : {}, e.also && so(e.also) ? {also: null} : {});
       for (const r of RS) {
         if (noKey(E.atoms(e, r)) !== noKey(E.atoms(bare, r))) { leak.push(h.id + " " + e.n); break; }
-        // 솔로에는 그 몫만큼 free 원자가 더 붙는다(발동 병종 0% 로 통째로 빠지는 by 스킬은 빼고)
+        // 솔로에는 그 몫만큼 원자(추가 타격 hit · 특정 병종 상대 free)가 더 붙는다(발동 병종 0% 로 통째로 빠지는 by 스킬은 빼고)
         if (!E.soloTrigDead(h, e, r) && E.soloAtoms(h, e, r).length !== E.atoms(e, r).length + qs.filter(so).length) { miss.push(h.id + " " + e.n); break; }
       }
     }
@@ -3117,8 +3142,8 @@ section("일반공격(솔로) (2026-11-17)");
       const fcBad = [5, 8].filter(fc => tf1Hits(fc) !== 11 || !["TF2", "TF3", "TF4"].every(id => above(F(id), fc)));
       ok(!fcBad.length, "U19 TF1 (11/11) · TF2 · TF3 · TF4 가 불의 수정 5 · 8 에서도 맞다", fcBad.map(fc => "fc" + fc + " TF1 " + tf1Hits(fc) + "/11").join(" · "));
     } else {
-      // SOLO_SKILL=[] 일 때 잰 값 — Ton 사실과 어긋나는 것을 숨기지 않고 박아 둔다(2026-11-18 병사 능력치 가중으로 다시 잼 · 그 전 4,5,5,5,4,4,5,6,6,5,6)
-      ok(tf1Pos().join() === "4,5,5,5,4,4,4,6,6,5,6", "U19 (SOLO_SKILL=[]) TF1 브레들리 궁병 칸 순위 = 잰 값 4,5,5,5,4,4,4,6,6,5,6", tf1Pos().join(","));
+      // SOLO_SKILL=[] 일 때 잰 값 — Ton 사실과 어긋나는 것을 숨기지 않고 박아 둔다(2026-12-25 노라 · 엘레오노라 S3 · 소냐 S2 시간 평균 뒤 다시 잼 · 그 전 4,5,5,5,4,4,4,6,6,5,6)
+      ok(tf1Pos().join() === "4,5,5,5,3,4,4,6,6,5,6", "U19 (SOLO_SKILL=[]) TF1 브레들리 궁병 칸 순위 = 잰 값 4,5,5,5,3,4,4,6,6,5,6", tf1Pos().join(","));
       ok(above(F("TF2")) && above(F("TF3")) && !above(F("TF4")), "U19 (SOLO_SKILL=[]) TF2 · TF3 은 맞고 TF4 는 어긋난다 (잰 값)");
     }
     ok(deadOk(F("TF6")), "U19 TF6 60/40 에서 블랑쉬 스킬 2개 · 그웬 1개 이상이 사망", ["blanchette", "gwen"].map(id => id + " " + H[id].exp.filter(e => E.soloSkill(e, RR([60, 40, 0]), id).st === "dead").length).join(" · "));
@@ -3136,12 +3161,12 @@ section("일반공격(솔로) (2026-11-17)");
     ok(li.includes("창병 칸 " + k + "위/" + ls.length) && li.includes(pct + "%") && li.includes(TON_SOLO_VIDEO), "U20 화면 RENEE 칩이 같은 값을 적는다 (" + k + "위/" + ls.length + " · " + pct + "%) + Ton 영상 링크", li.replace(/<[^>]+>/g, " ").slice(0, 120));
   }
   // U20b 칸별 순위 골든 — 잰 값을 글자로 박는다(기대값을 엔진 함수에 묻지 않는다 · 2026-11-18 독립 검증이 짚었다).
-  //   Gen 10 · 60/40 · 600% 궁병 칸 11위까지(1위 대비 · 셋째 자리) · Gen 6 · 60/40 레니 창병 칸 6위/10 · 57.7%(병사 능력치 가중 전 5위 · 61.1%).
+  //   Gen 10 · 60/40 · 600% 궁병 칸 11위까지(1위 대비 · 셋째 자리) · Gen 6 · 60/40 레니 창병 칸 6위/10 · 65.5%(2026-12-25 전 57.7%).
   //   그리고 화면 #soloSlots 의 궁병 열과 RENEE 칩이 이 값을 그대로 싣는지 — 엔진 soloSlotRank 가 점수 대신 다른 값을 실으면 여기서 걸린다.
   {
     const all = rankAt(10, [60, 40, 0]), ls = slotAt(10, [60, 40, 0], 2), top = all[0].s;
     const got = ls.slice(0, 11).map(x => x.id + " " + (x.s / top).toFixed(3)).join(" · ");
-    const want = INCL ? "bradley 1.000 · alonso 0.945 · lynn 0.861 · zinman 0.859 · wayne 0.859 · greg 0.849 · bahiti 0.834 · hendrik 0.814 · gwen 0.773 · jasser 0.716 · blanchette 0.716" : null;
+    const want = INCL ? "bradley 1.000 · alonso 0.868 · lynn 0.861 · zinman 0.859 · greg 0.849 · hendrik 0.814 · bahiti 0.767 · wayne 0.743 · gwen 0.721 · jasser 0.716 · blanchette 0.716" : null;
     if (INCL) ok(got === want, "U20b Gen 10 · 60/40 · 600% 궁병 칸 순위 · 1위 대비 = 잰 값 (바뀌면 CLAUDE.md 「Ton 사실 대조」 표를 고칠 것)", got);
     const html = boot("ko").mode("solo").mine([60, 40, 0]).gcap(10).soloBase(600).render(), sl = (html.match(/id="soloSlots"[\s\S]*?<\/table>/) || [""])[0];
     const rows = [...sl.matchAll(/<tr><td>\d+<\/td>([\s\S]*?)<\/tr>/g)].map(m => [...m[1].matchAll(/<td>([\s\S]*?)<\/td>/g)].map(t => t[1]));
@@ -3149,7 +3174,7 @@ section("일반공격(솔로) (2026-11-17)");
     const exp = ls.slice(0, 8).map(x => x.id + " " + (x.s / top * 100).toFixed(1) + "%");
     ok(rows.length === 8 && shown.join(" · ") === exp.join(" · "), "U20b 화면 #soloSlots 궁병 열 8행 == 순위표 전체에서 다시 센 칸별 순위 (영웅 · 1위 대비 %)", shown.join(" · ") + " vs " + exp.join(" · "));
     const f = F("TF7"), lr = slotAt(f.gcap, f.r, f.slot), k = lr.findIndex(x => x.id === "renee") + 1;
-    if (INCL) ok(k === 6 && lr.length === 10 && (lr[k - 1].s / rankAt(f.gcap, f.r)[0].s * 100).toFixed(1) === "57.7", "U20b 레니 = Gen 6 · 60/40 창병 칸 6위/10 · 1위 대비 57.7% (잰 값을 글자로 · 2026-11-18 병사 능력치 가중 뒤 — 그 전 5위 · 61.1%)", k + "/" + lr.length);
+    if (INCL) ok(k === 6 && lr.length === 10 && (lr[k - 1].s / rankAt(f.gcap, f.r)[0].s * 100).toFixed(1) === "65.5", "U20b 레니 = Gen 6 · 60/40 창병 칸 6위/10 · 1위 대비 65.5% (잰 값을 글자로 · 2026-12-25 시간 평균 · 추가 타격 더하기 뒤 — 그 전 57.7%)", k + "/" + lr.length);
   }
   // U21 TF5 · TF8 — 찍기만 한다(올리려고 상수를 만질 지표가 아니다)
   {
@@ -3201,10 +3226,10 @@ section("일반공격(솔로) (2026-11-17)");
     ok(k > 5 && txt.includes(k + "위") && txt.includes(all.length.toLocaleString("en-US") + "개 중") && (mine.match(/data-k="pct">([^<]+)/) || [])[1] === pct,
        "U26 내 조합(에디스 · 노라 · 린) = " + all.length + "개 중 " + k + "위 · " + pct + " (soloRank 에서 찾은 값)", txt.slice(0, 90));
     // 빈 칸의 f 는 1(영웅 스탯 없음 = 기본 스탯 그대로)이다 — 0 이 아니다. 그 칸의 병사는 그대로 싸운다.
-    // 골든은 글자로 박는다(엔진 soloScore 로 기대값을 만들면 같은 결함을 같이 품는다): 엘레오노라 · 빈 칸 · 리지아 · 48/4/48 · 400% · 불의 수정 없음 = ×241.26 (f 0 이면 ×238.14)
-    // (2026-11-18 병사 능력치 가중 뒤 — 그 전 ×252.70 · ×248.63)
+    // 골든은 글자로 박는다(엔진 soloScore 로 기대값을 만들면 같은 결함을 같이 품는다): 엘레오노라 · 빈 칸 · 리지아 · 48/4/48 · 400% · 불의 수정 없음 = ×172.68 (f 0 이면 약 ×170.4)
+    // (2026-12-25 엘레오노라 3번 시간 평균 · 추가 타격 더하기 뒤 — 그 전 ×241.26 · ×238.14)
     const em = solo(99, [48, 4, 48], ["eleonora", "", "ligeia"], 400).render(), me = (em.match(/id="soloMine"[\s\S]*?<\/div>/) || [""])[0];
-    ok((me.match(/data-k="score">×([^<]+)/) || [])[1] === "241.26", "U26 빈 칸 골든 — 엘레오노라 · (빈 칸) · 리지아 48/4/48 · 400% = ×241.26 (빈 칸 f 를 0 으로 두면 ×238.14)", me.replace(/<[^>]+>/g, "").slice(0, 80));
+    ok((me.match(/data-k="score">×([^<]+)/) || [])[1] === "172.68", "U26 빈 칸 골든 — 엘레오노라 · (빈 칸) · 리지아 48/4/48 · 400% = ×172.68 (빈 칸 f 를 0 으로 두면 약 ×170.4)", me.replace(/<[^>]+>/g, "").slice(0, 80));
     const stE = (em.match(/id="soloStat"[\s\S]*?<\/table>/) || [""])[0];
     const fE = [...stE.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(m => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).filter(t => /^(보병|창병|궁병)/.test(t));
     ok(fE.length === 3 && /\b1\.000\b/.test(fE[1]) && !/\b1\.000\b/.test(fE[0]) && !/\b1\.000\b/.test(fE[2]), "U26 빈 칸의 병종 f 를 화면에 1.000 으로 적는다(#soloStat 창병 행)", fE.join(" | "));
@@ -3226,10 +3251,10 @@ section("일반공격(솔로) (2026-11-17)");
       const how = (html.match(/id="soloHow"[\s\S]*?<\/details>/) || [""])[0];
       const ko = lang === "ko";
       const want = [
-        ["캡션", cap, ko ? /^(?=[\s\S]*<b>버킷 없는 계수<\/b>\(1 \+ 값)(?=[\s\S]*일반공격 모드에서만)(?=[\s\S]*공성·수성 계산은 그대로 뺍니다)/ : /^(?=[\s\S]*<b>unbucketed factors<\/b> \(1 \+ value)(?=[\s\S]*Only in solo-march mode)(?=[\s\S]*rally and defense still leave them out)/, ko ? /점수에 넣지 않습니다/ : /left out of the score/],
-        ["가정", how, ko ? /피해는 버킷 없는 계수\(이 모드에만 — 공성·수성 계산은 그대로 점수 외/ : /as unbucketed factors \(this mode only — rally and defense still leave them out/, ko ? /피해는 점수 외\(/ : /left out \(as in rally mode\)/],
+        ["캡션", cap, ko ? /^(?=[\s\S]*<b>서로 더해<\/b> 한 번\(1 \+ Σ 값)(?=[\s\S]*저마다 <b>버킷 없는 계수<\/b>로 곱)(?=[\s\S]*일반공격 모드에서만)(?=[\s\S]*공성·수성 계산은 그대로 뺍니다)/ : /^(?=[\s\S]*<b>added together<\/b> and applied once \(1 \+ Σ value)(?=[\s\S]*own <b>unbucketed factor<\/b>)(?=[\s\S]*Only in solo-march mode)(?=[\s\S]*rally and defense still leave them out)/, ko ? /점수에 넣지 않습니다/ : /left out of the score/],
+        ["가정", how, ko ? /서로 더해 한 번 곱하고 특정 병종 상대 피해는 따로 곱함\(이 모드에만 — 공성·수성 계산은 그대로 점수 외/ : /added together and applied once, damage vs a troop type multiplied separately \(this mode only — rally and defense still leave them out/, ko ? /피해는 점수 외\(/ : /left out \(as in rally mode\)/],
         ["검사", how, ko ? /지키는지 테스트가 매번 확인/ : /tests confirm on every run/, ko ? /재현하지 못합니다/ : /does not reproduce the 60\/40 marksman order/],
-        ["#assumpSolo", as, ko ? /계수로 넣습니다\(일반공격 모드에만 — 공성·수성 계산은 그대로 뺍니다\)/ : /as a coefficient \(solo march only — rally and defense still leave them out\)/, ko ? /스킬 데미지는 점수에 넣지 않습니다/ : /leaves skill damage out of the score/],
+        ["#assumpSolo", as, ko ? /추가 타격 — 여럿이면 서로 더함[\s\S]*계수로 넣습니다\(일반공격 모드에만 — 공성·수성 계산은 그대로 뺍니다\)/ : /added together[\s\S]*as a coefficient \(solo march only — rally and defense still leave them out\)/, ko ? /스킬 데미지는 점수에 넣지 않습니다/ : /leaves skill damage out of the score/],
       ];
       for (const [k, t, yes, no] of want) if (!(inc ? yes.test(t) && !no.test(t) : no.test(t) && !yes.test(t))) bad.push(lang + "/" + (inc ? "넣음" : "뺌") + "/" + k);
       if (/\{\{sk\}\}/.test(as)) bad.push(lang + "/자리표시 남음");
@@ -3239,13 +3264,13 @@ section("일반공격(솔로) (2026-11-17)");
   // U27 규칙 칩 — 뜨는 입력과 안 뜨는 입력 한 쌍씩
   {
     const C = (g, rr, l, base = 600) => chips(solo(g, rr, l, base).render());
-    // 600% 의 옆 칸에서 1위가 바뀌는 60/40 세대는 SOLO_SKILL 에 따라 다르다(2026-11-18 측정 · 불의 수정 없음 — [SKILL, VSTROOP]: G5 · G6(900%) · G7(400%) / []: G6(400%) · G8(900%))
-    const FLIP_G = INCL ? 7 : 6, FLIP_OFF = INCL ? 8 : 7;
+    // 600% 의 옆 칸에서 1위가 바뀌는 60/40 세대는 SOLO_SKILL 에 따라 다르다(2026-12-25 측정 · 불의 수정 없음 — [SKILL, VSTROOP]: G5 · G6 · G7(400%) / []: G5(400%) · G6(900%))
+    const FLIP_G = INCL ? 7 : 5, FLIP_OFF = INCL ? 8 : 7, OLD_G = INCL ? 6 : 5;
     const pairs = [
       ["EMPTY_SLOT", C(7, [60, 40, 0], []), C(7, [50, 20, 30], [])],
       ["DEAD_SKILL", C(10, [60, 40, 0], ["", "", "blanchette"]), C(10, [50, 20, 30], ["", "", "blanchette"])],
       ["ASK_SKILL", C(7, [60, 40, 0], ["", "", "lynn"]), C(7, [50, 20, 30], ["", "", "lynn"])],
-      ["NEWEST", C(7, [60, 40, 0], []), C(6, [60, 40, 0], [])],
+      ["NEWEST", C(7, [60, 40, 0], []), C(OLD_G, [60, 40, 0], [])],   // OLD_G — 60/40 1위에 그 세대 영웅이 없는 세대
       // SOLO_SKILL=[] 이면 스킬 데미지 영웅이 전부 점수 외라 Top 5 에 언제나 걸린다(60/40 · 50/20/30 · 48/4/48 × 18세대 측정) → 안 뜨는 입력이 없다
       ["UNSCORED", C(7, [60, 40, 0], []), INCL ? C(3, [60, 40, 0], []) : null],
       ["RENEE", C(7, [60, 40, 0], []), C(7, [48, 4, 48], [])],
@@ -3257,10 +3282,10 @@ section("일반공격(솔로) (2026-11-17)");
     ok(!bad.length, "U27 규칙 칩 8종이 각각 뜨는 입력에서 뜨고 안 뜨는 입력에서 안 뜬다", bad.join(","));
     const vsOn = C(7, [60, 40, 0], []).indexOf("VS_TROOP") >= 0, vsOff = C(3, [60, 40, 0], []).indexOf("VS_TROOP") >= 0;
     ok(INCL ? vsOn && !vsOff : !vsOn && !vsOff, "U27 VS_TROOP — " + (INCL ? "브레들리가 있으면 뜨고(Gen 7) 없으면 안 뜬다(Gen 3)" : "SOLO_SKILL 에 VSTROOP 이 없으면 안 뜬다"));
-    // BASE_FLIP 의 내용 — 60/40 · 600% 에서 400% 의 1위: Gen 7 은 에디스 · 고든 · 브레들리([SKILL, VSTROOP]) · Gen 6 은 무명 · 노라 · 진먼([])
+    // BASE_FLIP 의 내용 — 60/40 · 600% 에서 400% 의 1위: Gen 7 은 에디스 · 고든 · 브레들리([SKILL, VSTROOP]) · Gen 5 는 로건 · 노라 · 린([])
     const fl = (solo(FLIP_G, [60, 40, 0]).render().match(/<li data-c="BASE_FLIP">[\s\S]*?<\/li>/g) || []).join(" ");
     const f400 = rankAt(FLIP_G, [60, 40, 0], 400)[0].ids;
-    ok(/400%/.test(fl) && f400.every(id => fl.includes(HN(H[id]))) && f400.join() === (INCL ? "edith,gordon,bradley" : "wuming,norah,zinman"), "U27 BASE_FLIP 은 옆 칸(400%)의 1위를 적는다 (" + f400.join(" · ") + ")", fl.replace(/<[^>]+>/g, "").slice(0, 90));
+    ok(/400%/.test(fl) && f400.every(id => fl.includes(HN(H[id]))) && f400.join() === (INCL ? "edith,gordon,bradley" : "logan,norah,lynn"), "U27 BASE_FLIP 은 옆 칸(400%)의 1위를 적는다 (" + f400.join(" · ") + ")", fl.replace(/<[^>]+>/g, "").slice(0, 90));
   }
   // U27b NEWEST == 서버 세대를 한 칸 낮춘 1위 · ASK_SKILL 세 문구
   {
@@ -3273,7 +3298,7 @@ section("일반공격(솔로) (2026-11-17)");
       if (!prev.every(id => li.includes(HN(H[id]))) || !li.includes("Gen " + (gg - 1))) bad.push("G" + gg + " " + li.replace(/<[^>]+>/g, "").slice(0, 60));
     }
     ok(!bad.length, "U27b NEWEST 가 싣는 조합 == 서버 세대를 한 칸 낮춰 따로 만든 표의 1위 (Gen 7 · 13 · 18)", bad.join(" · "));
-    ok(rankAt(7, [60, 40, 0])[0].ids.some(id => H[id].gen === 7) && rankAt(6, [60, 40, 0])[0].ids.every(id => H[id].gen !== 6), "U27b NEWEST 입력 자체가 성립한다 — Gen 7 1위엔 Gen 7 영웅이 있고 Gen 6 1위엔 Gen 6 영웅이 없다");
+    ok(rankAt(7, [60, 40, 0])[0].ids.some(id => H[id].gen === 7) && rankAt(INCL ? 6 : 5, [60, 40, 0])[0].ids.every(id => H[id].gen !== (INCL ? 6 : 5)), "U27b NEWEST 입력 자체가 성립한다 — Gen 7 1위엔 Gen 7 영웅이 있고 Gen " + (INCL ? 6 : 5) + " 1위엔 그 세대 영웅이 없다");
     const ask = (rr, l) => (solo(7, rr, l).render().match(/<li data-c="ASK_SKILL">[\s\S]*?<\/li>/g) || []).join(" ");
     const a0 = ask([50, 0, 50], ["", "norah", ""]), a4 = ask([48, 4, 48], ["", "norah", ""]), ae = ask([60, 40, 0], ["", "", "lynn"]);
     ok(/Momentum/.test(a0) && /점수에서 뺐습니다/.test(a0) && /Momentum/.test(a4) && /점수는 그대로/.test(a4) && !/점수에서 뺐습니다/.test(a4) && /전 부대 스킬로 들어 있습니다/.test(ae),
@@ -3476,12 +3501,12 @@ section("일반공격(솔로) (2026-11-17)");
     const h0 = solo(7, [60, 40, 0], ["edith", "norah", "lynn"]).soloFc(0).render();
     const odd = ["9", "", "abc", "-1", "4.5"].filter(v => solo(7, [60, 40, 0], ["edith", "norah", "lynn"]).soloFc(v).render() !== h0);
     ok(!odd.length && solo(7, [60, 40, 0], ["edith", "norah", "lynn"]).soloFc(5).render() !== h0, "U37 #soloFc 가 목록 밖의 값(9 · 빈칸 · abc · −1 · 4.5)이면 불의 수정 없음과 같은 결과다 (5 는 다르다)", odd.join(","));
-    // BASE_FLIP · NEWEST 도 같은 레벨에서 잰다 (2026-11-18 측정: G5 60/40 의 900% 칩은 불의 수정 4 에서 사라진다 · G9 48/4/48 의 「Gen 8 까지」 1위가 불의 수정 6 에서 바뀐다)
+    // BASE_FLIP · NEWEST 도 같은 레벨에서 잰다 (2026-12-25 측정: G14 48/4/48 의 400% 칩은 불의 수정 4 에서 사라진다 · G8 48/4/48 의 「Gen 7 까지」 1위가 불의 수정 6 에서 바뀐다)
     const chip = (g, rr, fc, c) => ((solo(g, rr).soloFc(fc).render().match(new RegExp('<li data-c="' + c + '">[\\s\\S]*?</li>')) || [""])[0]);
-    const f0 = chip(5, [60, 40, 0], 0, "BASE_FLIP"), f4 = chip(5, [60, 40, 0], 4, "BASE_FLIP");
-    const n0 = chip(9, [48, 4, 48], 0, "NEWEST"), n6 = chip(9, [48, 4, 48], 6, "NEWEST");
-    ok(/900%/.test(f0) && !f4 && n0.includes(HN(H.gatot)) && n6.includes(HN(H.hector)) && n6.includes(HN(H.hendrik)) && !n6.includes(HN(H.gatot)),
-       "U37 BASE_FLIP · NEWEST 칩이 고른 불의 수정 레벨에서 잰다 — G5 60/40 900% 칩: 불의 수정 없음에만 · G9 48/4/48 「Gen 8 까지」: 가토 → 헥터 · 헨드릭(불의 수정 6)", [f0.replace(/<[^>]+>/g, "").slice(0, 40), !!f4, n6.replace(/<[^>]+>/g, "").slice(0, 60)].join(" | "));
+    const f0 = chip(14, [48, 4, 48], 0, "BASE_FLIP"), f4 = chip(14, [48, 4, 48], 4, "BASE_FLIP");
+    const n0 = chip(8, [48, 4, 48], 0, "NEWEST"), n6 = chip(8, [48, 4, 48], 6, "NEWEST");
+    ok(/400%/.test(f0) && !f4 && n0.includes(HN(H.edith)) && n6.includes(HN(H.hector)) && !n6.includes(HN(H.edith)),
+       "U37 BASE_FLIP · NEWEST 칩이 고른 불의 수정 레벨에서 잰다 — G14 48/4/48 400% 칩: 불의 수정 없음에만 · G8 48/4/48 「Gen 7 까지」: 에디스 → 헥터(불의 수정 6)", [f0.replace(/<[^>]+>/g, "").slice(0, 40), !!f4, n6.replace(/<[^>]+>/g, "").slice(0, 60)].join(" | "));
     // 선택 칸 — 레벨 수는 표에서 센다(소스에서 표를 줄여 띄우면 따라간다) · 도움말 · 모드별 표시
     const a = boot("ko"); a.js("applyStatic()");
     const opts = [...a.el("soloFc").innerHTML.matchAll(/<option value="(\d+)">([^<]+)<\/option>/g)].map(m => m[1] + "=" + m[2]);

@@ -185,7 +185,8 @@ const HEROES = [
 {id:"norah",s:1,stack:1,kr:"노라",en:"Norah",cls:"lancer",gen:5,rar:"leg",
  exp:[{n:"Combined Arms",slot:"X",k:"dmg",v:.15,tgt:"inf+mar",bk:"A",also:{slot:"X",k:"sur",v:.15,tgt:"inf+mar",bk:"D",unsure:1},t:"보병·궁병 받피 −15% & 피해량 +15%",te:"infantry & marksmen: damage taken −15% and damage +15%"},
       {n:"Sneak Strike",slot:"SKILL",k:"dmg",v:.20,tgt:"lancer",t:"창병 20% 확률 추가피해 +100%",te:"lancers, 20% chance: +100% extra damage"},
-      {n:"Momentum",slot:"A",v:.25,p:"창병 5공격마다",pe:"lancers, every 5th attack",t:"피해량 +25% & 받피 −25% (2턴)",te:"damage +25% & damage taken −25% (2 turns)",also:{slot:"D",v:.25}}],
+      // 시간 평균 .25 × 2턴/5공격 = .10 (2026-12-25 소유자 결정 — 행크 Flying Sparks 와 같은 환산)
+      {n:"Momentum",slot:"A",v:.10,p:"창병 5공격마다 2턴",pe:"2 turns per 5 lancer attacks",t:"창병 5공격마다 2턴 전 부대 피해량 +25% & 받피 −25% (시간 평균 각 10%로 계산)",te:"every 5 lancer attacks: all troops damage +25% & damage taken −25% for 2 turns (scored as a 10% time average each)",also:{slot:"D",v:.10}}],
  w:{side:"defender",stat:"Defense",name:"True Grit"}},
 {id:"gwen",kr:"그웬",en:"Gwen",cls:"marksman",gen:5,rar:"leg",
  exp:[{n:"Eagle Vision",slot:"G",v:.25,partial:1,t:"적 받는 피해 +25% (일부 공격에만 → GWEN_EFF 감쇄)",te:"enemy damage taken +25% (only some attacks → scaled by GWEN_EFF)"},
@@ -237,7 +238,8 @@ const HEROES = [
  w:{side:"defender",stat:"Defense",name:"Indestructible City"}},
 {id:"sonya",kr:"소냐",en:"Sonya",cls:"lancer",gen:8,rar:"leg",
  exp:[{n:"Treasure Hunter",slot:"A",v:.20,t:"전 부대 피해량 +20%",te:"all troops damage +20%"},
-      {n:"Bounty Temptation",slot:"B",v:.25,p:"2공격마다",pe:"every 2nd attack",t:"창병 피해 +75% & 전 부대 공격력 +25%(1턴)",te:"lancer damage +75% & all troops attack +25% (1 turn)"},
+      // 전 부대 공격력 몫의 시간 평균 .25 × 1턴/2공격 = .125 (2026-12-25 소유자 결정). 창병 피해 +75% 몫은 전처럼 점수에 없다
+      {n:"Bounty Temptation",slot:"B",v:.125,p:"창병 2공격마다 1턴",pe:"1 turn per 2 lancer attacks",t:"창병 2공격마다 창병 피해 +75% & 전 부대 공격력 +25%(1턴) (공격력 몫만 시간 평균 12.5%로 계산)",te:"every 2 lancer attacks: lancer damage +75% & all troops attack +25% for 1 turn (only the attack part is scored, as a 12.5% time average)"},
       {n:"Torrential Impact",slot:"SKILL",k:"dmg",v:.50,tgt:"lancer",t:"창병 5턴마다 250% 피해 + 기절",te:"lancers, every 5 turns: 250% damage + stun"}],
  w:{side:"defender",stat:"Lethality",name:"Vortex Turret"}},
 {id:"hendrik",s:1,kr:"헨드릭",en:"Hendrik",cls:"marksman",gen:8,rar:"leg",
@@ -281,7 +283,8 @@ const HEROES = [
 {id:"eleonora",kr:"엘레오노라",en:"Eleonora",cls:"infantry",gen:11,rar:"leg",
  exp:[{n:"Scorching Sun",slot:"C",v:.25,t:"전 부대 체력 +25%",te:"all troops health +25%"},
       {n:"Solaris Nexus",slot:"X",k:"sur",v:.10,tgt:"infantry",bk:"D",also:{slot:"X",k:"dmg",v:.10,tgt:"marksman",bk:"A"},t:"보병 받피 −10% / 궁병 피해량 +10%",te:"infantry damage taken −10% / marksman damage +10%"},
-      {n:"Soaring Flame",slot:"A",v:.25,p:"보병 5공격마다",pe:"infantry, every 5th attack",t:"피해량 +25% & 받피 −25% (2턴)",te:"damage +25% & damage taken −25% (2 turns)",also:{slot:"D",v:.25}}],
+      // 노라 Momentum 과 같은 문구라 같은 환산(.10/.10)을 쓴다 — 이 스킬을 따로 재지는 않았다 (2026-12-25 소유자 결정)
+      {n:"Soaring Flame",slot:"A",v:.10,p:"보병 5공격마다 2턴",pe:"2 turns per 5 infantry attacks",t:"보병 5공격마다 2턴 전 부대 피해량 +25% & 받피 −25% (시간 평균 각 10%로 계산)",te:"every 5 infantry attacks: all troops damage +25% & damage taken −25% for 2 turns (scored as a 10% time average each)",also:{slot:"D",v:.10}}],
  w:{side:"defender",stat:"Health",name:"Last Fortress"}},
 {id:"lloyd",kr:"로이드",en:"Lloyd",cls:"lancer",gen:11,rar:"leg",
  exp:[{n:"Bird Invasion",slot:"I",v:.20,t:"적 전 부대 파괴력 −20%",te:"all enemy troops lethality −20%"},

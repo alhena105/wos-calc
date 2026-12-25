@@ -1,5 +1,5 @@
 // 솔로 행군(일반공격) 조합 점수의 독립 대조 — 엔진 코드(engine.js)를 안 보고 설계서 §2.1~§2.3 의 식만으로 다시 세웠다.
-// 스킬 항은 formula.mjs(엔진과 따로 만든 버킷 산수)의 collect/prod 에 솔로 규칙 둘(§2.2 ① 스킬 데미지 계수 · ② 발동 병종 0%)을 얹고,
+// 스킬 항은 formula.mjs(엔진과 따로 만든 버킷 산수)의 collect/prod 에 솔로 규칙 둘(§2.2 ① 스킬 데미지 계수 — 2026-12-25 부터 추가 타격(SKILL)은 서로 더하고 VSTROOP 만 저마다 곱한다 · ② 발동 병종 0%)을 얹고,
 // 스탯 항은 data.js 가 아니라 test/fixtures-wiki.mjs(위키 정답지)의 원정 공격력 · 전무 파괴력으로 계산한다.
 // 병종 가중(병사 1명의 공격·방어·체력·파괴력 · 2026-11-18)은 이 파일 안의 글자 표(UNIT)에서 — data.js 의 표를 읽지 않는다.
 // 대조: Gen 1~최대 × 병비 5종 × 기본 스탯 5종 × 불의 수정 0·5·8 의 전 조합 점수(상대 차 ≤ 1e-9)와 1위 조합. 어긋나면 exit 1.
@@ -108,20 +108,22 @@ function skillTerm(ids, r, rKey) {
   const anBucket = 1 + NA * anSum;
   const bucket = sim.prod(sim.collect(nonAn, r)) * anBucket;  // 기존 버킷 규칙 (SKILL·VSTROOP·v:null·off 는 여기서 빠진다) + An 칸 하나
   const bucketRaw = sim.prod(sim.collect(list, r));            // 참고용 — formula.mjs 그대로(An 을 스킬마다 따로)
-  // ① SKILL · VSTROOP 몫을 (1 + n·v·지분) 계수로 — 정의가 같은 스킬끼리는 더하고, 다른 스킬끼리는 곱한다
+  // ① SKILL(추가 타격)은 전부 더해 (1 + Σ v·지분) 하나로. VSTROOP 은 (1 + n·v·지분) — 정의가 같은 스킬끼리는 더하고, 다른 스킬끼리는 곱한다
+  let hitSum = 0;
   const groups = new Map();
   for (const {e} of list) {
     const parts = [e];
     if (e.also) parts.push(Object.assign({}, e, e.also, {also: null, off: e.also.off || 0}));  // also 는 본체 필드를 물려받는다(formula.mjs 와 같은 관례)
     parts.forEach((q, idx) => {
       if (!SOLO_SET.has(q.slot) || q.v == null || q.off) return;
+      if (q.slot === "SKILL") { hitSum += q.v * (q.tgt ? sim.share({tgt: q.tgt, k: "dmg"}, r) : 1); return; }
       const key = defKey(e) + "#" + idx;
       const g = groups.get(key);
       if (g) { g.n++; return; }
       groups.set(key, {n: 1, v: q.v, sh: q.tgt ? sim.share({tgt: q.tgt, k: "dmg"}, r) : 1});
     });
   }
-  let fac = 1;
+  let fac = 1 + hitSum;
   for (const g of groups.values()) fac *= 1 + g.n * g.v * g.sh;
   const out = {sk: bucket * fac, skRaw: bucketRaw * fac, nAn: list.filter(s => s.e.slot === "An").length};
   skillCache.set(ck, out);
