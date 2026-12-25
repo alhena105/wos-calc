@@ -17,7 +17,7 @@ let pass = 0; const fails = [];
 const ok = (c, name, got) => { if (c) pass++; else { fails.push(name); console.log("❌ " + name + (got === undefined ? "" : " — " + JSON.stringify(got))); } };
 const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, a);
 
-const ctx = vm.createContext({console, URLSearchParams});
+const ctx = vm.createContext({console, URL, URLSearchParams});
 const FILES = ["shim.js", "calc/svs-data.js", "calc/svs-engine.js", "calc/svs-order.js", "calc/data.js", "calc/engine.js", "calc/share.js", "place.js", "plan.js", "rally.js", "joiner.js", "report.js"];
 vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,questionOf,answerOwn,freeOwn,busyOf,leftOut,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId,rpFindTable,rpSpot,rpNum,rpCount,rpJudge,rpOrderOk,RP_ROWS,RP_MIN_PITCH};", ctx);
 const E = ctx.E;
@@ -291,8 +291,10 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   eq(why(mk(R => { R[2].a.t = R[2].b.t = "+20.5%"; })), ["2color", "3color"], "두 번 똑같이 잘못 읽어도 높고 낮음이 뒤집히면 색에서 걸린다"); eq(why(mk(R => { R[2].a.t = R[2].b.t = "+100.5%"; R[2].hue = "r"; })), [], "같은 값 · 같은 색");
   const nm = i => "x" + (i % 4 === 3 ? " HP" : " ATK"); ok(E.rpOrderOk(Array.from({length: 12}, (_, i) => nm(i))) && !E.rpOrderOk(Array.from({length: 12}, (_, i) => nm(i + 1))) && !E.rpOrderOk(Array.from({length: 11}, (_, i) => nm(i))), "HP 가 4 · 8 · 12번째 줄이 아니면 순서를 믿지 않는다");
   eq([E.RP_ROWS.length, E.RP_ROWS[0], E.RP_ROWS[11]], [12, {t: "방패병", s: "공격력"}, {t: "궁병", s: "HP"}], "줄 이름");
-  // 시뮬레이터 주소는 이 컴퓨터만
-  const simOk = vm.runInContext("(" + /const simOk = (.*);/.exec(read("reader.js"))[1] + ")", ctx); eq(["http://localhost:3000/ko", "http://127.0.0.1:81/ko", "https://example.com/ko", "http://localhost.example.com/ko", "http://localhost:3000@example.com/", "javascript:alert(1)"].map(simOk), [true, true, false, false, false, false], "시뮬레이터 주소는 이 컴퓨터만 받는다");
+  // 시뮬레이터 주소: http 는 이 컴퓨터만 · https 는 적은 대로
+  const simAt = vm.runInContext("(" + /function simAt[\s\S]*?\n}/.exec(read("reader.js"))[0] + ")", ctx), at = s => { const r = simAt(s); return r && [r.host, r.far]; };
+  for (const [s, want] of [["http://localhost:3000/ko", ["localhost:3000", false]], ["http://127.0.0.1:81/ko#a", ["127.0.0.1:81", false]], ["https://localhost:3001/ko", ["localhost:3001", false]], ["https://example.com", ["example.com", true]], ["https://sim.example.com:8443/ko?a=1#b", ["sim.example.com:8443", true]], ["https://example.com/@me", ["example.com", true]], ["https://localhost.example.com/", ["localhost.example.com", true]]]) eq(at(s), want, "받는 주소 — " + s);
+  for (const s of ["http://example.com/ko", "http://localhost.example.com/ko", "http://localhost:3000@example.com/", "http://192.168.0.2:3001/ko", "https://me:pw@example.com/", "https://me@example.com/", "https://@example.com/", "https://localhost\\@example.com/", "https://", "https:example.com", "https://exa mple.com", "https://example.com:99999/", "example.com", "javascript:alert(1)", "file:///c:/a.html", "", undefined, null, 3]) eq(at(s), null, "안 받는 주소 — " + s);
   const all = ["reader.js", "report.js", "ocr-worker.js", "background.js", "helper.js", "helper.html"].map(read).join("\n"); ok(!/능력치 보너스/.test(all) && /속성 버프/.test(all), "표 이름은 속성 버프"); ok(!/executeScript|XMLHttpRequest|WebSocket|sendBeacon|clipboard\.read/.test(all), "넣는 코드 · 통신 · 클립보드 읽기 없음");
   ok([...all.matchAll(/https?:\/\/[^"'`\s)<]+/g)].every(x => /^http:\/\/localhost:3001\/ko|^https:\/\/alhena105\.github\.io\/wos-calc\//.test(x[0]) || x[0] === 'http://localhost…'), "적힌 주소는 내 컴퓨터와 우리 사이트뿐");
 }
@@ -400,7 +402,14 @@ const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jero
   { const P = {...PLAN, cities: PLAN.cities.concat([...Array(7)].map((_, i) => ({...city("c" + (11 + i), "en", "더 " + i, 50, 9 + i), y: 1})))}, w = await openHelper({plan: P}, at(0)); w.go(at(0)); for (const c of ["c1", "c2", "c3", "c11", "c12", "c13", "c14", "c15", "c16", "c17"]) w.js(`tapFoe(st,ui,"${c}",clockNow())`); w.js("draw()"); const seen = new Set(); for (let i = 0; i < 6; i++) { w.btns("pip", "aim").forEach(b => seen.add(b.v)); w.go(at(1 + i)); w.tap("pip", "page"); } eq(seen.size, 10, "열 명이 동시에 걸어도 작은 창에서 전부 고를 수 있다"); }
   { const w = await open([[0, "pip", "foe", "c3"], [1, "pip", "foe", "c2"]]); eq(undo(w, "pip"), [C, B], "묻는 중에 마지막에 누른 적 B 도 고르지 않고 바로 취소"); step(w, 2, "pip", "undo", rid(w, B)); eq([foes(w), undo(w, "pip")], [C, [C]], "적 B 만 취소"); }
   // 시뮬레이터 주소
-  { const w = await open(); w.js('tab("s")'); await w.js("rep.s='none',Promise.resolve()"); eq([w.js("SIM"), w.main.getElementById("sim").value], ["http://localhost:3001/ko", "http://localhost:3001/ko"], "안 바꾼 사람은 새 기본 주소"); const w2 = await open([], {set: {sound: true, clock: 0, sim: "http://localhost:3000/ko"}}); w2.js('tab("s")'); eq(w2.main.getElementById("sim").value, "http://localhost:3000/ko", "직접 넣은 주소는 그대로"); ok(read("README.md").includes("localhost:3001/ko") && !read("README.md").includes("localhost:3000"), "설명서 주소"); }
+  { const w = await open(); w.js('tab("s")'); await w.js("rep.s='none',Promise.resolve()"); eq([w.js("SIM"), w.main.getElementById("sim").value], ["http://localhost:3001/ko", "http://localhost:3001/ko"], "안 바꾼 사람은 새 기본 주소"); const w2 = await open([], {set: {sound: true, clock: 0, sim: "http://localhost:3000/ko"}}); w2.js('tab("s")'); eq(w2.main.getElementById("sim").value, "http://localhost:3000/ko", "직접 넣은 주소는 그대로"); 
+    // 주소를 고쳐 적기 — 이 컴퓨터 밖이면 한 줄로 알린다
+    const F = w.main.getElementById("simFar"), type = v => { const e = w.main.getElementById("sim"); e.value = v; w.js("note=null"); for (const f of e.on.change) f({target: e}); return [e.value, w.saved.set && w.saved.set.sim, F.hidden, w.js("note?note.text:''")]; };
+    eq(F.hidden, true, "처음 주소에는 안내가 없다"); eq(type(" https://example.com/ko#x "), [" https://example.com/ko#x ", "https://example.com/ko#x", false, ""], "https 주소를 저장하고 알린다"); eq(F.textContent, "보내기를 누르면 값이 example.com 주소로 갑니다", "어디로 가는지 한 줄");
+    let r = type("http://example.com/ko"); eq(r.slice(0, 3), ["https://example.com/ko#x", "https://example.com/ko#x", false], "http 는 되돌린다"); ok(/이 컴퓨터 주소만/.test(r[3]), "까닭", r[3]); r = type("https://me:pw@example.com/"); ok(r[1] === "https://example.com/ko#x" && /비밀번호/.test(r[3]) && !/pw/.test(r[3]), "비밀번호가 든 주소", r);
+    eq(type("http://localhost:3005/ko").slice(1), ["http://localhost:3005/ko", true, ""], "이 컴퓨터로 돌아오면 안내를 지운다"); type("https://example.com/"); eq(type("").slice(1), ["", true, ""], "비우면 처음 주소");
+    const w3 = await open([], {set: {sound: true, clock: 0, sim: "https://example.com/ko"}}); w3.js('tab("s")'); eq(w3.main.getElementById("simFar").hidden, false, "다시 열어도 안내가 있다");
+    ok(read("README.md").includes("localhost:3001/ko") && !read("README.md").includes("localhost:3000"), "설명서 주소"); }
 }
 // ── 권한과 약속 ──
 {

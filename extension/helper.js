@@ -267,7 +267,10 @@ const isArmed = k => armed && armed.k === k && clockNow() < armed.until;
 const arm = (k, sec = 4) => { if (isArmed(k)) { armed = null; return true; } armed = { k, until: clockNow() + sec * 1000 }; return false; };
 
 // ── 설정 ────────────────────────────────────────────────────
+// 이 컴퓨터 밖의 주소면 값이 그리로 간다고 한 줄로 알린다
+function simFar() { const to = simAt(set.sim), far = !!to && to.far; $("simFar").hidden = !far; $("simFar").textContent = far ? `보내기를 누르면 값이 ${to.host} 주소로 갑니다` : ""; }
 async function settings() {
+  simFar();
   $("sound").checked = set.sound;
   $("clock").textContent = set.clock ? svsSgn(set.clock) + "초" : "";
   $("clock0").hidden = !set.clock;
@@ -437,7 +440,7 @@ function tick() {
   document.addEventListener("paste", pasteImage);
   $("rep").addEventListener("input", e => { if (e.target.dataset.k) cellOf(e.target.dataset.k).draft = e.target.value; });
   $("rep").addEventListener("keydown", e => { const k = e.target.dataset.k; if (!k || e.isComposing) return; if (e.key === "Enter") { e.preventDefault(); confirmCell(k); } else if (e.key === "Escape") undoCell(k); });
-  $("sim").addEventListener("change", e => { const v = e.target.value.trim(); if (v && !simOk(v)) { e.target.value = set.sim || SIM; return say("이 컴퓨터의 주소만 넣을 수 있습니다 (http://localhost…)"); } set.sim = v; put({ set }); });
+  $("sim").addEventListener("change", e => { const v = e.target.value.trim(); if (v && !simAt(v)) { e.target.value = set.sim || SIM; return say(/\/\/[^/?#]*@/.test(v) ? "비밀번호가 든 주소는 넣을 수 없습니다" : "https:// 나 이 컴퓨터 주소만 넣을 수 있습니다"); } set.sim = v; put({ set }); simFar(); });
   $("sound").addEventListener("change", e => { set.sound = e.target.checked; put({ set }); wake(); draw(); });
   tab("r");
   const tag = location.hash;
