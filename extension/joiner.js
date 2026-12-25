@@ -40,7 +40,8 @@ const cleanLineups = a => (Array.isArray(a) ? a : []).map(luClean).filter((x, i,
 
 const leadersOf = lu => lu.l.filter(Boolean).map(id => byId[id]);
 const ratioOf = lu => { const r = norm(...lu.r.map(v => +v || 0)); return { r, text: [r.inf, r.lan, r.mar].map(v => v.toFixed(0)).join("/") }; };
-// 화면과 채팅용 글이 같이 읽는 답. base = 계산기 주소(siteBase) · null 이면 링크 없이
+// 화면과 채팅용 글이 같이 읽는 답. base = 설정의 계산기 주소(siteBase) — 아래 링크만 쓴다 · 못 쓰는 주소면 null
+// 채팅용 글의 링크는 언제나 공개 주소다: 받는 사람이 열 수 있어야 하고, 설정에 적은 개인 주소가 퍼지면 안 된다
 function solveLineup(lu, base) {
   const { r } = ratioOf(lu), g = +lu.g, J = joinerGuide(lu.l, r, g), link = base ? luUrl(lu, base) : null;
   const sheet = J.sheetRows.map(c => {
@@ -48,5 +49,5 @@ function solveLineup(lu, base) {
     return { g: c.g, label: c.lb, cells: c.j, blank: 4 - c.j.length, mul: J.comboAll(got), un: [...new Set(got.filter(z => !J.scored(z)).map(z => HN(z.h)))], note: c.c ? SHEET_NOTE_KO[c.c] || c.c : "",
       alt: (c.ao || (c.alt || []).map((_, i) => i)).map(a => typeof a === "number" ? c.alt[a].map(id => HN(byId[id])).join("/") : "“" + a + "”") };
   });
-  return { sheet, near: [...new Set(J.near.flatMap(c => c.rs.map(v => v.join("/"))))], pick: J.rec.map(x => x.h.id), mul: J.recV, link, chat: joinerChat(lu.m, leadersOf(lu), r, g, J).concat(link ? ["🔗 " + link] : []).join("\n") };
+  return { sheet, near: [...new Set(J.near.flatMap(c => c.rs.map(v => v.join("/"))))], pick: J.rec.map(x => x.h.id), mul: J.recV, link, chat: joinerChat(lu.m, leadersOf(lu), r, g, J).concat(["🔗 " + luUrl(lu, ADDR.site.first)]).join("\n") };
 }

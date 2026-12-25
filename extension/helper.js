@@ -425,8 +425,8 @@ const DO = {
     const next = lineups[Math.min(i, lineups.length - 1)]; luSel = next ? luKey(next) : null; chatFail = null; saveLu();
   },
   chat: async (v, now, w) => {
-    const { chat: text, link } = answer();
-    try { await w.navigator.clipboard.writeText(text); chatFail = null; say(link ? "채팅용 글을 복사했습니다" : "복사했습니다 — 계산기 주소를 쓸 수 없어 링크는 뺐습니다"); }
+    const text = answer().chat;
+    try { await w.navigator.clipboard.writeText(text); chatFail = null; say("채팅용 글을 복사했습니다"); }
     catch (e) { chatFail = text; say("복사가 막힘 — 위의 글을 직접 복사하세요", 12); }
   },
   clock: (v, now) => { set.clock = st.clock = clockFrom(now); put({ set }); settings(); },
