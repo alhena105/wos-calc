@@ -210,5 +210,6 @@ const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jero
   const code = readdirSync(X).filter(f => /\.(js|html)$/.test(f)).map(read).join("\n");
   ok(!/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|chrome\.scripting|captureVisibleTab|executeScript|playwos|\.(url|title)\b(?!\s*=)/.test(code), "통신 · 화면 읽기 · 주소 읽기 코드가 없다", (code.match(/.{20}\.(url|title)\b(?!\s*=).{20}/) || [])[0]);
   eq(stale(), [], "extension/calc 가 src 와 같다"); ok(!/리포트/.test(read("helper.html") + read("helper.js")), "아직 안 만든 기능의 탭이 없다");
+  ok(!/점검용/.test(read("README.md")), "설명서가 배포하지 않는 확장을 지우라고 하지 않는다");
 }
 console.log(`\n${"=".repeat(62)}\n통과 ${pass} · 실패 ${fails.length}`); if (fails.length) process.exit(1);
