@@ -28,9 +28,19 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{
 .picks{display:grid;gap:7px;grid-template-columns:repeat(var(--c,2),minmax(0,1fr))}.picks .b{line-height:1.3;padding:5px 6px}.picks small{font-weight:400}
 kbd{background:#2a3550;border:1px solid #4b5a7e;border-bottom-width:2px;border-radius:5px;padding:0 6px;font:600 12.5px "Segoe UI",sans-serif;color:#fff}
 textarea{width:100%;height:92px;resize:none;background:#0b101b;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px/1.45 Consolas,monospace;color:#d6e2f8;user-select:text}
-#planRow{margin-top:7px;min-height:28px}#planHint:not(:empty){margin-top:5px}
+#planRow,#linkRow{margin-top:7px;min-height:28px}#planHint:not(:empty),#linkHint:not(:empty){margin-top:5px}
 .d1 .tl li{height:21px;font-size:13px}
 .d2{gap:6px}.d2 .card{padding:5px 11px}.d2 .card h3{margin-bottom:3px}.d2 .card.hero{padding:0;min-height:66px}.d2 .cd .n{font-size:44px}.d2 .cd .n.l{font-size:36px}
 .d3 .tl li{height:17px;font-size:12.5px}.d3 .tl .b{line-height:1.2}.d3 .ord{-webkit-line-clamp:2;padding:3px 9px}.d3 .tl~p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.d3 .foe b{font-size:13px}.d3 .foe{padding:3px 8px}
 .d4 .ord{-webkit-line-clamp:1}
 .card h3{white-space:nowrap}.card h3 .b,.tl .b,.cd .b{flex:none}.tl .sub{white-space:nowrap;flex:none}
+.tabs button.live{color:var(--warn);font-variant-numeric:tabular-nums}
+#joinOut{flex:1;min-height:0;display:flex;flex-direction:column;gap:9px;overflow:hidden}#joinOut>*{flex:none}#linkBox{flex:none}#linkText{height:74px}
+.lus{display:flex;flex-direction:column;gap:5px}#joinOut>.lus.many{flex:0 1 auto;min-height:107px;overflow-y:auto;scrollbar-width:thin}
+.lu{flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding-right:0}.lu.on{border-color:var(--acc);background:var(--acc-bg);padding-right:6px}.lu:hover{border-color:var(--acc)}
+.lu>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:7px;border:0;background:none;padding:5px 9px;text-align:left}.lu.on>button:first-child{padding-right:2px}.lu .pill{flex:none}.lu .b{flex:none}
+.heroes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:5px}.hc{text-align:center;min-width:0;line-height:1.25}.hc span{display:flex;justify-content:center;align-items:center;gap:2px;height:32px;margin-bottom:2px}.hc b{font-size:12.5px;display:block}.hc.or b{font-size:11.5px;font-weight:600}
+.hx{font:600 13px/1 "Segoe UI","Malgun Gothic",sans-serif;width:30px;height:30px;display:grid;place-items:center;border:2px solid;color:#fff}.hc.or .hx{width:21px;height:21px;font-size:11px;border-width:1.5px}
+.hx.i{border-color:#35b89a;background:#12372f;border-radius:50% }.hx.l{border-color:#a07be0;background:#2c2148;border-radius:7px}.hx.m{border-color:#e08a45;background:#45260f;border-radius:50% 50% 7px 7px}.hx.no{border:1px dashed var(--line);color:var(--mut);border-radius:7px}
+.ord.full{display:block;height:68px;overflow-y:auto;white-space:pre-line;scrollbar-width:thin}.lb{margin:3px 0}.nt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.d1 .hc span{height:26px}.d1 .hc .hx{width:24px;height:24px;font-size:12px}.d1 .hc.or .hx{width:19px;height:19px;font-size:10.5px}.d1 .nt{-webkit-line-clamp:1}.d2 .lu>button:first-child{padding:3px 9px}.d3 .heroes{margin-bottom:2px}.d4 .lb{margin:0}#joinOut.d4>.lus.many{min-height:92px}

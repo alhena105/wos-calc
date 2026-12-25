@@ -130,12 +130,13 @@ src/
   gear-engine.js   장비 계산 — 순수 함수만. DOM 접근도 상수 하드코딩도 없다
   svs-engine.js    SvS 계산 — 순수 함수만(격자 · 행군 추정 · 랠리 · 카운터 · 동시 도착 · 저장값 정리). DOM 도 Date.now 도 상수도 없다
   svs-order.js     SvS 이름 · 오더 글(svsOrderLine) — 상태를 인자로 받는다. 사이트와 브라우저 확장이 같이 쓴다
+  share.js         편성 하나의 저장 꼴 정리(luClean · luKey) · 편성 링크(luUrl · luFromQuery) · 조이너 채팅용 글(joinerChat). DOM 을 모른다. 사이트와 브라우저 확장이 같이 쓴다
   render.js        편성 출력 HTML(랠리·수성 render · 솔로 renderSolo) + 프리셋/합계 경고 + 편성 저장·이전 편성(localStorage) + 공유(채팅용 복사 · 편성 링크) + 보유 영웅 풀(localStorage) + 모바일 하단 바 + init IIFE
   svs-render.js    SvS 탭 렌더 — SVG 지도 · 선택 패널 · 트래커 · 카운터 가능 표 · 명단 · 100ms 틱 · 저장(localStorage) · JSON 입출력
   gear-render.js   장비 탭 렌더 + **탭 전환(세 탭 공용 — gearShowTab)** + JSON 입출력 + 닫는 script/body/html 태그
-extension/         브라우저 확장 「WOS 도우미」(카랠) — 폴더째로 로드한다. 권한은 storage 하나 · 게임 페이지 무접촉 · 네트워크 0
-                   calc/ 는 src 의 svs-data · svs-engine · svs-order 사본이다. 직접 고치지 말고 tools/build-extension.mjs 로 다시 만든다
-                   place.js 게임 창 찾기 · 창 자리 / plan.js 가져오기 / rally.js 진행(순수) / helper.js 화면
+extension/         브라우저 확장 「WOS 도우미」(카랠 · 조이너) — 폴더째로 로드한다. 권한은 storage 하나 · 게임 페이지 무접촉 · 네트워크 0
+                   calc/ 는 src 의 svs-data · svs-engine · svs-order · data · engine · share 사본이다. 직접 고치지 말고 tools/build-extension.mjs 로 다시 만든다
+                   place.js 게임 창 찾기 · 창 자리 / plan.js 가져오기 / rally.js 진행(순수) / joiner.js 편성 링크 읽기 · 목록 · 답(순수) / helper.js 화면
 test/
   fixtures.mjs     가이드 카운터표 — 편성 쪽 정답지 (랠리 11점 + 그것을 뒤집은 수비 11점)
   dom.mjs          최소 DOM 스텁 — 브라우저 없이 render.js·gear-render.js 까지 돌려 결과 HTML 을 받는다
@@ -145,7 +146,7 @@ test/
   unit.mjs         편성: 빌드 최신 · 스키마 · 카운터표 무결성 · 랠리/수비 판정 · 렌더 · i18n
   gear-unit.mjs    장비: 청크·마스터리·순서 28스텝·무료 XP·엣지 케이스 골든 픽스처 (정답지가 이 파일 안에 있다)
   svs-unit.mjs     SvS: 격자 · 행군 추정(WoS Guru 맵 10점 — 정답지 SVS_REF 가 이 파일 안에 있다) · 랠리 · 카운터 · 동시 도착 · 저장값 정리 · 렌더 · 틱 · i18n
-  ext-unit.mjs     확장: 여는 시각 · 이어서 집결 · 늦음 · 취소 · 다시 열기 · 가져오기 · 창 자리(기대값은 손계산) + calc/ 가 src 와 같은가
+  ext-unit.mjs     확장: 여는 시각 · 이어서 집결 · 늦음 · 취소 · 다시 열기 · 가져오기 · 창 자리 · 조이너 링크/목록/배율(기대값은 손계산 · 시트 칸은 fixtures-sheet) + 시트 60행이 사이트와 같은 답인가 + calc/ 가 src 와 같은가
   browser.mjs      Playwright 로 랠리·수비 4상태 · 프리셋 · 장비 탭 · SvS 탭(진짜 클릭 → 전투 → 틱 중 클릭) · 딥링크 · 한글 잔존 · pageerror 검사
   fixtures-joiners.mjs  Ton 시트 2026-11-10 조이너 행 60개 — **정답지가 아니라 비교 기준** (BUCKET-ENGINE-PROMPT §5)
   sheet-report.mjs 버킷 조합 Top 1 vs 시트 겹침 · 원인 태그 리포트. **테스트가 아니다**(항상 exit 0)
@@ -162,7 +163,7 @@ tools/sim/         엔진을 안 보고 볼트 공식에서 독립 구현한 시
 ```
 
 **조립 순서가 곧 의존 순서다:
-`part1 → i18n → data → gear-data → svs-data → engine → gear-engine → svs-engine → svs-order → render → svs-render → gear-render`.**
+`part1 → i18n → data → gear-data → svs-data → engine → gear-engine → svs-engine → svs-order → share → render → svs-render → gear-render`.**
 `i18n` 이 앞인 이유 — `engine.js` 도 `gear-data.js` 도 `svs-data.js` 도 최상위에서 `L()` 을 호출한다.
 `gear-render` 가 맨 뒤인 이유 — 닫는 `script`·`body`·`html` 태그를 마지막 파트가 내고, 탭 전환(`gearShowTab`)이 `svsShow()` 를 부르므로 `svs-render` 가 그 앞이어야 한다.
 ※ **주석 안이라도 닫는 script 태그를 문자 그대로 쓰지 말 것.** HTML 파서는 주석을 모르고
@@ -180,7 +181,7 @@ node build.mjs --check   # 산출물이 src 와 일치하는지만 확인 (쓰�
 node test/unit.mjs       # 편성. 빠름. 커밋 전 항상
 node test/gear-unit.mjs  # 장비. 빠름. 커밋 전 항상
 node test/svs-unit.mjs   # SvS 탭. 빠름. 커밋 전 항상
-node tools/build-extension.mjs   # src 의 SvS 계산을 extension/calc/ 로 복사 (--check 는 대조만). svs-data · svs-engine · svs-order 를 고쳤으면 항상
+node tools/build-extension.mjs   # src 의 계산을 extension/calc/ 로 복사 (--check 는 대조만). svs-data · svs-engine · svs-order · data · engine · share 를 고쳤으면 항상
 node test/ext-unit.mjs   # 확장. 빠름. 커밋 전 항상
 node test/browser.mjs    # Playwright 필요. 없으면 실패가 아니라 건너뛴다(exit 0)
 node test/sheet-report.mjs  # 시트 대조 리포트(평균 겹침 + 원인 태그 집계). 실패로 만들지 않는다
@@ -505,6 +506,16 @@ Playwright 는 저장소 의존성이 아니다 — 필요할 때 `npm i -D play
 - 공유 줄은 `#out` **밖**이다 — `#out` 은 계산마다 통째로 갈려서 안에 두면 안내가 날아가고 첫 클릭이 삼켜진다.
 - 검사: `unit.mjs` 「공유」 절(골든 · 시트 60행 × 한·영 스윕 · 링크 왕복 3종(입력칸 · `#out` 글자까지) · 변조 링크 · 링크+저장값 · 주소창 정리) · `browser.mjs` 「공유」 절(진짜 클립보드 · 복사한 링크로 새로 열기 · 첫 클릭 · 자동 복사가 막힌 브라우저 · 390/320px 넘침 · 영어).
   ⚠️ Windows 클립보드는 줄바꿈을 `\r\n` 으로 돌려준다 — 브라우저 검사는 비교 전에 맞춘다.
+
+---
+
+### 계산은 `joinerGuide` 하나다 (2026-12-25 · 확장 조이너 탭)
+
+- 조이너를 고르는 계산(걸린 시트 행 · 계산 추천 · 전체 영웅 · 보유 영웅)은 `render()` 밖 — `src/engine.js` 의 `joinerGuide(ids, r, gcap, own)` 이다. `calc()` 가 부르고 `render(d)` 는 `d.J` 를 읽어 그리기만 한다.
+  옮기기 전후의 사이트를 20,592 입력(결과 HTML · 채팅용 글 · 링크 · 하단 바)과 링크 4,000개로 맞대 보아 차이 0 이었다.
+- 확장의 조이너 탭은 같은 `joinerGuide` · `joinerChat` · `luUrl` 을 `extension/calc/` 사본으로 부른다. **고르는 규칙이나 채팅용 글을 확장에 따로 적지 말 것** — `ext-unit.mjs` 가 시트 60행 × 공성·수성에서 사이트와 같은지 본다.
+- **보유 영웅은 링크에 없고 `#rec` 도 바꾸지 않는다.** 그래서 도우미의 계산 추천은 사이트와 같고, 도우미는 「보유 조이너는 링크에 없어 반영되지 않습니다」라고 적는다.
+- 확장은 못 읽는 링크(끊김 · 모르는 영웅 · 일반공격 …)를 이유와 함께 거절한다. 사이트는 같은 링크를 빈 칸이나 기본값으로 바꿔 연다.
 
 ---
 

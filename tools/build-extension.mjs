@@ -5,7 +5,7 @@ import {readFileSync, writeFileSync, mkdirSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {dirname, join} from "node:path";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), ".."), OUT = join(ROOT, "extension", "calc");
-export const CALC = ["svs-data.js", "svs-engine.js", "svs-order.js"];
+export const CALC = ["svs-data.js", "svs-engine.js", "svs-order.js", "data.js", "engine.js", "share.js"];
 export function stale() {
   return CALC.filter(f => { try { return readFileSync(join(ROOT, "src", f), "utf8") !== readFileSync(join(OUT, f), "utf8"); } catch { return true; } });
 }

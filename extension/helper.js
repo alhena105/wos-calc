@@ -4,7 +4,7 @@ var clockNow = () => Date.now();                  // 시험에서 바꿀 수 있
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 let plan = null, st = svsNewState(), ui = newUi(), set = { sound: true, clock: 0 }, place = {};
-let view = "r", sel = null, pip = null, note = null, armed = null, cueAt = 0, ac = null, down = false;
+let view = "r", sel = null, pip = null, note = null, lineups = [], luSel = null, adding = false, chatFail = null, armed = null, cueAt = 0, ac = null, down = false;
 
 // ── 저장 ────────────────────────────────────────────────────
 const put = o => chrome.storage.local.set(o).catch(() => say("저장하지 못했습니다 — 창을 닫으면 진행 중인 콜이 사라집니다", 15));
@@ -115,19 +115,66 @@ function helperHtml(now) {
   return h + `<div class="grow"></div><div class="row">${undoHtml(now, "grow")}${pop}</div>`;
 }
 
+// ── 조이너 ──────────────────────────────────────────────────
+// 답은 편성이 바뀔 때만 다시 계산한다(그리기는 0.1초마다 돈다)
+let solved = null;
+const curLu = () => lineups.find(x => luKey(x) === luSel) || null;
+function answer() { const lu = curLu(); if (!solved || solved.lu !== lu) solved = lu && { lu, ...solveLineup(lu) }; return solved; }
+const MODE = { rally: ["", "공성"], defender: ["g", "수성"] }, CLS = { infantry: ["i", "보병"], lancer: ["l", "창병"], marksman: ["m", "궁병"] };
+const shape = id => { const [c, n] = CLS[byId[id].cls]; return `<i class="hx ${c}" title="${n}">${n[0]}</i>`; };
+const cellHtml = ids => `<div class="hc${ids.length > 1 ? " or" : ""}"><span>${ids.map(shape).join("")}</span><b>${ids.map(id => esc(HN(byId[id]))).join("/<wbr>")}</b></div>`;
+function sheetHtml(a, lu) {
+  const one = c => `<div class="heroes">${c.cells.map(cellHtml).join("")}${`<div class="hc"><span><i class="hx no">–</i></span><b class="mut">시트 빈칸</b></div>`.repeat(c.blank)}</div>
+    <p class="sm sub">${c.alt.length ? "대안 " + esc(c.alt.join(" · ")) : "시트가 대안을 적지 않았습니다"} · 우리 공식으로 <b>×${c.mul.toFixed(3)}</b>${c.un.length ? ` <span class="warn" title="버킷이 확정되지 않아 배율에 넣지 못합니다">(${esc(c.un.join("·"))} 빼고)</span>` : ""}</p>${c.note ? `<p class="sm mut nt" title="${esc(c.note)}">비고 ${esc(c.note)}</p>` : ""}`;
+  const head = c => `<span class="pill g">Gen ${c.g}</span>`;
+  if (a.sheet.length === 1) return `<section class="card"><h3>📋 시트 조합 ${head(a.sheet[0])}</h3>${one(a.sheet[0])}</section>`;
+  if (a.sheet.length) return `<section class="card"><h3>📋 시트 조합 <span class="pill w">시트가 답을 ${a.sheet.length}개 적음</span></h3>${a.sheet.map(c => `<p class="sm sub lb">${head(c)} ${esc(c.label)}</p>${one(c)}`).join("")}</section>`;
+  const why = lu.l.filter(Boolean).length < 2 ? "리더가 둘 이상이어야 시트에서 행을 찾습니다." : a.near.length ? `같은 리더로는 <b>${a.near.join(" · ")}</b> 행이 있습니다.` : "이 리더 조합은 시트에 없습니다.";
+  return `<section class="card"><h3>📋 시트 조합</h3><p class="sub">이 편성의 시트 행이 없습니다.<br>${why}</p></section>`;
+}
+function joinHtml() {
+  if (!lineups.length) return `<div class="mid"><div class="g">🧩</div><h3>넣어 둔 편성이 없습니다</h3><p>편성 계산기에서 「🔗 링크 복사」를 눌러<br>아래에 붙여넣으세요.</p></div>`;
+  const row = x => { const k = luKey(x), on = k === luSel, [c, m] = MODE[x.m], names = esc(leadersOf(x).map(HN).join(" · ")), g = x.g === "99" ? "세대 전체" : "Gen " + x.g + " 이하";
+    return `<div class="lu${on ? " on" : ""}"><button data-a="lu" data-v="${esc(k)}" aria-pressed="${on}" title="${names} · ${g}"><span class="pill ${c}">${m}</span><span class="grow cut">${names}</span><span class="sm mut">${x.g === "99" ? "전체" : "G" + x.g}</span><b>${ratioOf(x).text}</b></button>${on ? btn("ludel", k, isArmed("lu" + k) ? "한 번 더" : "✕", "xs" + (isArmed("lu" + k) ? " warn" : ""), 'title="이 편성 빼기" aria-label="이 편성 빼기"') : ""}</div>`; };
+  const list = `<div class="lus${lineups.length > 3 ? " many" : ""}">${lineups.map(row).join("")}</div>`, a = answer();
+  if (adding || !a) return list;
+  return list + sheetHtml(a, a.lu) + `<section class="card"><h3>🧮 계산 추천 <span class="pill">×${a.mul.toFixed(3)}</span></h3><div class="heroes">${a.pick.map(id => cellHtml([id])).join("")}</div>
+    <p class="sm sub">시트 조이너 명단에서 공식으로 고른 넷입니다(이 편성의 시트 행은 안 봄). 어느 쪽이 맞는지는 가릴 수 없습니다.</p><p class="sm mut own">🎒 보유 조이너는 링크에 없어 반영되지 않습니다.</p></section>
+    ${chatFail ? `<div class="ord full">${esc(chatFail)}</div>` : ""}<div class="row">${btn("chat", "", "💬 채팅용 복사", "pri grow")}${btn("linkon", "", "＋ 편성 링크 넣기", "grow")}</div>`;
+}
+function linkPreview() {
+  const text = $("linkText").value, r = text ? readLink(text) : null;
+  $("linkTag").hidden = !r; $("linkTag").className = "pill " + (r && r.ok ? "g" : "r"); $("linkTag").textContent = r && r.ok ? "읽었습니다" : "못 읽었습니다";
+  $("linkMsg").textContent = r ? (r.ok ? `${MODE[r.lu.m][1]} · ${leadersOf(r.lu).map(HN).join(" · ")} · ${ratioOf(r.lu).text}` : r.err) : "";
+  $("linkHint").textContent = r && !r.ok ? r.hint : ""; $("linkAdd").disabled = !(r && r.ok);
+}
+function linkAdd() {
+  const r = readLink($("linkText").value);
+  if (!r.ok) return linkPreview();
+  const x = addLineup(lineups, r.lu);
+  lineups = x.list; luSel = x.key; chatFail = null; linkMode(false); saveLu();
+  say(x.old ? "이미 있던 편성입니다 — 그 편성을 보여 줍니다" : "편성을 넣었습니다");
+}
+function linkMode(on) { adding = on; $("linkText").value = ""; linkPreview(); draw(); if (on) $("linkText").focus(); }
+const saveLu = () => put({ lineups, luSel });
+
 // ── 그리기 ──────────────────────────────────────────────────
-const shown = new WeakMap();
+const shown = new WeakMap(), tall = new WeakMap();
 function paint(root, make, now) {
   NUM = {};
   const html = make(now);
   if (shown.get(root) !== html) {
     if (down) return;                              // 누르는 중이면 손을 뗀 뒤에 다시 그린다
     const a = root.ownerDocument.activeElement, key = a && root.contains(a) && a.dataset.a ? [a.dataset.a, a.dataset.v] : null;
+    const list = root.querySelector(".lus"), top = list ? list.scrollTop : 0;
     root.innerHTML = html; shown.set(root, html);
     for (const e of root.querySelectorAll("[data-c]")) e.style.setProperty("--c", e.dataset.c);
     if (root.id) fitIn(root);
+    const on = root.querySelector(".lu.on");       // 편성이 많으면 목록만 굴러간다 — 보던 자리와 고른 편성을 지킨다
+    if (on) { on.parentNode.scrollTop = top; on.scrollIntoView({ block: "nearest" }); }
     if (key) { const e = [...root.querySelectorAll("[data-a]")].find(e => e.dataset.a === key[0] && e.dataset.v === key[1]); if (e) e.focus({ preventScroll: true }); }
   }
+  if (root.id && tall.get(root) !== root.clientHeight) fitIn(root);   // 아래 안내가 두 줄이 되면 자리가 줄어든다
   for (const e of root.querySelectorAll("[data-n]")) if (e.textContent !== NUM[e.dataset.n]) e.textContent = NUM[e.dataset.n];
 }
 // 한 화면에 다 들어갈 때까지 한 단계씩 촘촘하게 — 리더 · 콜이 많거나 이름이 길 때만 걸린다
@@ -135,18 +182,26 @@ function fitIn(root) {
   const D = ["d1", "d2", "d3", "d4"];
   root.classList.remove(...D);
   for (const c of D) if (root.scrollHeight > root.clientHeight) root.classList.add(c);
+  tall.set(root, root.clientHeight);
 }
 function draw() {
   const now = clockNow();
   if (view === "r") paint($("rally"), helperHtml, now);
+  if (view === "j") { $("linkBox").hidden = !adding && lineups.length > 0; $("linkOff").hidden = !lineups.length; paint($("joinOut"), joinHtml, now); }
   if (pip) paint(pip.document.body, pipHtml, now);
-  const on = note && now < note.until, text = on ? note.text : view === "r" ? "조 · 행군은 플래너에서 고칩니다" : "WOS 도우미 " + chrome.runtime.getManifest().version;
+  // 다른 탭을 보는 동안에도 카랠이 돌고 있으면 탭 이름에 남은 초를 적는다
+  const hero = view === "r" ? null : heroOf(queueOf(st, now)), rt = view !== "r" && ui.asks.length ? "카랠 · 고르세요" : hero ? "카랠 · " + left(hero.wait) : "카랠";
+  if ($("tabR").textContent !== rt) $("tabR").textContent = rt;
+  $("tabR").classList.toggle("live", rt !== "카랠");
+  const on = note && now < note.until, text = on ? note.text : view === "r" ? "조 · 행군은 플래너에서 고칩니다" : view === "j" ? (lineups.length ? `넣어 둔 편성 ${lineups.length}개` : "") : "WOS 도우미 " + chrome.runtime.getManifest().version;
   if ($("note").textContent !== text) $("note").textContent = text;
   $("note").classList.toggle("warn", !!on);
+  const a = view === "j" ? answer() : null, href = view === "j" ? (a ? a.link : SITE) : SITE + "?tab=svs";
+  if ($("foot").getAttribute("href") !== href) { $("foot").href = href; $("foot").textContent = view === "j" ? "편성 계산기 열기 ↗" : "플래너 열기 ↗"; }
 }
 function tab(v) {
-  view = v; $("rally").hidden = v !== "r"; $("settings").hidden = v !== "s";
-  $("tabR").classList.toggle("on", v === "r"); $("tabS").classList.toggle("on", v === "s");
+  view = v;
+  for (const [k, t, m] of [["r", "tabR", "rally"], ["j", "tabJ", "join"], ["s", "tabS", "settings"]]) { $(m).hidden = v !== k; $(t).classList.toggle("on", v === k); }
   if (v === "s") settings();
   draw();
 }
@@ -258,6 +313,17 @@ const DO = {
   unopen: (v, now) => { const [cid, id] = v.split("|"); unOpen(st, cid, id, now); },
   push: v => { const [cid, d] = v.split("|"); svsCallNudge(st, +d, cid); },
   copy: (v, now, w) => { copy(v, w); },
+  lu: v => { luSel = v; chatFail = null; adding = false; saveLu(); }, linkon: () => linkMode(true), linkoff: () => linkMode(false), linkadd: () => linkAdd(),
+  ludel: v => {
+    if (!arm("lu" + v)) return;
+    const i = lineups.findIndex(x => luKey(x) === v); lineups = lineups.filter(x => luKey(x) !== v);
+    const next = lineups[Math.min(i, lineups.length - 1)]; luSel = next ? luKey(next) : null; chatFail = null; saveLu();
+  },
+  chat: async (v, now, w) => {
+    const text = answer().chat;
+    try { await w.navigator.clipboard.writeText(text); chatFail = null; say("채팅용 글을 복사했습니다"); }
+    catch (e) { chatFail = text; say("복사가 막힘 — 위의 글을 직접 복사하세요", 12); }
+  },
   clock: (v, now) => { set.clock = st.clock = clockFrom(now); put({ set }); settings(); },
   clock0: () => { set.clock = st.clock = 0; put({ set }); settings(); },
 };
@@ -289,12 +355,13 @@ function tick() {
   draw();
 }
 (async () => {
-  const s = await chrome.storage.local.get(["plan", "live", "set", "place"]);
+  const s = await chrome.storage.local.get(["plan", "live", "set", "place", "lineups", "luSel"]);
   if (s.plan && readPlan(JSON.stringify(s.plan)).ok) plan = s.plan;
   set = { ...set, ...s.set }; place = s.place || {};
+  lineups = cleanLineups(s.lineups); luSel = lineups.some(x => luKey(x) === s.luSel) ? s.luSel : lineups.length ? luKey(lineups[0]) : null;
   rebuild(plan ? s.live : null);
   listen(document);
-  $("planText").addEventListener("input", preview);
+  $("planText").addEventListener("input", preview); $("linkText").addEventListener("input", linkPreview);
   $("sound").addEventListener("change", e => { set.sound = e.target.checked; put({ set }); wake(); draw(); });
   tab("r");
   if (location.hash === "#nogame") { say(NOGAME, 12); history.replaceState(null, "", location.pathname); }

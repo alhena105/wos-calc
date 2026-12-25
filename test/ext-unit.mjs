@@ -6,6 +6,8 @@ import {fileURLToPath} from "node:url";
 import {dirname, join} from "node:path";
 import vm from "node:vm";
 import {stale} from "../tools/build-extension.mjs";
+import {boot} from "./dom.mjs";
+import {SHEET_RAW, SHEET_TOKENS} from "./fixtures-sheet.mjs";
 
 const X = join(dirname(fileURLToPath(import.meta.url)), "..", "extension");
 const read = f => readFileSync(join(X, f), "utf8");
@@ -13,9 +15,9 @@ let pass = 0; const fails = [];
 const ok = (c, name, got) => { if (c) pass++; else { fails.push(name); console.log("❌ " + name + (got === undefined ? "" : " — " + JSON.stringify(got))); } };
 const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, a);
 
-const ctx = vm.createContext({console});
-const FILES = ["shim.js", "calc/svs-data.js", "calc/svs-engine.js", "calc/svs-order.js", "place.js", "plan.js", "rally.js"];
-vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf};", ctx);
+const ctx = vm.createContext({console, URLSearchParams});
+const FILES = ["shim.js", "calc/svs-data.js", "calc/svs-engine.js", "calc/svs-order.js", "calc/data.js", "calc/engine.js", "calc/share.js", "place.js", "plan.js", "rally.js", "joiner.js"];
+vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId};", ctx);
 const E = ctx.E;
 
 // 지어낸 배치 — 상대 A 55초 → 1조(43 · 39 · 48) · 상대 B 52초 → 2조(41 · 36) · 상대 C 38초 → 없음 · 간격 2 · 연집 1
@@ -153,11 +155,60 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   eq(await run([app(1), nor(2)], 1, null), [1, null].map((v, i) => i ? undefined : v), "단축키 — 앱 창을 찾는다"); eq(await run([app(1), app(3)], 3, 1), [1, 1], "버튼 — 누른 창"); eq(await run([app(1), app(3)], 3, null, 1), [1, 1], "앱 창이 둘이면 전에 버튼을 누른 창");
   eq(await run([app(1), nor(2)], 1, null, 2), [1, 2], "앱 창이 있으면 보통 창보다 먼저"); eq(await run([nor(2)], null, null, 2), [2, 2], "앱 창이 없으면 버튼을 누른 보통 창"); eq(await run([nor(2)], null, null), [null, undefined], "모르면 모른다고 한다");
 }
+// ── 조이너: 링크 읽기 ──
+const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jeronimo,mia,bradley&w=10,10,10&r=48,4,48&g=8";
+{
+  const r = E.readLink(LINK);
+  eq([r.ok, r.lu.m, r.lu.l, r.lu.r, r.lu.g], [true, "rally", ["jeronimo", "mia", "bradley"], ["48", "4", "48"], "8"], "사이트 링크를 읽는다");
+  for (const [name, text] of [["앞뒤 빈칸 · 줄바꿈", "\n " + LINK + " \n"], ["채팅용 글을 통째로", "⚔️ 공성 · 제로니모 / 미야 / 브레들리 · 병비 48/4/48 · Gen 8 이하\n📋 시트 조합(원문): …\n🔗 " + LINK], ["쉼표가 %2C", LINK.replace(/,/g, "%2C")], ["&amp;", LINK.replace(/&/g, "&amp;")], ["뒤에 #", LINK + "#out"], ["내 컴퓨터의 사본", LINK.replace(S0, "file:///C:/x/index.html")], ["영어 화면 주소", LINK.replace("?", "?lang=en&")]])
+    eq((E.readLink(text).lu || {}).l, ["jeronimo", "mia", "bradley"], "읽는 글 — " + name);
+  const d = E.readLink(S0 + "?m=defender&l=gatot,,bradley&w=10,5,10&r=60,40,&e=50,20,30&g=99&sk=1").lu;
+  eq([d.m, d.l, d.r, d.e, d.g, d.sk], ["defender", ["gatot", "", "bradley"], ["60", "40", ""], ["50", "20", "30"], "99", 1], "수성 · 빈 리더 칸 · 빈 병비 칸 · 상대 병비");
+  for (const [name, text, re] of [["빈 글", "", /글이 없습니다/], ["빈칸만", " \n ", /글이 없습니다/], ["아무 글", "48/4/48 조이너 뭐가 좋아요?", /편성 링크가 아닙니다/], ["다른 사이트", "https://example.com/?a=1", /편성 링크가 아닙니다/], ["계산기 주소만", S0, /편성이 들어 있지 않/], ["플래너 주소", S0 + "?tab=svs", /플래너 주소/], ["플래너 글", JSON.stringify(PLAN), /플래너 글/],
+    ["영웅에서 끊김", LINK.slice(0, LINK.indexOf(",bradley")), /끊겼/], ["병비에서 끊김", LINK.slice(0, LINK.indexOf(",48&g")), /끊겼/], ["세대가 없음", LINK.replace("&g=8", ""), /끊겼/], ["병비 칸이 모자람", LINK.replace("48,4,48", "48,4"), /깨졌/], ["병비가 글자", LINK.replace("48,4,48", "a,4,48"), /병비를 읽을 수/], ["병비가 음수", LINK.replace("48,4,48", "-5,50,55"), /병비를 읽을 수/], ["병비가 전부 0", LINK.replace("48,4,48", "0,0,0"), /병비를 읽을 수/],
+    ["모르는 영웅", LINK.replace("mia", "newhero"), /모르는 영웅.*newhero/], ["칸이 바뀐 영웅", LINK.replace("jeronimo,mia", "mia,jeronimo"), /미야 — 다른 병종/], ["리더 없음", LINK.replace("jeronimo,mia,bradley", ",,"), /리더가 없는/], ["모르는 세대", LINK.replace("g=8", "g=77"), /모르는 세대/], ["세대가 글자", LINK.replace("g=8", "g=x"), /모르는 세대/], ["모르는 모드", LINK.replace("rally", "arena"), /모르는 모드/], ["일반공격", LINK.replace("rally", "solo") + "&b=600&fc=0", /일반공격/], ["링크 둘", LINK + "\n" + LINK.replace("g=8", "g=7"), /링크가 2개/]]) {
+    const x = E.readLink(text); ok(!x.ok && re.test(x.err) && /넣어 둔 편성은 그대로/.test(x.hint), "못 읽는 링크 — " + name, x); }
+}
+// ── 조이너: 목록 ──
+{
+  const at = q => E.readLink(LINK.replace("g=8", "g=" + q)).lu, a = E.addLineup([], at(8)), b = E.addLineup(a.list, at(7));
+  eq([b.list.map(x => x.g), b.old, b.key === E.luKey(at(7))], [["8", "7"], false, true], "새 편성은 맨 뒤에");
+  const c = E.addLineup(b.list, E.readLink(LINK.replace("w=10,10,10", "w=10,5,10")).lu); eq([c.list.map(x => x.g), c.old, c.list[0].w], [["8", "7"], true, ["10", "5", "10"]], "같은 편성은 늘지 않고 그 자리에서 바뀐다");
+  eq(E.cleanLineups(JSON.parse(JSON.stringify(b.list))), b.list, "저장했다 읽어도 같다"); eq([E.cleanLineups(null), E.cleanLineups([1, null, {}, b.list[0], b.list[0]]).length], [[], 1], "깨진 기록 · 겹친 기록은 버린다");
+}
+// ── 조이너: 배율 손계산 ──
+{ // 제로니모 A.15 B.25 E.25 · 미야 G · D 40%×50% = .20 · 브레들리 A.15 B.25, 병비 48/4/48 → A 1.30 · D 1.20 · F 1.00
+  // 노라 = 보+궁 피해량 15% + 받는 피해 15%. 딜 지분 (48×.1+48)/(48×.1+4+48) = 52.8/56.8 · 병력 지분 .96
+  const A = .15 * 52.8 / 56.8, D = .15 * .96, want = (1.3 + 3 * A) / 1.3 * (1.2 + 3 * D) / 1.2 * 1.25;   // 노라 셋 + 헨드릭(적 방어↓ 25% · 빈 버킷)
+  const x = E.solveLineup(E.readLink(LINK).lu); eq([x.sheet.length, x.sheet[0].cells, x.sheet[0].mul.toFixed(3)], [1, [["norah"], ["norah"], ["norah"], ["hendrik"]], want.toFixed(3)], "G8 시트 조합 노라×3 · 헨드릭 = 손계산 " + want.toFixed(3));
+  // 60/40/0 제로니모 · 미야 · 브레들리에 패트릭(체력) · 헨드릭(적 방어↓): 둘 다 빈 버킷 25% → 고른 넷은 1.25² 이상
+  const y = E.solveLineup(E.readLink(LINK.replace("48,4,48", "60,40,0")).lu); ok(!y.sheet.length && /48\/4\/48/.test(y.near.join()) && y.mul >= 1.5625, "시트에 없는 병비는 없다고 하고 있는 병비를 알린다", [y.near, y.mul]);
+  const z = E.solveLineup(E.readLink(LINK.replace("jeronimo,mia,bradley", "hank,fred,ligeia").replace("g=8", "g=99")).lu); eq([z.sheet, z.near, z.pick.length], [[], [], 4], "시트에 없는 리더 — 행을 지어내지 않는다"); ok(/시트: 이 편성의 행 없음\n/.test(z.chat), "채팅용 글도 행 없음", z.chat);
+}
+// ── 조이너: 시트 원문(data.xlsx 에서 뽑은 정답지) 60행 · 사이트와 같은 답 ──
+{
+  const site = boot("ko", {URL});
+  const comps = site.js("JSON.stringify(SHEET_COMPS.map(c=>({g:c.g,lb:c.lb,l:c.l,rs:c.rs})))"); let n = 0, miss = [], diff = [];
+  JSON.parse(comps).forEach((c, i) => {
+    const src = SHEET_RAW[i], want = src.j.map(t => SHEET_TOKENS[t]), l = c.l.map(a => a[0] || "");
+    for (const m of ["rally", "defender"]) {
+      const lu = E.readLink(`${S0}?m=${m}&l=${l}&w=10,10,10&r=${c.rs[0]}&g=${c.g}`).lu, x = E.solveLineup(lu); n++;
+      if (!x.sheet.some(s => JSON.stringify(s.cells) === JSON.stringify(want))) miss.push([src.lb, want, x.sheet.map(s => s.cells)]);
+      const h = site.mode(m).leaders(...l).gcap(c.g).mine(c.rs[0]).render(); site.js("location.href=" + JSON.stringify(S0));
+      const rec = h.slice(h.indexOf('id="rec"')), pic = [...rec.slice(0, rec.indexOf("</b></p>")).matchAll(/heroes\/(\w+)\.webp/g)].map(q => q[1]), mul = rec.match(/전투 배율 ×([\d.]+)/)[1];
+      if (JSON.stringify([pic, mul, site.js("shareChat()")]) !== JSON.stringify([x.pick, x.mul.toFixed(3), x.chat])) diff.push([src.lb, m]);
+    }
+  });
+  eq([n, miss.length, diff.length], [120, 0, 0], "시트 60행 × 공성 · 수성 — 시트 칸은 원본 시트와, 추천 · 배율 · 채팅용 글은 사이트와 같다"); if (miss.length || diff.length) console.log(JSON.stringify(miss.slice(0, 3)), diff.slice(0, 5));
+  // 보유 조이너 — 링크에 없고, 사이트에서도 기본 계산 추천은 안 바꾼다. 채팅용 글에 🎒 줄만 더 붙는다
+  site.mode("rally").leaders("jeronimo", "mia", "bradley").gcap(8).mine([48, 4, 48]).render(); const a = site.js("shareChat()"); site.js('OWN=["jessie","patrick"]'); site.render(); const b = site.js("shareChat()");
+  eq([b.split("\n").filter(t => !a.includes(t)).length, /^🎒/.test(b.split("\n").find(t => !a.includes(t))), a === E.solveLineup(E.readLink(LINK).lu).chat], [1, true, true], "보유 조이너는 🎒 줄 하나만 더한다 — 도우미 글은 보유를 안 담은 사이트와 같다");
+}
 // ── 권한과 약속 ──
 {
   const m = JSON.parse(read("manifest.json")); eq(m.permissions, ["storage"], "권한은 storage 하나"); ok(!["host_permissions", "optional_permissions", "optional_host_permissions", "content_scripts", "web_accessible_resources", "externally_connectable"].some(k => k in m), "사이트 권한 · 넣는 코드 없음"); ok(/connect-src 'none'/.test(m.content_security_policy.extension_pages), "통신 막음");
   const code = readdirSync(X).filter(f => /\.(js|html)$/.test(f)).map(read).join("\n");
   ok(!/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|chrome\.scripting|captureVisibleTab|executeScript|playwos|\.(url|title)\b(?!\s*=)/.test(code), "통신 · 화면 읽기 · 주소 읽기 코드가 없다", (code.match(/.{20}\.(url|title)\b(?!\s*=).{20}/) || [])[0]);
-  eq(stale(), [], "extension/calc 가 src 와 같다"); ok(!/조이너|리포트/.test(read("helper.html") + read("helper.js")), "아직 안 만든 기능의 탭이 없다");
+  eq(stale(), [], "extension/calc 가 src 와 같다"); ok(!/리포트/.test(read("helper.html") + read("helper.js")), "아직 안 만든 기능의 탭이 없다");
 }
 console.log(`\n${"=".repeat(62)}\n통과 ${pass} · 실패 ${fails.length}`); if (fails.length) process.exit(1);
