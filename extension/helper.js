@@ -308,7 +308,7 @@ const DO = {
   foe: (v, now, w) => after(tapFoe(st, ui, v, now), w),
   pick: (v, now, w) => { const [rid, gid] = v.split("|"); after(assign(st, ui, rid, gid, now), w); },
   late: (v, now, w) => { const [rid, mode] = v.split("|"), cl = goLate(st, ui, rid, mode, now); if (cl) after({ cl }, w); else say("그 사이 시간이 지났습니다 — 다시 고르세요"); },
-  undo: (v, now) => { const cl = foeCall(st, v); if (cl && openedOf(st, cl, now) && !arm("undo" + v)) return; cancelFoe(st, ui, v); },
+  undo: (v, now) => { const cl = foeCall(st, v); if (cl && openedOf(st, cl, now) && !arm("undo" + v)) return; cancelFoe(st, ui, v, now); },
   open: (v, now) => { const [cid, id] = v.split("|"); markOpen(st, cid, id, now); },
   unopen: (v, now) => { const [cid, id] = v.split("|"); unOpen(st, cid, id, now); },
   push: v => { const [cid, d] = v.split("|"); svsCallNudge(st, +d, cid); },

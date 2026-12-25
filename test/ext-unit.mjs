@@ -81,6 +81,56 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   eq(q(s, 2).filter(x => /[45]/.test(x[0])), [["우리 5", 16], ["우리 4", 22]], "2조는 연집 맨 뒤인 A(355) 뒤를 겨눈다");
   E.cancelFoe(s.st, s.ui, a.rid); eq(q(s, 3), [["우리 5", 15], ["우리 4", 21]], "A 를 취소하면 B 기준으로 다시 맞춘다"); eq(s.st.calls.length, 1, "1조 콜은 사라진다");
 }
+// ── 취소하는 순서 ──
+// 도착: A 0초 → 355 · B 4초 → 356 · C 6초 → 344(38초) / 행군을 바꾼 C(51초) 6초 → 357. 콜 자리 = 상대 도착 + 간격 2
+{ // C 는 조가 없다. 0초에 C 를 누르고 5초에 B(→2조, 5+352=357 도착), 6초에 C 를 2조에 맡기면 2조 콜 하나가 둘 다 받는다
+  const setup = () => { const s = fresh(), c = E.tapFoe(s.st, s.ui, "c3", at(0)), b = E.tapFoe(s.st, s.ui, "c2", at(5)), r = E.assign(s.st, s.ui, c.rid, "g2", at(6)); ok(!!r.has && !s.ui.asks.length, "2조 콜이 C 도 받는다"); return {s, c, b}; };
+  for (const re of [false, true]) { let {s, c, b} = setup(); if (re) s = reopen(s);
+    E.cancelFoe(s.st, s.ui, b.rid, at(7)); if (re) s = reopen(s);
+    eq([s.ui.asks, s.st.calls.length], [[{rid: c.rid, gid: null, why: "none"}], 0], "B 를 취소하면 C 는 다시 조 없음" + (re ? " (닫았다 열어도)" : ""));
+    // C 는 0초부터 센다: 338 도착 → 340 · 341, 1조(43 · 39 · 48)는 340−343=−3 → 7초엔 늦다. 못 맞춤의 늦춤 = 7+3−min(−3, 341−339=2, 342−348=−6) = 16
+    eq(E.assign(s.st, s.ui, c.rid, "g1", at(7)).ask, "late", "C 의 시간은 처음 누른 0초부터"); eq(E.lateOf(s.st, s.ui.asks[0], at(7)).delay, 16, "늦춤 16초"); }
+  { const {s, c, b} = setup(); // 2조 콜은 357+2=359 → 우리 5 가 359−341=18초. 18초에 열고 B 를 취소
+    E.markOpen(s.st, s.st.calls[0].cid, "c8", at(18)); E.cancelFoe(s.st, s.ui, b.rid, at(19));
+    eq([s.ui.asks.map(a => a.rid), s.st.rallies.filter(r => r.side === "us").map(r => [r.name, (r.t0 - T) / 1000])], [[c.rid], [["우리 5", 18]]], "이미 연 우리 5 는 남고 C 는 다시 조 없음"); }
+  { const {s, c, b} = setup(); E.cancelFoe(s.st, s.ui, c.rid, at(7)); eq([s.st.calls.length, s.ui.asks.length, q(s, 7)], [1, 0, [["우리 5", 18], ["우리 4", 24]]], "같이 받던 C 를 취소하면 B 의 콜은 그대로");
+    E.cancelFoe(s.st, s.ui, b.rid, at(8)); eq([s.st.calls.length, s.ui.asks.length], [0, 0], "그다음 B 도 취소하면 빈 상태"); }
+  { const {s, b} = setup(); E.cancelFoe(s.st, s.ui, b.rid, at(340)); eq(s.ui.asks.length, 0, "이미 닿은 C 는 다시 묻지 않는다"); }
+  { const s = fresh(), c = E.tapFoe(s.st, s.ui, "c3", at(0)); E.assign(s.st, s.ui, c.rid, "g9", at(0)); const b = E.tapFoe(s.st, s.ui, "c1", at(1)); E.cancelFoe(s.st, s.ui, b.rid, at(2)); eq(s.ui.asks.length, 1, "고르던 C 는 한 번만 묻는다"); }
+}
+{ // A → 1조 357. B 4초 → 356 → 1조 · 2조 모두 358(2조 우리 5 는 17초). B 를 취소하면 1조는 언제나 357 = 11 · 14 · 19 여야 한다
+  const one = [["우리 3", 11], ["우리 1", 14], ["우리 2", 19]], only = (s, t) => E.queueOf(s.st, at(t)).filter(x => x.cid === "A").map(x => [x.name, (x.start - T) / 1000]);
+  const setup = () => { const s = fresh(), a = E.tapFoe(s.st, s.ui, "c1", at(0)), b = E.tapFoe(s.st, s.ui, "c2", at(4)); return {s, a, b}; };
+  for (const [name, open, re] of [["열기 전", 0, 0], ["2조가 연 뒤", 1, 0], ["2조 둘이 연 뒤", 2, 0], ["2조가 연 뒤 닫았다 열고", 1, 1]]) {
+    let {s, b} = setup(); if (re) s = reopen(s);
+    if (open) E.markOpen(s.st, "B", "c8", at(8)); if (open > 1) E.markOpen(s.st, "B", "c7", at(8)); if (re) s = reopen(s);
+    E.cancelFoe(s.st, s.ui, b.rid, at(9)); eq(only(s, 9), one, "B 취소 — " + name + ": 1조는 11 · 14 · 19");
+    eq(s.st.rallies.filter(r => r.side === "us").length, open, "이미 연 리더는 남는다 — " + name);
+  }
+  { const {s, b} = setup(); E.svsCallNudge(s.st, 1, "A"); E.markOpen(s.st, "B", "c8", at(8)); E.cancelFoe(s.st, s.ui, b.rid, at(9)); eq(only(s, 9), one.map(([n, t]) => [n, t + 1]), "밀린 뒤에 누른 +1초는 남는다: 12 · 15 · 20"); }
+  { const s = fresh(); E.tapFoe(s.st, s.ui, "c1", at(0)); E.svsCallNudge(s.st, 1, "A"); const b = E.tapFoe(s.st, s.ui, "c2", at(4)); E.cancelFoe(s.st, s.ui, b.rid, at(5)); eq(only(s, 5), one.map(([n, t]) => [n, t + 1]), "B 를 누르기 전에 누른 +1초도 남는다"); }
+  { const {s, b} = setup(); E.markOpen(s.st, "A", "c6", at(8)); E.cancelFoe(s.st, s.ui, b.rid, at(9)); eq(only(s, 9), [["우리 1", 15], ["우리 2", 20]], "1조가 이미 열었으면 그 콜은 358 그대로"); }
+  { const {s, a, b} = setup(); E.markOpen(s.st, "B", "c8", at(8)); E.cancelFoe(s.st, s.ui, a.rid, at(9)); eq(q(s, 9), [["우리 4", 23]], "A 취소 — B 의 콜은 그대로 358");
+    E.cancelFoe(s.st, s.ui, b.rid, at(10)); eq([s.st.calls.length, s.ui.asks.length, s.st.rallies.map(r => r.name)], [0, 0, ["우리 5"]], "A 다음 B — 연 리더만 남는다"); }
+  { const {s, a, b} = setup(); E.markOpen(s.st, "B", "c8", at(8)); E.cancelFoe(s.st, s.ui, b.rid, at(9)); E.cancelFoe(s.st, s.ui, a.rid, at(10)); eq([s.st.calls.length, s.ui.asks.length, s.st.rallies.map(r => r.name)], [0, 0, ["우리 5"]], "B 다음 A — 연 리더만 남는다"); }
+}
+{ // 상대 셋: A 355 → 1조 357 · B 356 → 1조 · 2조 358 · C 6초(51초 행군, 조 없음) 357 → 두 조 모두 359. 거꾸로 취소하면 358 → 357
+  const p = JSON.parse(JSON.stringify(PLAN)); p.cities[2].march = 51; const land = s => s.st.calls.map(c => [c.cid, (c.land - T) / 1000]);
+  const re = s => E.makeState(p, JSON.parse(JSON.stringify(E.liveOf(s.st, s.ui))), 0);
+  for (const again of [0, 1]) { let s = fresh(p); const a = E.tapFoe(s.st, s.ui, "c1", at(0)), b = E.tapFoe(s.st, s.ui, "c2", at(4)), c = E.tapFoe(s.st, s.ui, "c3", at(6)), tag = again ? " (사이마다 닫았다 열기)" : "";
+    if (again) s = re(s); eq(land(s), [["A", 359], ["B", 359]], "셋째 뒤로 359" + tag);
+    E.cancelFoe(s.st, s.ui, c.rid, at(7)); if (again) s = re(s); eq(land(s), [["A", 358], ["B", 358]], "C 취소 → 358" + tag);
+    E.markOpen(s.st, "B", "c8", at(8)); if (again) s = re(s); E.cancelFoe(s.st, s.ui, b.rid, at(9)); if (again) s = re(s); eq(land(s), [["A", 357]], "이어서 B 취소(2조가 연 뒤) → 357" + tag);
+    E.cancelFoe(s.st, s.ui, a.rid, at(10)); eq(s.st.calls.length, 0, "A 까지 취소" + tag); }
+  { const s = fresh(p); E.tapFoe(s.st, s.ui, "c1", at(0)); const b = E.tapFoe(s.st, s.ui, "c2", at(4)), c = E.tapFoe(s.st, s.ui, "c3", at(6));
+    E.cancelFoe(s.st, s.ui, b.rid, at(7)); eq(land(s), [["A", 359]], "가운데 B 를 먼저 취소하면 C 뒤 359 그대로"); E.cancelFoe(s.st, s.ui, c.rid, at(8)); eq(land(s), [["A", 357]], "그다음 C → 357"); }
+}
+{ // 다른 조가 A 를 겨눠 이미 열었어도 1조는 제자리로. D 38초 행군 0초 → 338, A 1초 → 356 · 둘 다 연집 맨 뒤 A 뒤 358. B 6초 → 358 → 1조 360
+  const p = JSON.parse(JSON.stringify(PLAN)); p.cities[2].grp = "g2"; p.cities[1].march = 52;
+  const s = fresh(p); E.tapFoe(s.st, s.ui, "c1", at(1)); const d = E.tapFoe(s.st, s.ui, "c3", at(2)); ok(d.cl && s.st.calls.every(c => (c.land - T) / 1000 === 358), "두 조 모두 358", s.st.calls);
+  E.markOpen(s.st, d.cl.cid, "c8", at(17)); s.st.cities.find(c => c.id === "c2").march = 41; const b = E.tapFoe(s.st, s.ui, "c2", at(17)); // 17+341=358
+  eq((s.st.calls[0].land - T) / 1000, 360, "1조만 B 뒤 360"); E.cancelFoe(s.st, s.ui, b.rid, at(18)); eq((s.st.calls[0].land - T) / 1000, 358, "취소하면 원래 358");
+}
 // ── 이어 둔 조가 없음 · 이미 늦음 ──
 { // C 도착 338. 2조 340 · 341 → 340−341=−1 · 341−336=5. 3초 여유까지 4초 늦추면 3 · 9
   const s = fresh(), r = E.tapFoe(s.st, s.ui, "c3", at(0));
@@ -210,6 +260,6 @@ const S0 = "https://alhena105.github.io/wos-calc/", LINK = S0 + "?m=rally&l=jero
   const code = readdirSync(X).filter(f => /\.(js|html)$/.test(f)).map(read).join("\n");
   ok(!/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|chrome\.scripting|captureVisibleTab|executeScript|playwos|\.(url|title)\b(?!\s*=)/.test(code), "통신 · 화면 읽기 · 주소 읽기 코드가 없다", (code.match(/.{20}\.(url|title)\b(?!\s*=).{20}/) || [])[0]);
   eq(stale(), [], "extension/calc 가 src 와 같다"); ok(!/리포트/.test(read("helper.html") + read("helper.js")), "아직 안 만든 기능의 탭이 없다");
-  ok(!/점검용/.test(read("README.md")), "설명서가 배포하지 않는 확장을 지우라고 하지 않는다");
+  ok(!/점검용/.test(read("README.md") + read("helper.html")), "설명서와 화면이 배포하지 않는 확장을 지우라고 하지 않는다");
 }
 console.log(`\n${"=".repeat(62)}\n통과 ${pass} · 실패 ${fails.length}`); if (fails.length) process.exit(1);
