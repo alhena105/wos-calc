@@ -19,7 +19,7 @@ const eq = (a, b, name) => ok(JSON.stringify(a) === JSON.stringify(b), name, a);
 
 const ctx = vm.createContext({console, URLSearchParams});
 const FILES = ["shim.js", "calc/svs-data.js", "calc/svs-engine.js", "calc/svs-order.js", "calc/data.js", "calc/engine.js", "calc/share.js", "place.js", "plan.js", "rally.js", "joiner.js", "report.js"];
-vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,questionOf,answerOwn,freeOwn,busyOf,leftOut,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId,rpFindTable,rpSpot,rpTroopSpot,rpNum,rpCount,rpJudge,rpOrderOk,RP_ROWS,RP_MIN_PITCH};", ctx);
+vm.runInContext(FILES.map(read).join("\n") + "\nglobalThis.E={readPlan,makeState,liveOf,tapFoe,assign,lateOf,goLate,cancelFoe,questionOf,answerOwn,freeOwn,busyOf,leftOut,markOpen,unOpen,queueOf,heroOf,orderOf,orderState,sweep,cuesOf,clockFrom,placeFor,onScreen,findGame,svsCallNudge,svsOrderLine,svsCallOf,readLink,addLineup,cleanLineups,solveLineup,ratioOf,luKey,luUrl,byId,rpFindTable,rpSpot,rpNum,rpCount,rpJudge,rpOrderOk,RP_ROWS,RP_MIN_PITCH};", ctx);
 const E = ctx.E;
 
 // 지어낸 배치 — 상대 A 55초 → 1조(43 · 39 · 48) · 상대 B 52초 → 2조(41 · 36) · 상대 C 38초 → 없음 · 간격 2 · 연집 1
@@ -273,9 +273,9 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   const names = t => t.cells && t.cells.map(l => l.map(b => b ? b.n : "-").join(" "));
   const full = Array.from({length: 12}, (_, r) => [0, 1, 2].map(c => r + ":" + c).join(" "));
   for (const [n, o] of [["보통", {}], ["작은 그림", {P: 37, cx: 700, y0: 250}], ["흔들린 상자", {jit: 5}], ["둘레에 다른 글자", {noise: 60}], ["병력 없음", {noTroop: 1}]]) { const t = E.rpFindTable(boxes(o)); eq(names(t), full, "표 찾기 — " + n); ok(Math.abs(t.p - (o.P || 90)) < 1 && Math.abs(t.half - 3.18 * (o.P || 90)) < 4, "줄 간격 — " + n, [t.p, t.half]); }
-  eq(E.rpFindTable(boxes({gap: 2})).troops.map(b => b ? b.n : null), ["t0", "t1", null, "t3", "t4", "t5"], "없는 병종은 빈칸 · 남의 자리로 밀리지 않는다");
+  eq(names(E.rpFindTable([...boxes(), ...[-1, 1].map(k => ({x1: 1900 + k * 243 - 90, x2: 1900 + k * 243 + 90, y1: 600 + 1080 - 20, y2: 600 + 1080 + 20, n: "b" + k}))])), full, "표 바로 아래에 겹친 버튼(±2.7P)을 열셋째 줄로 세지 않는다");
   const hid = E.rpFindTable(boxes({hide: ["3:0", "7:2", "9:1"]})); eq([names(hid)[3], names(hid)[7], names(hid)[9]], ["- 3:1 3:2", "7:0 7:1 -", "9:0 - 9:2"], "가려진 칸은 비워 둔다");
-  const edge = E.rpFindTable(boxes({hide: ["0:0", "11:2"]})); eq(edge.why ? edge : [names(edge)[0], names(edge)[11], edge.troops.length], ["- 0:1 0:2", "11:0 11:1 -", 6], "첫 줄 · 끝 줄의 값이 가려져도 열두 줄을 센다");
+  const edge = E.rpFindTable(boxes({hide: ["0:0", "11:2"]})); eq(edge.why ? edge : [names(edge)[0], names(edge)[11]], ["- 0:1 0:2", "11:0 11:1 -"], "첫 줄 · 끝 줄의 값이 가려져도 열두 줄을 센다");
   const sp = E.rpSpot(hid, 3, -1); ok(sp.x1 < 1900 - 3.18 * 90 && sp.x2 > 1900 - 3.18 * 90 && sp.y1 < 870 && sp.y2 > 870, "빠진 칸의 자리", sp);
   eq([E.rpFindTable(boxes({to: 8})), E.rpFindTable(boxes({from: 4}))].map(t => [t.why, t.rows]), [["part", 8], ["part", 8]], "줄이 모자라면 몇 줄인지 말한다"); eq(E.rpFindTable(boxes({to: 14})).why, "none", "열두 줄보다 길면 다른 표다");
   eq([[], boxes({to: 4}), boxes({noise: 80}).filter(b => b.n[0] === "x")].map(b => E.rpFindTable(b).why), ["none", "none", "none"], "표가 없는 화면");

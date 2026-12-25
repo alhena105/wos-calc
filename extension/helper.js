@@ -195,7 +195,7 @@ const saveLu = () => put({ lineups, luSel });
 // ── 그리기 ──────────────────────────────────────────────────
 const shown = new WeakMap(), tall = new WeakMap(), slots = new WeakMap();
 // 같은 자리의 버튼이 가리키는 것이 바뀌면 잠깐 쉬게 한다 — 보던 것과 다른 것이 눌리지 않게. 방금 사람이 고르거나 누른 결과면 쉬지 않는다
-const HOLD_MS = 600, HOLD = new Set(["undo", "copy", "push", "open", "own", "pick", "late", "free", "foe", "aim"]), held = new WeakMap();
+const HOLD_MS = 600, HOLD = new Set(["undo", "copy", "push", "open", "own", "pick", "late", "free", "foe", "aim", "learn"]), held = new WeakMap();
 let cause = null;                                 // 지금 그리는 까닭이 된 누르기
 const quiet = a => cause && (["sel", "aim", "page"].includes(cause) || (cause === "foe" && !(a === "undo" && ui.aim)) || (cause === a && (a === "open" || a === "free")));
 function holdMoved(root, now) {
@@ -253,7 +253,7 @@ function draw() {
   $("tabP").classList.toggle("live", pt !== "리포트");
   const on = note && now < note.until, text = on ? note.text : view === "r" ? "조 · 행군은 플래너에서 고칩니다" : view === "j" ? (lineups.length ? `넣어 둔 편성 ${lineups.length}개` : "") : view === "p" ? (rep.s === "done" ? "다시 읽기: 게임 창에서 Ctrl+Shift+2" : "") : "WOS 도우미 " + chrome.runtime.getManifest().version;
   if ($("note").textContent !== text) $("note").textContent = text;
-  $("note").classList.toggle("warn", !!on);
+  $("note").classList.toggle("warn", !!on); $("foot").hidden = view === "p" && !!on;   // 남은 칸의 이름이 길다
   const a = view === "j" ? answer() : null, href = view === "j" ? (a ? a.link : SITE) : SITE + "?tab=svs";
   if ($("foot").getAttribute("href") !== href) { $("foot").href = href; $("foot").textContent = view === "j" ? "편성 계산기 열기 ↗" : "플래너 열기 ↗"; }
 }
@@ -274,6 +274,7 @@ async function settings() {
   $("planNow").textContent = plan ? "지금: " + (readPlan(JSON.stringify(plan)).sum || "읽을 수 없음") : "없음";
   preview();
   if (document.activeElement !== $("sim")) $("sim").value = set.sim || SIM;
+  $("iconsN").textContent = icons.length ? icons.length + "개" : "없음"; $("forget").disabled = !icons.length; $("forget").textContent = isArmed("icons") ? "한 번 더 누르면 지움" : "모두 지우기";
   const cs = await chrome.commands.getAll(), key = n => (cs.find(x => x.name === n) || {}).shortcut;
   for (const [id, n] of [["key", "open"], ["key2", "report"]]) $(id).innerHTML = key(n) ? key(n).split("+").map(x => `<kbd>${esc(x)}</kbd>`).join(" + ") : "없음";
   $("keyHint").hidden = !!(key("open") && key("report"));
@@ -392,6 +393,7 @@ const DO = {
   },
   clock: (v, now) => { set.clock = st.clock = clockFrom(now); put({ set }); settings(); },
   ...REP_DO,
+  forget: () => { if (arm("icons")) { icons = []; if (rep.s === "done") matchTroops(); put({ icons: [] }); } settings(); },
   clock0: () => { set.clock = st.clock = 0; put({ set }); settings(); },
 };
 const KEEP = new Set(["foe", "aim", "sel", "pick", "late", "undo", "free", "own", "open", "unopen", "push"]);   // 진행 상태를 바꾸는 것 — 바로 저장한다
@@ -420,20 +422,21 @@ function tick() {
   if (sweep(st, ui, now)) saveLive();
   for (const c of cuesOf(st, cueAt, now)) cue(c);
   cueAt = now;
-  if (armed && !isArmed(armed.k)) { if (armed.k === "apply") preview(); armed = null; }
+  if (armed && !isArmed(armed.k)) { const k = armed.k; armed = null; if (k === "apply") preview(); if (k === "icons") settings(); }
   draw();
 }
 (async () => {
-  const s = await chrome.storage.local.get(["plan", "live", "set", "place", "lineups", "luSel"]);
+  const s = await chrome.storage.local.get(["plan", "live", "set", "place", "lineups", "luSel", "icons"]);
   if (s.plan && readPlan(JSON.stringify(s.plan)).ok) plan = s.plan;
   set = { ...set, ...s.set }; place = s.place || {};
   lineups = cleanLineups(s.lineups); luSel = lineups.some(x => luKey(x) === s.luSel) ? s.luSel : lineups.length ? luKey(lineups[0]) : null;
+  icons = rpUnpack(s.icons);
   rebuild(plan ? s.live : null);
   listen(document);
   $("planText").addEventListener("input", preview); $("linkText").addEventListener("input", linkPreview);
   document.addEventListener("paste", pasteImage);
-  $("rep").addEventListener("input", e => { if (e.target.dataset.i) rep.cells[e.target.dataset.i].draft = e.target.value; });
-  $("rep").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.i) { e.preventDefault(); confirmCell(+e.target.dataset.i); } });
+  $("rep").addEventListener("input", e => { if (e.target.dataset.k) cellOf(e.target.dataset.k).draft = e.target.value; });
+  $("rep").addEventListener("keydown", e => { const k = e.target.dataset.k; if (!k || e.isComposing) return; if (e.key === "Enter") { e.preventDefault(); confirmCell(k); } else if (e.key === "Escape") undoCell(k); });
   $("sim").addEventListener("change", e => { const v = e.target.value.trim(); if (v && !simOk(v)) { e.target.value = set.sim || SIM; return say("이 컴퓨터의 주소만 넣을 수 있습니다 (http://localhost…)"); } set.sim = v; put({ set }); });
   $("sound").addEventListener("change", e => { set.sound = e.target.checked; put({ set }); wake(); draw(); });
   tab("r");

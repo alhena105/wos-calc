@@ -30,13 +30,13 @@ export async function openHelper(store, at) {
   const win = {screenX: 0, screenY: 0, outerWidth: 0, screen: {}};
   const chrome = {storage: {local: {get: async () => J(saved), set: async o => { Object.assign(saved, J(o)); }}}, commands: {getAll: async () => []}, tabs: {create: async o => { opened.push(o.url); }}, windows: {getCurrent: async () => ({type: "normal"}), getAll: async () => []},
     runtime: {onMessage: {addListener() {}}, getManifest: () => ({version: "0"}), getURL: s => s, sendMessage: async () => null}};
-  const g = vm.createContext({console, URLSearchParams, URL, document: main, window: win, location: {hash: "", pathname: "/"}, history: {replaceState() {}}, navigator: main.defaultView.navigator, chrome, innerWidth: 380, innerHeight: 640, setInterval() {}, setTimeout: f => { f(); }, clearTimeout() {}, JSON});
+  const g = vm.createContext({btoa, atob, TextEncoder, Uint8Array, console, URLSearchParams, URL, document: main, window: win, location: {hash: "", pathname: "/"}, history: {replaceState() {}}, navigator: main.defaultView.navigator, chrome, innerWidth: 380, innerHeight: 640, setInterval() {}, setTimeout: f => { f(); }, clearTimeout() {}, JSON});
   vm.runInContext(`var __now=${at};` + CODE.replace("var clockNow = () => Date.now()", "var clockNow = () => __now"), g);
   for (let i = 0; i < 20; i++) await null;
   await new Promise(r => setImmediate(r));
-  const js = s => g.W.js(s), roots = {pip: small.body, rally: main.getElementById("rally")};
+  const js = s => g.W.js(s), roots = {pip: small.body, rally: main.getElementById("rally"), rep: main.getElementById("rep")};
   g.__pip = {document: small, outerWidth: 0, close() {}}; js("pip=__pip; listen(pip.document); draw()");
-  const w = {js, saved, opened, main, now: () => js("__now"), go: t => { js(`__now=${t}`); js("tick()"); }, html: r => roots[r].innerHTML,
+  const w = {js, ctx: g, saved, opened, main, now: () => js("__now"), go: t => { js(`__now=${t}`); js("tick()"); }, html: r => roots[r].innerHTML,
     btns: (r, a) => roots[r].querySelectorAll("[data-a]").filter(b => !a || b.dataset.a === a).map(b => ({a: b.dataset.a, v: b.dataset.v, text: b.text, held: b.classList.contains("hold"), disabled: b.disabled, pressed: b.pressed, title: b.title})),
     tap(r, a, v = "") { const b = roots[r].querySelectorAll("[data-a]").find(b => b.dataset.a === a && !b.disabled && b.dataset.v.startsWith(v)); if (!b) return false; for (const f of (r === "pip" ? small : main).on.click) f({target: b, detail: 1}); return true; }};
   return w;

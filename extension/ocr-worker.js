@@ -68,6 +68,36 @@ function hue(bm, b) {
   for (let i = 0; i < d.length; i += 4) { const [r, gr, bl] = [d[i], d[i + 1], d[i + 2]]; if (r > gr + 90 && r > bl + 90) red++; else if (gr > r + 50 && gr > bl + 50) green++; }
   const min = w * h * .01; return red > min && red > green * 5 ? "r" : green > min && green > red * 5 ? "g" : "";
 }
+// 그림의 한 부분을 가로로 세 번 이어 붙여 읽는다 — 숫자 하나만으로는 인식이 약하다
+async function thrice(bm, b) {
+  const g = canvas(144, 56); g.imageSmoothingQuality = "high";
+  for (let i = 0; i < 3; i++) g.drawImage(bm, b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1, i * 48, 0, 48, 56);
+  return read(g.canvas, { x1: 0, y1: 0, x2: 144, y2: 56 });
+}
+// 밝고 색이 없는 글자만 검게 남겨 읽는다
+async function white(bm, b) {
+  const h = 48, w = Math.round((b.x2 - b.x1) * h / (b.y2 - b.y1)), g = canvas(w + 24, h + 16); g.fillStyle = "#fff"; g.fillRect(0, 0, w + 24, h + 16); g.imageSmoothingQuality = "high"; g.drawImage(bm, b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1, 12, 8, w, h);
+  const D = g.getImageData(12, 8, w, h), d = D.data; for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = 255 - Math.max(0, Math.min(1, (Math.min(d[i], d[i + 1], d[i + 2]) - 150) / 75)) * 255;
+  g.putImageData(D, 12, 8); return read(g.canvas, { x1: 0, y1: 0, x2: w + 24, y2: h + 16 });
+}
+// 병력 줄 → 아이콘마다 {k:자리, cut, prints:지문 아홉, pic:오린 그림, lv, fc, n} · 줄이 안 보이면 null
+async function troopsOf(bm, t) {
+  const N = 64, H = 5 * N, top = 6.4, x0 = t.cx - 6 * t.p, y0 = t.y0 - top * t.p, g = canvas(12 * N, H); g.fillRect(0, 0, 12 * N, H); g.imageSmoothingQuality = "high"; g.drawImage(bm, x0, y0, 12 * t.p, 5 * t.p, 0, 0, 12 * N, H);
+  const d = g.getImageData(0, 0, 12 * N, H).data, f = rpIcons(d, N, H, top), out = []; if (!f.seen) return null;
+  for (const q of f.icons) {
+    if (!q) continue;
+    const s = q.w * t.p / N, X = x0 + q.x * t.p / N, Y = y0 + q.y * t.p / N, at = (a, b, c, e) => ({ x1: X + a * s, y1: Y + b * s, x2: X + c * s, y2: Y + e * s });
+    const cut = n => { const c = canvas(n, n); c.imageSmoothingQuality = "high"; c.drawImage(bm, X, Y, s, s, 0, 0, n, n); return c.getImageData(0, 0, n, n); };
+    // 둘이 같으면 끝, 다르면 한 번 더 읽어 믿을 만한 것이 모두 같은지 본다
+    const two = async (num, ...how) => { const r = []; for (const h of how) { const o = await h(); r.push({ v: num(o.t), c: o.c }); if (r.length === 2 && !rpAgree(r).why) break; } return rpAgree(r); };
+    const lv = await two(rpLevel, () => read(bm, at(.08, .73, .92, .97)), () => read(bm, at(.13, .755, .87, .945)), () => white(bm, at(.13, .755, .87, .945)));
+    const n = await two(rpCount, () => read(bm, at(-.08, 1.04, 1.08, 1.31)), () => read(bm, at(-.02, 1.065, 1.02, 1.27)), () => read(bm, at(-.14, 1, 1.14, 1.33)));
+    const badge = q.above <= RP_ABOVE && q.prot >= RP_BADGE;
+    const fc = rpFc(q, badge && rpRing(d, N, H, q), badge && await two(rpThrice, () => thrice(bm, at(.8, -.02, .985, .195)), () => thrice(bm, at(.825, 0, .96, .18)), () => thrice(bm, at(.775, -.045, 1.01, .22))));
+    out.push({ k: q.k, cut: q.above > RP_ABOVE, prints: rpPrints(cut(48).data), pic: cut(96), lv, fc, n: n.v === 0 ? { v: null, why: "unread" } : n });
+  }
+  return out;
+}
 async function report(m) {
   const t0 = performance.now(), blob = m.blob || new Blob([Uint8Array.from(atob(m.png.slice(m.png.indexOf(",") + 1)), c => c.charCodeAt(0))], { type: "image/png" });
   postMessage({ step: "image", blob });
@@ -87,12 +117,9 @@ async function report(m) {
     const box = t.cells[i][s + 1], spot = rpSpot(t, i, s);
     reads.push({ a: box && await read(bm, box), b: await read(bm, spot), hue: hue(bm, spot) });
   }
-  // 병력 수도 두 번 읽어 같을 때만 적는다(그래도 화면은 늘 「직접 확인」)
-  const troops = [];
-  for (let i = 0; i < 6; i++) { const b = t.troops[i], a = b && rpCount((await read(bm, b)).t); troops.push(a != null && a === rpCount((await read(bm, rpTroopSpot(t, i))).t) ? a : null); }
-  const t3 = performance.now();
-  const at = { x: t.cx - t.p * 6, y: t.y0 - t.p * 4.2, w: t.p * 12, h: t.p * 16 };
-  return { done: { cells: rpJudge(reads), troops, reads, pitch: t.p, size, at, ms: { open: t1 - t0, find: t2 - t1, read: t3 - t2 } } };
+  const t3 = performance.now(), troops = await troopsOf(bm, t), t4 = performance.now();
+  const at = { x: t.cx - t.p * 6, y: t.y0 - t.p * 5.4, w: t.p * 12, h: t.p * 17.2 };
+  return { done: { cells: rpJudge(reads), troops, reads, pitch: t.p, size, at, ms: { open: t1 - t0, find: t2 - t1, read: t3 - t2, troops: t4 - t3 } } };
 }
 onmessage = async e => {
   const m = e.data;
