@@ -2,7 +2,7 @@
 // 리포트 탭. 그림 한 장을 받아 다른 스레드(ocr-worker.js)에서 읽는다. 그림과 결과는 이 창의 메모리에만 있고 창을 닫으면 사라진다.
 // rep = {s:"idle"|"read"|"done"|"fail", …} · cells[i] = {v, why, draft} (한 줄에 왼쪽 · 오른쪽 차례)
 let rep = { s: "idle" }, reader = null, ours = null, peek = false;
-const SIM = "http://localhost:3000/ko";
+const SIM = "http://localhost:3001/ko";
 const simOk = s => /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?(\/\S*)?$/.test(s);
 const left12 = () => rep.cells.filter(c => c.why).length;
 let repNote = null;                               // 새로 읽을 때 앞 리포트의 안내만 지운다(카랠 경고는 둔다)

@@ -1,13 +1,14 @@
 "use strict";
 // 카랠 진행. 화면도 저장소도 모르는 함수만 있다. 시각 산수는 전부 calc/ (wos-calc SvS 엔진)가 한다.
 //   st  엔진 상태(배치 + 진행 중인 집결 · 콜)
-//   ui  {asks:[{rid, gid, why}], ords:{콜: {text, at:{리더:여는 시각}, fail}}, path:{콜: [{vs, base, land}]}, share:{상대 집결: 콜}, left:{우리 집결: {nm, by, q, foes}}}
+//   ui  {asks:[{rid, gid, why}], ords:{콜: {text, at:{리더:여는 시각}, fail}}, path:{콜: [{vs, base, land}]}, share:{상대 집결: 콜}, left:{우리 집결: {nm, by, q, foes}}, aim:{rid, cid}}
 //       asks = 사람이 골라야 하는 상대 집결 · why: none 이어 둔 조 없음 / free 쓸 리더 없음 / late 이미 늦음 / full 콜 자리 없음
 //       path = 콜이 겨눠 온 상대 순서 · base 는 그 상대 뒤로 잡은 첫 도착, land 는 다음 상대로 옮겨 가기 직전의 첫 도착(사람이 민 것 포함)
 //       share = 새 콜 없이 이미 선 콜이 같이 받는 상대
 //       left = 콜은 취소됐는데 리더가 이미 연 집결 · nm 취소한 상대 이름 · by 취소한 시각(한 번의 취소를 가리킨다 — 집결 번호는 다시 열면 재사용된다) · q 아직 안 물어본 것이면 true · foes 그 집결이 같이 받는 다른 상대
+//       aim = 사람이 고른 것 · rid 취소할 상대 집결 · cid 조로 골랐을 때 그 콜 — 안 골랐으면 null
 
-const newUi = () => ({ asks: [], ords: {}, path: {}, share: {}, left: {} });
+const newUi = () => ({ asks: [], ords: {}, path: {}, share: {}, left: {}, aim: null });
 function makeState(plan, live, clock) {
   const l = live || {}, st = svsClean({ ...plan, rallies: l.rallies, calls: l.calls, log: l.log, clock });
   const ui = newUi();
@@ -17,9 +18,11 @@ function makeState(plan, live, clock) {
   for (const cl of st.calls) { const p = (l.path || {})[cl.cid]; if (Array.isArray(p) && p.every(okStep)) ui.path[cl.cid] = p; }
   for (const [rid, cid] of Object.entries(l.share || {})) if (svsRally(st, rid) && typeof cid === "string" && cid && svsCallOf(st, cid)) ui.share[rid] = cid;
   for (const [id, x] of Object.entries(l.left || {})) if (svsRally(st, id) && x && typeof x.nm === "string" && Number.isFinite(x.by) && Array.isArray(x.foes)) ui.left[id] = { nm: x.nm, by: x.by, q: !!x.q, foes: x.foes.filter(f => typeof f === "string" && svsRally(st, f)) };
+  const a = l.aim, foe = a && st.rallies.some(r => r.side === "en" && r.id === a.rid), call = a && typeof a.cid === "string" && a.cid && svsCallOf(st, a.cid);
+  if (foe || call) ui.aim = { rid: foe ? a.rid : null, cid: call ? a.cid : null };
   return { st, ui };
 }
-const liveOf = (st, ui) => ({ rallies: st.rallies, calls: st.calls, log: st.log, asks: ui.asks, ords: ui.ords, path: ui.path, share: ui.share, left: ui.left });
+const liveOf = (st, ui) => ({ rallies: st.rallies, calls: st.calls, log: st.log, asks: ui.asks, ords: ui.ords, path: ui.path, share: ui.share, left: ui.left, aim: ui.aim });
 
 const foesOf = st => svsLeads(st, "en");
 const usableGroups = st => st.groups.filter(g => g.ids.length);
@@ -116,6 +119,27 @@ function cancelFoe(st, ui, rid, now) {
   }
   return true;
 }
+
+// ── 고른 것 · 취소할 상대 ──
+const runFoes = (st, now) => st.rallies.filter(r => r.side === "en" && svsPhase(r, now) !== "landed").sort((a, b) => b.t0 - a.t0);
+// 콜이 받는 상대들 — 콜을 세운 상대가 맨 앞이다(그 상대를 취소해야 콜이 지워진다)
+const callFoes = (st, ui, cl) => [...new Set([cl.auto, ...(ui.path[cl.cid] || []).map(e => e.vs), cl.vs, ...Object.keys(ui.share).filter(id => ui.share[id] === cl.cid)])].filter(id => id && svsRally(st, id));
+// 상대를 받는 콜 — 그 상대 때문에 선 콜 먼저
+const callFor = (st, ui, rid) => foeCall(st, rid) || (ui.share[rid] && svsCallOf(st, ui.share[rid])) || st.calls.find(cl => cl.vs === rid) || null;
+const aimFoe = (st, ui, rid, now) => { if (runFoes(st, now).some(r => r.id === rid)) ui.aim = { rid, cid: null }; };
+function aimCall(st, ui, cid, now) {
+  const cl = svsCallOf(st, cid), run = runFoes(st, now).map(r => r.id);
+  if (cl) ui.aim = { rid: callFoes(st, ui, cl).find(id => run.includes(id)) || null, cid };
+}
+// 고른 상대가 도착했거나 콜이 끝났으면 놓는다. 콜 이름과 집결 번호는 다시 쓰이므로 바로바로 지워야 엉뚱한 것을 가리키지 않는다
+function keepAim(st, ui, now) {
+  const a = ui.aim; if (!a) return;
+  const rid = a.rid && runFoes(st, now).some(r => r.id === a.rid) ? a.rid : null, cid = a.cid && svsCallOf(st, a.cid) ? a.cid : null;
+  if (rid !== a.rid && cid) aimCall(st, ui, cid, now); else ui.aim = rid || cid ? { rid, cid } : null;
+}
+// 취소 버튼이 지울 상대 — 고른 상대 · 안 골랐으면 가장 최근에 누른 상대
+function undoTarget(st, ui, now) { const run = runFoes(st, now); return run.find(r => ui.aim && r.id === ui.aim.rid) || run[0] || null; }
+const aimedCall = (st, ui) => ui.aim && ((ui.aim.cid && svsCallOf(st, ui.aim.cid)) || (ui.aim.rid && callFor(st, ui, ui.aim.rid))) || null;
 
 // ── 콜 없이 남은 우리 집결 ──
 // 도착하기 전이고 어느 콜에도 안 든 우리 집결. 진행 중인 콜의 집결은 여기 없으므로 여기서 풀리지 않는다(그건 ↶ 가 한다)

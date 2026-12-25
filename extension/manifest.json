@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "WOS 도우미",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "카랠 여는 순서를 세고, 조이너를 보여 주고, 누른 순간의 전투 리포트를 표로 읽습니다. 게임 페이지에 아무것도 넣지 않고 밖으로 아무것도 보내지 않습니다.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "activeTab"],
