@@ -5,7 +5,13 @@
 //   칸의 이름: "s7" = 능력치 7번 칸 · "t2.lv" = 둘째 병력의 레벨. why 가 있으면 아직 확인하지 않은 칸이고 보낼 수 없다
 let rep = { s: "idle" }, reader = null, ours = null, peek = false, icons = [];   // icons = 오너가 가르친 병종 그림의 지문 [{t, f}]
 const SIM = "http://localhost:3001/ko";
-const simOk = s => /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?(\/\S*)?$/.test(s);
+// 적은 주소 → {host, far} · 못 쓰면 null. http 는 이 컴퓨터만, https 는 직접 적은 어디든. 이름 · 비밀번호(@)가 든 주소는 안 받는다
+function simAt(s) {
+  if (typeof s !== "string" || !/^https?:\/\/[^\s\\]+$/i.test(s) || /^[^/]*\/\/[^/?#]*@/.test(s)) return null;
+  let u; try { u = new URL(s); } catch (e) { return null; }
+  const here = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+  return here || u.protocol === "https:" ? { host: u.host, far: !here } : null;
+}
 const cellOf = k => k[0] === "s" ? rep.cells[+k.slice(1)] : rep.troops[+k[1]][k.slice(3)];
 const sideOf = q => q.k < 3 ? 0 : 1, troopsAt = side => (rep.troops || []).filter(q => sideOf(q) === side);
 const sideName = s => ours == null ? ["왼쪽", "오른쪽"][s] : s === ours ? "우리" : "상대";
@@ -175,14 +181,16 @@ function tableText() {
   const troop = q => `${sideName(sideOf(q))}\t${q.t ? RP_UNIT[q.t] : "병종?"} ${v(q.lv, x => "Lv." + f1(x))} · ${v(q.fc, x => x ? "FC" + x : "FC 없음")} · ${v(q.n, cnt)}`;
   return [["속성 버프 %", sideName(a), sideName(1 - a), "차이"].join("\t"), ...RP_ROWS.map((r, i) => [`${r.t} ${r.s}`, v(rep.cells[i * 2 + a]), v(rep.cells[i * 2 + 1 - a]), d[i] == null ? "?" : sgn1(d[i]).replace("−", "-")].join("\t")), ...[a, 1 - a].flatMap(s => troopsAt(s).map(troop)), ...(n ? [`확인하지 않은 칸 ${n}개 — ? 가 붙은 값과 병종을 게임과 견주어 보세요`] : [])].join("\n");
 }
-// 확인한 값만 주소 뒤 # 에 실어 이 컴퓨터의 시뮬레이터를 연다(약속 v1 — report.js 의 rpHandoff). 그림과 이름은 안 보낸다
+// 확인한 값만 주소 뒤 # 에 실어 설정에 적은 주소의 시뮬레이터를 연다(약속 v1 — report.js 의 rpHandoff). 그림과 이름은 안 보낸다
 function sendSim() {
   const left = remains(); rep.which = false;
   if (left.length) { rsay(`아직 못 보냅니다 — 확인할 칸: ${left.slice(0, 3).join(", ")}${left.length > 3 ? ` 외 ${left.length - 3}개` : ""}`, 15); return focusCell(); }
   if (ours == null) { rep.which = true; return; }
   const side = s => ({ stats: RP_ROWS.map((r, i) => rep.cells[i * 2 + s].v), troops: troopsAt(s).map(q => ({ u: q.t, lv: q.lv.v, fc: q.fc.v, n: q.n.v })) });
-  chrome.tabs.create({ url: rpHandoff(simOk(set.sim || "") ? set.sim : SIM, side(ours), side(1 - ours)) });
-  rsay("값을 실어 시뮬레이터를 열었습니다. 화면이 안 열리면 이 컴퓨터의 시뮬레이터 서버를 먼저 켜고 다시 누르세요", 20);
+  const to = simAt(set.sim);
+  chrome.tabs.create({ url: rpHandoff(to ? set.sim : SIM, side(ours), side(1 - ours)) });
+  // 열렸는지는 알 수 없다(그 주소를 볼 권한이 없다)
+  rsay(to && to.far ? `값을 실어 시뮬레이터(${to.host})를 열었습니다. 로그인 화면이 나오면 로그인한 뒤 다시 누르세요` : "값을 실어 시뮬레이터를 열었습니다. 화면이 안 열리면 이 컴퓨터의 시뮬레이터 서버를 먼저 켜고 다시 누르세요", 20);
 }
 const calm = f => (...a) => { if (note && note === repNote) note = null; f(...a); };   // 무언가 고쳤으면 앞의 안내는 묵은 글이다
 const REP_DO = {

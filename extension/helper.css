@@ -31,6 +31,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{
 kbd{background:#2a3550;border:1px solid #4b5a7e;border-bottom-width:2px;border-radius:5px;padding:0 6px;font:600 12.5px "Segoe UI",sans-serif;color:#fff}
 textarea{width:100%;height:92px;resize:none;background:#0b101b;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px/1.45 Consolas,monospace;color:#d6e2f8;user-select:text}
 #planText{height:52px}#planRow,#linkRow{margin-top:7px;min-height:28px}#planHint:not(:empty),#linkHint:not(:empty){margin-top:5px}
+#simFar{margin-top:5px;overflow-wrap:anywhere}
 .d1 .tl li{height:21px;font-size:13px}
 .d2{gap:6px}.d2 .card{padding:5px 11px}.d2 .card h3{margin-bottom:3px}.d2 .card.hero{padding:0;min-height:66px}.d2 .cd .n{font-size:44px}.d2 .cd .n.l{font-size:36px}
 .d3 .tl li{height:17px;font-size:12.5px}.d3 .tl .b{line-height:1.2}.d3 .ord{-webkit-line-clamp:2;padding:3px 9px}.d3 .tl~p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.d3 .foe b{font-size:13px}.d3 .foe{padding:3px 8px}
