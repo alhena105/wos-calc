@@ -122,7 +122,7 @@ function pipHtml(now) {
 }
 function soundHtml() {
   if (!set.sound) return `<span class="mut sm">소리 끔</span>`;
-  return ac && ac.state === "running" ? `<span class="mut sm">소리 켬</span>` : btn("wake", "", "🔈 눌러서 소리 켜기", "s");
+  return canSound() ? `<span class="mut sm">소리 켬</span>` : btn("wake", "", "🔈 눌러서 소리 켜기", "s");
 }
 function helperHtml(now) {
   if (!plan) return `<div class="mid"><div class="g">📋</div><h3>배치가 없습니다</h3><p>플래너 ⚙ 탭에서 「JSON 내보내기」 글을 복사해<br>설정에 붙여넣으면 시작할 수 있습니다.</p>${btn("tab", "s", "설정에서 가져오기", "pri")}</div>`;
@@ -239,11 +239,14 @@ function fitIn(root) {
   for (const c of D) if (root.scrollHeight > root.clientHeight) root.classList.add(c);
   tall.set(root, root.clientHeight);
 }
+// 같은 값을 다시 넣어도 브라우저는 화면을 다시 계산한다(그리기는 0.1초마다 돈다) — 달라질 때만 넣는다
+function hide(e, off) { if (e.hidden !== off) e.hidden = off; }
 function draw() {
   const now = clockNow();
   keepAim(st, ui, now);
+  sound();
   if (view === "r") paint($("rally"), helperHtml, now);
-  if (view === "j") { $("linkBox").hidden = !adding && lineups.length > 0; $("linkOff").hidden = !lineups.length; paint($("joinOut"), joinHtml, now); }
+  if (view === "j") { hide($("linkBox"), !adding && lineups.length > 0); hide($("linkOff"), !lineups.length); paint($("joinOut"), joinHtml, now); }
   if (view === "p") paint($("rep"), reportHtml, now);
   if (pip) paint(pip.document.body, pipHtml, now);
   // 다른 탭을 보는 동안에도 카랠이 돌고 있으면 탭 이름에 남은 초를 적는다
@@ -267,8 +270,8 @@ function footLink() {
 }
 function drawFoot(on) {                            // 주소를 쓸 수 없으면 링크 대신 까닭이 적힌 버튼 — 누르면 설정의 그 칸으로 간다
   const f = $("foot"), b = $("footBad"), to = footLink(), href = to ? to.href : null, bad = to ? "" : ADDR[footKey()].name + "를 쓸 수 없음 — 고치기";
-  const hide = on && (view === "p" || (view === "s" && !to));   // 리포트의 안내(남은 칸의 이름)는 길고, 설정에서는 칸 아래에 같은 말이 있다
-  f.hidden = hide || !to; b.hidden = hide || !!to;
+  const off = on && (view === "p" || (view === "s" && !to));   // 리포트의 안내(남은 칸의 이름)는 길고, 설정에서는 칸 아래에 같은 말이 있다
+  hide(f, off || !to); hide(b, off || !!to);
   if (f.getAttribute("href") !== href) { if (to) f.setAttribute("href", href); else f.removeAttribute("href"); }
   if (to && f.textContent !== to.text) f.textContent = to.text;
   if (b.textContent !== bad) b.textContent = bad;
@@ -334,10 +337,23 @@ function apply() {
 }
 
 // ── 소리 ────────────────────────────────────────────────────
-function wake() { if (!set.sound) return; try { ac = ac || new AudioContext(); if (ac.state !== "running") ac.resume().then(draw, () => {}); } catch (e) { ac = null; } }
+// 소리 장치는 콜이 있고 소리를 켰을 때만 돌린다. 그리기마다 보므로 콜을 세우는 그 누르기에서 바로 켜진다(첫 소리는 빨라야 그 순간이다)
+const canSound = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);   // 이 창을 한 번이라도 눌러야 브라우저가 소리를 허락한다
+let waking = null;
+function sound() {
+  const need = set.sound && st.calls.length > 0;
+  try {
+    if (need && !ac && canSound()) ac = new AudioContext();
+    if (need && ac && ac.state !== "running" && !waking) waking = ac.resume().catch(() => {}).then(() => { waking = null; });
+    if (!need && ac && ac.state === "running" && !waking) waking = ac.suspend().catch(() => {}).then(() => { waking = null; sound(); });   // 쉬러 가는 사이 콜이 섰으면 바로 다시 켠다
+  } catch (e) { ac = null; waking = null; }
+}
 function tone(f, at, dur, vol) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); }
 var cueLog = [];                                  // 시험용 기록(최근 것만)
-function cue(c) { cueLog.push(c); if (cueLog.length > 40) cueLog.shift(); if (!set.sound || !ac || ac.state !== "running") return; if (c) tone(c > 3 ? 1000 : 1400, 0, .09, .25); else { tone(1320, 0, .13, .4); tone(1760, .13, .45, .4); } }
+function cue(c) { cueLog.push(c); if (cueLog.length > 40) cueLog.shift(); if (!set.sound || !ac) return;
+  const ring = () => { if (c) tone(c > 3 ? 1000 : 1400, 0, .09, .25); else { tone(1320, 0, .13, .4); tone(1760, .13, .45, .4); } }, t0 = performance.now();
+  if (ac.state === "running") ring(); else if (waking) waking.then(() => { if (ac && ac.state === "running" && performance.now() - t0 < 500) ring(); });   // 막 켜는 중이면 켜지자마자. 늦은 소리는 여는 때를 속이므로 버린다
+}
 
 // ── 창 자리 ─────────────────────────────────────────────────
 const screenOf = w => ({ l: w.screen.availLeft || 0, t: w.screen.availTop || 0, w: w.screen.availWidth, h: w.screen.availHeight });
@@ -443,7 +459,6 @@ function listen(d) {
   d.defaultView.addEventListener("blur", up);
   d.addEventListener("click", e => {
     const now = clockNow(), b = e.target.closest("[data-a]");
-    wake();
     if (!b || b.disabled) return;
     // 두 번 누르기의 둘째 클릭은 버린다 — 첫 클릭에 화면이 바뀌어 같은 자리에 다른 버튼이 와 있다
     if (e.detail > 1 && b.dataset.a !== "push") return;
@@ -481,7 +496,7 @@ function tick() {
     $(k).addEventListener("change", () => saveAddr(k, true));
   }
   document.addEventListener("visibilitychange", () => { if (view === "s") for (const k in ADDR) saveAddr(k); });   // 창을 닫을 때도 온다(칸에 커서가 있으면 change 는 안 온다)
-  $("sound").addEventListener("change", e => { set.sound = e.target.checked; put({ set }); wake(); draw(); });
+  $("sound").addEventListener("change", e => { set.sound = e.target.checked; put({ set }); draw(); });
   tab("r");
   const tag = location.hash;
   if (tag) history.replaceState(null, "", location.pathname);
