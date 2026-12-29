@@ -180,15 +180,16 @@ function tableText() {
   return [["속성 버프 %", sideName(a), sideName(1 - a), "차이"].join("\t"), ...RP_ROWS.map((r, i) => [`${r.t} ${r.s}`, v(rep.cells[i * 2 + a]), v(rep.cells[i * 2 + 1 - a]), d[i] == null ? "?" : sgn1(d[i]).replace("−", "-")].join("\t")), ...[a, 1 - a].flatMap(s => troopsAt(s).map(troop)), ...(n ? [`확인하지 않은 칸 ${n}개 — ? 가 붙은 값과 병종을 게임과 견주어 보세요`] : [])].join("\n");
 }
 // 확인한 값만 주소 뒤 # 에 실어 설정에 적은 주소의 시뮬레이터를 연다(약속 v1 — report.js 의 rpHandoff). 그림과 이름은 안 보낸다
-function sendSim() {
+async function sendSim() {
   const left = remains(); rep.which = false;
   if (left.length) { rsay(`아직 못 보냅니다 — 확인할 칸: ${left.slice(0, 3).join(", ")}${left.length > 3 ? ` 외 ${left.length - 3}개` : ""}`, 15); return focusCell(); }
   const to = simTo(); if (!to) return rsay("보내지 않았습니다 — 저장된 시뮬레이터 주소를 쓸 수 없습니다. 설정에서 고치세요", 15);
   if (ours == null) { rep.which = true; return; }
   const side = s => ({ stats: RP_ROWS.map((r, i) => rep.cells[i * 2 + s].v), troops: troopsAt(s).map(q => ({ u: q.t, lv: q.lv.v, fc: q.fc.v, n: q.n.v })) });
-  chrome.tabs.create({ url: rpHandoff(simUrl(), side(ours), side(1 - ours)) });
+  const r = await chrome.runtime.sendMessage({ kind: "sim", to: rpHandoff(simUrl(), side(ours), side(1 - ours)) }).catch(() => null);   // 전에 연 탭이 있으면 거기로 — simtab.js
+  if (!r || !r.ok) return rsay("시뮬레이터를 열지 못했습니다 — 다시 누르세요", 15);
   // 열렸는지는 알 수 없다(그 주소를 볼 권한이 없다)
-  rsay(to.far ? `값을 실어 시뮬레이터(${to.host})를 열었습니다. 로그인 화면이 나오면 로그인한 뒤 다시 누르세요` : "값을 실어 시뮬레이터를 열었습니다. 화면이 안 열리면 이 컴퓨터의 시뮬레이터 서버를 먼저 켜고 다시 누르세요", 20);
+  rsay(r.again ? "열려 있던 시뮬레이터 탭에 새 값을 보냈습니다. 거기서 확인하고 넣으세요" : to.far ? `값을 실어 시뮬레이터(${to.host})를 열었습니다. 로그인 화면이 나오면 로그인한 뒤 다시 누르세요` : "값을 실어 시뮬레이터를 열었습니다. 화면이 안 열리면 이 컴퓨터의 시뮬레이터 서버를 먼저 켜고 다시 누르세요", 20);
 }
 const calm = f => (...a) => { if (note && note === repNote) note = null; f(...a); };   // 무언가 고쳤으면 앞의 안내는 묵은 글이다
 const REP_DO = {

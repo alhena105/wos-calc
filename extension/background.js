@@ -1,5 +1,5 @@
 "use strict";
-importScripts("place.js");
+importScripts("place.js", "simtab.js");
 const PAGE = chrome.runtime.getURL("helper.html");
 
 async function helper() {
@@ -22,6 +22,7 @@ async function capture(tab, quiet) {
 }
 function shoot(tab, quiet) { const s = shot = capture(tab, quiet); setTimeout(() => { if (shot === s) shot = null; }, 30000); return s; }
 chrome.runtime.onMessage.addListener((m, from, reply) => {
+  if (m.kind === "sim") { simSend(m.to).then(reply); return true; }
   if (m.kind !== "take") return;
   const s = shot; shot = null;
   if (!s) { reply(null); return; }
