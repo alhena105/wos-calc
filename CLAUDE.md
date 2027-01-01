@@ -146,6 +146,10 @@ extension/         브라우저 확장 「WOS 도우미」(카랠 · 주유 · �
                    ocr/ 는 .gitignore 다(27MB) — tools/fetch-ocr.mjs 가 고정한 버전 · 해시로 받는다
                    fuel.js 주유 타이밍(순수) / fuelview.js 그 화면. 내 출발 = 상대 도착 + 여유 − 내 행군. 카랠에서 누른 상대는 fuelMirror 가 가져오고 취소도 따라간다(카랠 집결이 도착 +30초 전에 없어지면 취소, 그 뒤면 시간이 지난 것)
                    주유에서 누른 상대는 카랠 콜을 세우지 않는다 — 콜이 서면 오더가 클립보드를 덮고 카랠 소리가 섞여, 집결원이 제 출발 소리와 헷갈린다. 맞춘 시각도 주유에만 쓴다. 내 행군을 안 적은 사람에게는 소리 · 숫자를 내지 않는다
+                   volley.js 몰아 보내기(순수) / volleyview.js 그 화면 — 내 부대가 둘 이상(fuel.n ≥ 2)일 때만. 1이면 0.5.0 그대로(상대마다 한 부대)
+                   오너: 「틈마다 하나씩 보내는 게 맞지만 불가능하니까 몰아서 보낸다 · 누르는 데 1초씩 걸린다」 → 시작 하나만 알려 주고 부대별 「출발」 버튼 · 틈 배정을 만들지 않는다. 시작 시각 규칙은 volleyAuto 한 곳이다(아직 확정된 규칙이 아니라 바뀔 수 있다)
+                   시작하면 부대의 시각을 vols 에 못 박는다(펫 · 간격 · 상대가 바뀌어도 안 움직인다). 박자 소리는 시작할 때 소리 시계에 한꺼번에 예약하고 hush() 로 끊는다 — 0.1초마다 도는 그리기로 내면 흔들린다
+                   VOLLEY_SPLIT 60초(다른 연속 집결로 가르는 폭) · VOLLEY_LOCK 2초는 우리가 고른 값이다
                    작은 창은 카랠 · 주유 중 마지막에 본 탭이다(set.mode). 글을 적는 칸은 helper.html 에 고정으로 두고 다시 만들지 않는다(적던 글이 사라진다)
                    place.js 게임 창 찾기 · 창 자리 / plan.js 가져오기 / rally.js 진행(순수) / joiner.js 편성 링크 읽기 · 목록 · 답(순수) / helper.js 화면
 test/
@@ -160,7 +164,8 @@ test/
   svs-unit.mjs     SvS: 격자 · 행군 추정(WoS Guru 맵 10점 — 정답지 SVS_REF 가 이 파일 안에 있다) · 랠리 · 카운터 · 동시 도착 · 저장값 정리 · 렌더 · 틱 · i18n
   ext-unit.mjs     확장: 여는 시각 · 이어서 집결 · 늦음 · 취소 · 다시 열기 · 가져오기 · 창 자리 · 조이너 링크/목록/배율(기대값은 손계산 · 시트 칸은 fixtures-sheet) + 시트 60행이 사이트와 같은 답인가 + calc/ 가 src 와 같은가
   ext-fuel.mjs     확장의 주유: 출발 시각 · 남은 시간 맞추기 · 상대 둘 · 취소 · 펫 · 카랠과 같이 쓰기 · 알림 · 저장(기대값은 손계산)
-  ext-fuel-browser.mjs  주유를 진짜 크로미움에서 눌러 보고 380×640 · 340×220 에 다 들어가는지(SHOTS=폴더 면 그림)
+  ext-volley.mjs   확장의 몰아 보내기: 시작 시각 표(상대 3~5 × 간격 1·2·3·10초 × 부대 1~5) · 메인 · 지금 시작 · 저절로 넘어가기 · 박자 · 0.5.0 저장값(기대값은 손계산)
+  ext-fuel-browser.mjs  주유(몰아 보내기 포함)를 진짜 크로미움에서 눌러 보고 380×640 · 340×220 에 다 들어가는지(SHOTS=폴더 면 그림)
   ext-links.mjs    확장을 진짜 크로미움에 넣고 탭마다 아래 링크가 여는 주소 · 못 쓰는 주소 · 설정 탭이 안 굴러가는지
   ext-sim.mjs      확장을 진짜 크로미움에 넣고 시뮬레이터 탭 다시 쓰기 · 소리 장치 쉬기 · 화면 다시 계산 횟수(시뮬레이터는 지어낸 화면)
   browser.mjs      Playwright 로 랠리·수비 4상태 · 프리셋 · 장비 탭 · SvS 탭(진짜 클릭 → 전투 → 틱 중 클릭) · 딥링크 · 한글 잔존 · pageerror 검사
@@ -203,7 +208,8 @@ node tools/fetch-ocr.mjs  # 리포트 읽기의 글자 인식 파일을 extensio
 node test/ext-troops.mjs # 병력 줄 · 병종 배우기 · 고치기 · 시뮬레이터로 보내기. 빠름. 커밋 전 항상
 node test/ext-report.mjs # 리포트 읽기를 브라우저에서 지어낸 그림으로. Playwright 나 extension/ocr/ 가 없으면 건너뛴다. 진짜 캡처 · 그 숫자를 저장소에 넣지 말 것
 node test/ext-fuel.mjs   # 주유 타이밍. 빠름. 커밋 전 항상
-node test/ext-fuel-browser.mjs  # 주유를 크로미움에서(~10초). Playwright 크로미움이 없으면 건너뛴다
+node test/ext-volley.mjs # 몰아 보내기. 빠름. 커밋 전 항상
+node test/ext-fuel-browser.mjs  # 주유를 크로미움에서(~20초). Playwright 크로미움이 없으면 건너뛴다
 node test/ext-links.mjs  # 확장을 크로미움에 넣고 탭마다 아래 링크를 눌러 본다 · 설정 탭 자리(380×640). Playwright 크로미움이 없으면 건너뛴다
 node test/ext-sim.mjs    # 시뮬레이터 탭 · 소리 · 다시 계산을 크로미움에서(~20초). Playwright 크로미움이 없으면 건너뛴다
 node test/browser.mjs    # Playwright 필요. 없으면 실패가 아니라 건너뛴다(exit 0)

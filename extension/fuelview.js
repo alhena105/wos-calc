@@ -7,7 +7,13 @@ const fuelRang = {};                               // 집결마다 이미 울린
 const saveFuel = () => put({ fuel });
 const fuelWait = s => left(s) + (s > 0 && s < 60 ? "초" : "");   // 줄 안에서는 숫자만 있으면 무엇인지 모른다
 const fuelPets = () => "펫 " + (fuel.pets ? "있음" : "없음");
-const fuelBusy = now => fuelRows(fuel, now).some(x => ["wait", "soon", "now"].includes(x.state));   // 울릴 알림이 남았나
+// 다음에 나갈 것 — 탭 이름에 적는다. 몰아 보내기면 첫 부대의 출발
+function fuelNext(now) {
+  if (!volleyOn()) return fuelRows(fuel, now).find(x => ["wait", "soon", "now"].includes(x.state)) || null;
+  const p = volleyPlan(fuel, now);
+  return p && ["wait", "soon", "press"].includes(p.state) ? { wait: p.state === "press" ? 0 : p.wait } : null;
+}
+const fuelBusy = now => volleyOn() ? !!fuelNext(now) : fuelRows(fuel, now).some(x => ["wait", "soon", "now"].includes(x.state));   // 울릴 알림이 남았나
 
 // ── 조각 ──
 function fuelGrid(now, small, max, fill) {
@@ -32,15 +38,16 @@ const fuelPetBtn = () => { const m = fuelMarch(fuel); return btn("fpet", fuel.pe
 
 // ── 도우미 창 ──
 function fuelHtml(now) {
-  const rows = fuelRows(fuel, now), hero = fuelHero(rows), foes = fuelFoes(st, fuel), list = !fuelEdit && (rows.length > 1 || (rows.length && !hero)), max = 6;   // 적는 동안에는 적는 칸에 자리를 내준다
+  const rows = fuelRows(fuel, now), hero = fuelHero(rows), foes = fuelFoes(st, fuel), list = !fuelEdit && !fuelMore && (rows.length > 1 || (rows.length && !hero)), max = 6;   // 적는 동안에는 적는 칸에 자리를 내준다
   if (!foes.length && !rows.length) return `<div class="mid"><h3>상대를 먼저 적으세요</h3><p>이름과 행군 시간을 아래에 적으면 버튼이 생깁니다.<br>플래너 배치를 가져왔으면 그 상대도 같이 나옵니다.</p></div>`;
+  if (volleyOn() && rows.length) return volleyHtml(now);
   const grid = fuelGrid(now, (rows.length > 0 || fuelEdit) && foes.length > 3, 12);
   if (!rows.length) return grid + `<div class="mid"><h3>대기 중</h3><p>상대가 집결을 거는 순간 위의 버튼을 누르세요.<br>놓쳤으면 지금 누르고, 남은 시간으로 맞추면 됩니다.</p>${soundHtml()}</div>`;
   const li = x => { const s = x.state, sent = s === "sent";
     return `<li class="${sent ? "" : "en"}"><b class="cut">${esc(x.run.name) || "상대"}</b><span class="sub sm cut">${sent ? `<span class="${x.diff < 0 ? "warn" : ""}">보냄 · ${fuelDiff(x.diff)}</span>` : fuelLand(x)}</span>` +
       (sent ? btn("fback", x.id, "↶", "xs", 'title="보냈음 되돌리기" aria-label="보냈음 되돌리기"') : s === "none" ? "" : `<span class="t ${s === "late" ? "bad" : s === "wait" ? "" : "warn"}">${s === "late" ? "지남 " : "출발 "}${num("fw" + x.id, s === "late" ? "+" + Math.round(-x.wait) + "초" : fuelWait(x.wait))}</span>`) + `</li>`; };
   return grid + (hero ? `<section class="card hero">${fuelHeroHtml(hero, now)}</section>` : `<section class="card"><b>모두 보냈습니다</b></section>`) +
-    (list ? `<section class="card"><h3>출발이 빠른 순서${rows.length > max ? ` <span class="pill">외 ${rows.length - max}</span>` : ""}</h3><ul class="tl">${rows.slice(0, max).map(li).join("")}</ul></section>` : "");
+    (list ? `<section class="card"><h3>출발이 빠른 순서${rows.length > max ? ` <span class="pill">외 ${rows.length - max}</span>` : ""}<span class="grow"></span>${volleyHint(now)}${rows.length > 2 ? moreBtn() : ""}</h3><ul class="tl">${rows.slice(0, max).map(li).join("")}</ul></section>` : "");
 }
 function fuelEndHtml(now) {
   const t = fuelTarget(fuel, now);
@@ -51,15 +58,18 @@ const fuelListHtml = () => fuel.foes.length ? `<div class="chips">${fuel.foes.ma
 function fuelDraw(now) {
   const t = fixTarget(now), edit = fuelEdit || (!fuelFoes(st, fuel).length && !fuelShown(fuel, now).length);
   hide($("fuelFix"), edit || !t); hide($("fuelAdd"), !edit);
+  volleyBoxes(now);
   const nm = t ? t.name || "상대" : "";
   if ($("fixName").textContent !== nm) $("fixName").textContent = nm;
   paint($("fuelList"), fuelListHtml, now); paint($("fuelEnd"), fuelEndHtml, now); paint($("fuelOut"), fuelHtml, now);
 }
-function fuelFields() {                            // 저장된 값 → 칸. 적고 있는 칸은 그대로 둔다
-  const spot = fuelSpots().find(s => s.id === fuel.spot), set1 = (id, v) => { const e = $(id); if (document.activeElement !== e) e.value = v == null ? "" : String(v); };
+const setField = (id, v) => { const e = $(id); if (document.activeElement !== e) e.value = v == null ? "" : String(v); };   // 적고 있는 칸은 그대로 둔다
+function fuelFields() {                            // 저장된 값 → 칸
+  const spot = fuelSpots().find(s => s.id === fuel.spot);
   if (!$("fSpot").innerHTML) $("fSpot").innerHTML = `<option value="">캐슬 자리로 고르기</option>` + fuelSpots().map(s => `<option value="${s.id}">${s.ring}줄 ${s.k ? s.mid ? "가운데" : `모서리에서 ${s.k}칸` : "모서리"} · ${s.off} / ${s.on}초</option>`).join("");
-  set1("fOff", fuel.off); set1("fOn", fuel.on); set1("fSlack", fuel.slack); set1("fLead", fuel.lead); set1("fSpot", fuel.spot);
+  setField("fOff", fuel.off); setField("fOn", fuel.on); setField("fSlack", fuel.slack); setField("fLead", fuel.lead); setField("fSpot", fuel.spot);
   $("fOff").placeholder = spot ? String(spot.off) : "–"; $("fOn").placeholder = spot ? String(spot.on) : "–";
+  volleyFields();
   for (const [id, on] of [["petOff", false], ["petOn", true]]) { $(id).classList.toggle("pri", fuel.pets === on); $(id).setAttribute("aria-pressed", String(fuel.pets === on)); }
 }
 
@@ -68,6 +78,7 @@ function fuelPip(now) {
   const rows = fuelRows(fuel, now), hero = fuelHero(rows), t = fuelTarget(fuel, now);
   if (!fuelFoes(st, fuel).length && !rows.length) return `<div class="mid"><h3>상대를 먼저 적으세요</h3><p>도우미 창의 주유 탭에서 이름과 행군을 적습니다.</p></div>`;
   if (!rows.length) return `<div class="row"><b class="grow">주유 대기</b>${fuelPetBtn()}</div><p class="sub sm">상대가 집결을 거는 순간 누르세요.${set.sound && !canSound() ? " 눌러야 소리도 켜집니다." : ""}</p>` + fuelGrid(now, false, 8, true);
+  if (volleyOn()) return volleyPip(now);
   const rest = rows.filter(x => x !== hero && x.state !== "sent"), sent = rows.filter(x => x.state === "sent").pop();
   const q = rest.length ? `<span>이어서</span>` + rest.slice(0, 3).map(x => `<span class="qi"><span class="cut">${esc(x.run.name) || "상대"}</span><b>${num("fq" + x.id, x.state === "none" ? svsMs(x.left) : x.state === "late" ? "지남" : fuelWait(x.wait))}</b></span>`).join("")
     : sent && hero ? `<span class="cut">${esc(sent.run.name)} 보냄 · ${fuelDiff(sent.diff)}</span>` : "";
@@ -78,6 +89,7 @@ function fuelPip(now) {
 
 // ── 누르기 ──
 const FUEL_DO = {
+  ...VOLLEY_DO,
   ffoe: (v, now) => { fuelPage = 0; fuelTap(st, fuel, v, now); if (!$("fixLeft").value.trim()) fuelPin = null; }, faim: v => { fuel.aim = v; fuelPin = null; }, fpage: () => { fuelPage++; },
   fundo: (v, now) => {
     const c = fuelCancel(st, ui, fuel, v, now); if (!c) return;
@@ -109,9 +121,10 @@ function fuelField(id, leave) {
   if (text && v == null) { if (leave) { $(id).value = fuel[k] == null ? "" : fuel[k]; say(`${min}~${max} 사이의 초로 적으세요`); } return; }
   if (!text && !my && !leave) return;              // 여유 · 알림을 지우고 새로 적는 중
   fuel[k] = v; if (leave) $(id).value = v == null ? "" : v;
-  saveFuel(); draw();
+  volleyFields(); saveFuel(); draw();
 }
 function fuelListen() {
+  volleyListen();
   for (const id of ["fOff", "fOn", "fSlack", "fLead"]) { $(id).addEventListener("input", () => fuelField(id)); $(id).addEventListener("change", () => fuelField(id, true)); }
   $("fSpot").addEventListener("change", e => { fuel.spot = e.target.value || null; fuelFields(); saveFuel(); draw(); });
   const enter = f => e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); f(); } };
@@ -121,9 +134,12 @@ function fuelListen() {
 }
 // 카랠의 누르기 · 취소를 따라간다. 누를 때마다 · 0.1초마다 부른다
 function fuelStep(now, ring) {
-  const a = fuelSweep(fuel, now), msg = [], b = fuelMirror(st, fuel, now, t => msg.push(t));
+  const a = fuelSweep(fuel, now), msg = [], b = fuelMirror(st, fuel, now, t => msg.push(t)), c = volleySweep(fuel, now), v = ring && volleyTick(fuel, now);
   fuelKeepAim(fuel, now);
-  if (a || b) saveFuel();
+  if (a || b || c || v) saveFuel();
   if (msg.length) say((note && now < note.until ? [note.text] : []).concat(msg).join(" · "), 12);
-  if (ring) { const c = fuelCue(fuel, fuelRang, now); if (c) cue(c); }
+  if (beats && !volleyPressing(now)) hush();
+  if (v) volleyRing(v, now);
+  if (ring && volleyOn()) { if (volleyReady(fuel, fuelRang, now)) cue("ready"); }
+  else if (ring) { const c = fuelCue(fuel, fuelRang, now); if (c) cue(c); }
 }

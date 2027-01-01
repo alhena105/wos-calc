@@ -203,14 +203,14 @@ const saveLu = () => put({ lineups, luSel });
 // ── 그리기 ──────────────────────────────────────────────────
 const shown = new WeakMap(), tall = new WeakMap(), slots = new WeakMap();
 // 같은 자리의 버튼이 가리키는 것이 바뀌면 잠깐 쉬게 한다 — 보던 것과 다른 것이 눌리지 않게. 방금 사람이 고르거나 누른 결과면 쉬지 않는다
-const HOLD_MS = 600, HOLD = new Set(["undo", "copy", "push", "open", "own", "pick", "late", "free", "foe", "aim", "learn", "ffoe", "faim", "fundo", "fsent", "fback"]), held = new WeakMap();
+const HOLD_MS = 600, HOLD = new Set(["undo", "copy", "push", "open", "own", "pick", "late", "free", "foe", "aim", "learn", "ffoe", "faim", "fundo", "fsent", "fback", "vpush", "vundo", "vgo"]), held = new WeakMap();
 let cause = null;                                 // 지금 그리는 까닭이 된 누르기
 const quiet = a => cause && (["sel", "aim", "page", "faim", "fpage"].includes(cause) || (cause === "foe" && !(a === "undo" && ui.aim)) || (cause === "ffoe" && !(a === "fundo" && fuel.aim)) || (cause === a && (a === "open" || a === "free")));
 function holdMoved(root, now) {
   const was = slots.get(root) || {}, is = {}, n = {};
   for (const e of root.querySelectorAll("[data-a]")) {
     const a = e.dataset.a; if (!HOLD.has(a)) continue;
-    const aims = a === "aim" || a === "faim", cell = a === "aim" ? "foe" : a === "faim" ? "ffoe" : a, k = cell + (n[cell] = (n[cell] || 0) + 1), v = a + "|" + e.dataset.v, id = e.dataset.id, old = was[k];
+    const aims = a === "aim" || a === "faim", cell = a === "aim" ? "foe" : a === "faim" ? "ffoe" : a === "vpush" ? "vundo" : a, k = cell + (n[cell] = (n[cell] || 0) + 1), v = a + "|" + e.dataset.v, id = e.dataset.id, old = was[k];
     const same = !old || old.v === v || (id && old.id === id && (aims || cause));   // 같은 상대의 칸은, 저절로 도착해 「새 집결」 버튼으로 바뀔 때만 쉰다
     is[k] = { v, id, until: !same && !quiet(a) ? now + HOLD_MS : old && old.v === v ? old.until : 0 };
     if (((a === "undo" && cause === "foe" && ui.aim) || (a === "fundo" && cause === "ffoe" && fuel.aim)) && old) is[k].until = now + HOLD_MS;   // 고른 채 새 상대를 눌렀다 — 취소는 아직 고른 상대의 것이다
@@ -220,7 +220,7 @@ function holdMoved(root, now) {
 }
 function paint(root, make, now) {
   NUM = {};
-  const html = make(now);
+  const html = make(now), fill = () => { for (const e of root.querySelectorAll("[data-n]")) if (e.textContent !== NUM[e.dataset.n]) e.textContent = NUM[e.dataset.n]; };
   if (shown.get(root) !== html) {
     if (down) return;                              // 누르는 중이면 손을 뗀 뒤에 다시 그린다
     const a = root.ownerDocument.activeElement, key = a && root.contains(a) && a.dataset.a ? [a.dataset.a, a.dataset.v] : null;
@@ -228,6 +228,7 @@ function paint(root, make, now) {
     root.innerHTML = html; shown.set(root, html); holdMoved(root, now);
     for (const e of root.querySelectorAll("[data-c]")) e.style.setProperty("--c", e.dataset.c);
     if (root.id === "rep") afterReport(root);
+    fill();                                        // 숫자까지 채운 높이로 맞춘다
     if (root.id) fitIn(root);
     const on = root.querySelector(".lu.on");       // 편성이 많으면 목록만 굴러간다 — 보던 자리와 고른 편성을 지킨다
     if (on) { on.parentNode.scrollTop = top; on.scrollIntoView({ block: "nearest" }); }
@@ -235,7 +236,7 @@ function paint(root, make, now) {
   }
   for (const e of root.querySelectorAll("[data-a]")) if (held.has(e)) e.classList.toggle("hold", now < held.get(e).until);
   if (root.id && tall.get(root) !== root.clientHeight) fitIn(root);   // 아래 안내가 두 줄이 되면 자리가 줄어든다
-  for (const e of root.querySelectorAll("[data-n]")) if (e.textContent !== NUM[e.dataset.n]) e.textContent = NUM[e.dataset.n];
+  fill();
 }
 // 한 화면에 다 들어갈 때까지 한 단계씩 촘촘하게 — 리더 · 콜이 많거나 이름이 길 때만 걸린다
 function fitIn(root) {
@@ -259,7 +260,7 @@ function draw() {
   const hero = view === "r" ? null : heroOf(queueOf(st, now)), rt = view !== "r" && ui.asks.length ? "카랠 · 고르세요" : hero ? "카랠 · " + left(hero.wait) : "카랠";
   if ($("tabR").textContent !== rt) $("tabR").textContent = rt;
   $("tabR").classList.toggle("live", rt !== "카랠");
-  const fh = view === "f" ? null : fuelRows(fuel, now).find(x => ["wait", "soon", "now"].includes(x.state)), ft = fh ? "주유 · " + left(fh.wait) : "주유";
+  const fh = view === "f" ? null : fuelNext(now), ft = fh ? "주유 · " + left(fh.wait) : "주유";
   if ($("tabF").textContent !== ft) $("tabF").textContent = ft;
   $("tabF").classList.toggle("live", ft !== "주유");
   const pt = view !== "p" && rep.s === "read" ? "리포트 · 읽는 중" : view !== "p" && rep.s === "done" && !rep.seen ? "리포트 · 읽음" : "리포트";
@@ -352,6 +353,7 @@ function apply() {
 const canSound = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);   // 이 창을 한 번이라도 눌러야 브라우저가 소리를 허락한다
 let waking = null, ringing = 0;                    // ringing = 지금 나는 소리가 끝나는 때 — 도중에 쉬게 하면 남은 소리가 다음에 켤 때 난다
 function sound() {
+  if (!set.sound) hush();
   const need = set.sound && (st.calls.length > 0 || fuelBusy(clockNow()) || performance.now() < ringing);
   try {
     if (need && !ac && canSound()) ac = new AudioContext();
@@ -359,10 +361,12 @@ function sound() {
     if (!need && ac && ac.state === "running" && !waking) waking = ac.suspend().catch(() => {}).then(() => { waking = null; sound(); });   // 쉬러 가는 사이 콜이 섰으면 바로 다시 켠다
   } catch (e) { ac = null; waking = null; }
 }
-function tone(f, at, dur, vol) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; ringing = Math.max(ringing, performance.now() + (at + dur) * 1000 + 100); o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); }
+let beats = null;                                  // 예약해 둔 박자가 지나는 길 — 끊으면 남은 박자가 안 난다
+function hush() { if (beats) { beats.disconnect(); beats = null; } }
+function tone(f, at, dur, vol, to = ac.destination) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; ringing = Math.max(ringing, performance.now() + (at + dur) * 1000 + 100); o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(to); o.start(t); o.stop(t + dur); }
 var cueLog = [];                                  // 시험용 기록(최근 것만)
-function cue(c) { cueLog.push(c); if (cueLog.length > 40) cueLog.shift(); if (!set.sound || !ac) return;
-  const ring = () => { if (c === "ready") { tone(660, 0, .12, .35); tone(660, .2, .12, .35); } else if (c === "go") for (const i of [0, 1, 2]) tone(880, i * .18, i < 2 ? .13 : .5, .45); else if (c) tone(c > 3 ? 1000 : 1400, 0, .09, .25); else { tone(1320, 0, .13, .4); tone(1760, .13, .45, .4); } }, t0 = performance.now();
+function cue(c, at = 0) { cueLog.push(at ? `${c} ${at.toFixed(1)}` : c); if (cueLog.length > 40) cueLog.shift(); if (!set.sound || !ac) return;
+  const ring = () => { if (c === "beat") { if (!beats) { beats = ac.createGain(); beats.connect(ac.destination); } const t = at - (performance.now() - t0) / 1000; if (t >= 0) tone(1000, t, .09, .5, beats); } else if (c === "start") { tone(880, 0, .11, .45); tone(1320, .13, .35, .5); } else if (c === "ready") { tone(660, 0, .12, .35); tone(660, .2, .12, .35); } else if (c === "go") for (const i of [0, 1, 2]) tone(880, i * .18, i < 2 ? .13 : .5, .45); else if (c) tone(c > 3 ? 1000 : 1400, 0, .09, .25); else { tone(1320, 0, .13, .4); tone(1760, .13, .45, .4); } }, t0 = performance.now();
   if (ac.state === "running") ring(); else if (waking) waking.then(() => { if (ac && ac.state === "running" && performance.now() - t0 < 500) ring(); });   // 막 켜는 중이면 켜지자마자. 늦은 소리는 여는 때를 속이므로 버린다
 }
 
@@ -472,7 +476,7 @@ function listen(d) {
     const now = clockNow(), b = e.target.closest("[data-a]");
     if (!b || b.disabled) return;
     // 두 번 누르기의 둘째 클릭은 버린다 — 첫 클릭에 화면이 바뀌어 같은 자리에 다른 버튼이 와 있다
-    if (e.detail > 1 && b.dataset.a !== "push") return;
+    if (e.detail > 1 && b.dataset.a !== "push" && b.dataset.a !== "vpush") return;
     down = false;
     if (held.has(b) && now < held.get(b).until) return;
     cause = b.dataset.a;                           // 안내를 띄우며 먼저 그리는 동작도 있어서 앞에서 적는다
