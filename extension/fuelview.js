@@ -2,7 +2,7 @@
 // 주유 탭과 작은 창의 주유 화면. 셈은 fuel.js 가 하고, 그리기 · 저장 · 소리의 조각은 helper.js 것을 같이 쓴다.
 let fuel = newFuel(), fuelEdit = false, fuelPage = 0;
 let fuelPin = null;                                // 남은 시간을 적기 시작한 상대 — 적는 사이 다른 상대가 걸어도 이 상대를 맞추고, 맞추면 놓는다
-const fixTarget = now => fuelShown(fuel, now).find(r => r.id === fuelPin) || fuelTarget(fuel, now);
+const fixTarget = now => { const p = volleyOn() && volleyPlan(fuel, now); return fuelShown(fuel, now).find(r => r.id === fuelPin) || (p ? volleyMainRun(p) : fuelTarget(fuel, now)); };   // 몰아 보내기는 메인의 시각만 셈에 든다
 const fuelRang = {};                               // 집결마다 이미 울린 알림 — 저장하지 않는다
 const saveFuel = () => put({ fuel });
 const fuelWait = s => left(s) + (s > 0 && s < 60 ? "초" : "");   // 줄 안에서는 숫자만 있으면 무엇인지 모른다
@@ -38,11 +38,11 @@ const fuelPetBtn = () => { const m = fuelMarch(fuel); return btn("fpet", fuel.pe
 
 // ── 도우미 창 ──
 function fuelHtml(now) {
-  const rows = fuelRows(fuel, now), hero = fuelHero(rows), foes = fuelFoes(st, fuel), list = !fuelEdit && !fuelMore && (rows.length > 1 || (rows.length && !hero)), max = 6;   // 적는 동안에는 적는 칸에 자리를 내준다
+  const rows = fuelRows(fuel, now), hero = fuelHero(rows), foes = fuelFoes(st, fuel), list = !fuelEdit && fuelFold !== "set" && (rows.length > 1 || (rows.length && !hero)), max = 6;   // 적는 동안에는 적는 칸에 자리를 내준다
   if (!foes.length && !rows.length) return `<div class="mid"><h3>상대를 먼저 적으세요</h3><p>이름과 행군 시간을 아래에 적으면 버튼이 생깁니다.<br>플래너 배치를 가져왔으면 그 상대도 같이 나옵니다.</p></div>`;
   if (volleyOn() && rows.length) return volleyHtml(now);
   const grid = fuelGrid(now, (rows.length > 0 || fuelEdit) && foes.length > 3, 12);
-  if (!rows.length) return grid + `<div class="mid"><h3>대기 중</h3><p>상대가 집결을 거는 순간 위의 버튼을 누르세요.<br>놓쳤으면 지금 누르고, 남은 시간으로 맞추면 됩니다.</p>${soundHtml()}</div>`;
+  if (!rows.length) return grid + `<div class="mid"><h3>대기 중</h3><p>${volleyOn() ? "메인이 집결을 거는 순간 그 상대 하나만 누르세요.<br>앞 집결은 누르지 않아도 됩니다." : "상대가 집결을 거는 순간 위의 버튼을 누르세요.<br>놓쳤으면 지금 누르고, 남은 시간으로 맞추면 됩니다."}</p>${soundHtml()}</div>`;
   const li = x => { const s = x.state, sent = s === "sent";
     return `<li class="${sent ? "" : "en"}"><b class="cut">${esc(x.run.name) || "상대"}</b><span class="sub sm cut">${sent ? `<span class="${x.diff < 0 ? "warn" : ""}">보냄 · ${fuelDiff(x.diff)}</span>` : fuelLand(x)}</span>` +
       (sent ? btn("fback", x.id, "↶", "xs", 'title="보냈음 되돌리기" aria-label="보냈음 되돌리기"') : s === "none" ? "" : `<span class="t ${s === "late" ? "bad" : s === "wait" ? "" : "warn"}">${s === "late" ? "지남 " : "출발 "}${num("fw" + x.id, s === "late" ? "+" + Math.round(-x.wait) + "초" : fuelWait(x.wait))}</span>`) + `</li>`; };
@@ -51,14 +51,15 @@ function fuelHtml(now) {
 }
 function fuelEndHtml(now) {
   const t = fuelTarget(fuel, now);
+  if (volleyOn() && fuelShown(fuel, now).length) return `<div class="row calm">${btn("fedit", "", fuelEdit ? "닫기" : "＋ 상대 적기", "grow")}${btn("pip", "", pip ? "작은 창 닫기" : "작은 창", "grow")}</div>`;
   return `<div class="row">${fuelUndo(t, "grow")}${btn("fedit", "", fuelEdit ? "닫기" : "＋ 상대 적기", t ? "" : "grow")}${btn("pip", "", t ? (pip ? "작은 창 닫기" : "작은 창") : pip ? "작은 창 닫기" : "작은 창으로 띄우기", "grow" + (pip ? "" : " pri"))}</div>`;
 }
 const fuelListHtml = () => fuel.foes.length ? `<div class="chips">${fuel.foes.map(f => btn("fdel", f.id, `<span class="cut">${esc(f.name)}</span> ${f.march}초 ✕`, "xs un", `title="${esc(f.name)} 지우기"`)).join("")}</div>` : "";
 // 글을 적는 칸은 다시 만들지 않는다(적던 글이 사라진다) — 값과 숨김만 맞춘다
 function fuelDraw(now) {
   const t = fixTarget(now), edit = fuelEdit || (!fuelFoes(st, fuel).length && !fuelShown(fuel, now).length);
-  hide($("fuelFix"), edit || !t); hide($("fuelAdd"), !edit);
-  volleyBoxes(now);
+  const fix = volleyBoxes(now);
+  hide($("fuelFix"), edit || !t || !fix); hide($("fuelAdd"), !edit);
   const nm = t ? t.name || "상대" : "";
   if ($("fixName").textContent !== nm) $("fixName").textContent = nm;
   paint($("fuelList"), fuelListHtml, now); paint($("fuelEnd"), fuelEndHtml, now); paint($("fuelOut"), fuelHtml, now);
@@ -77,7 +78,7 @@ function fuelFields() {                            // 저장된 값 → 칸
 function fuelPip(now) {
   const rows = fuelRows(fuel, now), hero = fuelHero(rows), t = fuelTarget(fuel, now);
   if (!fuelFoes(st, fuel).length && !rows.length) return `<div class="mid"><h3>상대를 먼저 적으세요</h3><p>도우미 창의 주유 탭에서 이름과 행군을 적습니다.</p></div>`;
-  if (!rows.length) return `<div class="row"><b class="grow">주유 대기</b>${fuelPetBtn()}</div><p class="sub sm">상대가 집결을 거는 순간 누르세요.${set.sound && !canSound() ? " 눌러야 소리도 켜집니다." : ""}</p>` + fuelGrid(now, false, 8, true);
+  if (!rows.length) return `<div class="row"><b class="grow">주유 대기</b>${fuelPetBtn()}</div><p class="sub sm">${volleyOn() ? "메인이 집결을 거는 순간 그 상대만 누르세요. 앞 집결은 안 눌러도 됩니다." : "상대가 집결을 거는 순간 누르세요."}${set.sound && !canSound() ? " 눌러야 소리도 켜집니다." : ""}</p>` + fuelGrid(now, false, 8, true);
   if (volleyOn()) return volleyPip(now);
   const rest = rows.filter(x => x !== hero && x.state !== "sent"), sent = rows.filter(x => x.state === "sent").pop();
   const q = rest.length ? `<span>이어서</span>` + rest.slice(0, 3).map(x => `<span class="qi"><span class="cut">${esc(x.run.name) || "상대"}</span><b>${num("fq" + x.id, x.state === "none" ? svsMs(x.left) : x.state === "late" ? "지남" : fuelWait(x.wait))}</b></span>`).join("")
@@ -102,10 +103,10 @@ const FUEL_DO = {
   fsync: (v, now) => {
     const t = fixTarget(now), e = $("fixLeft"), x = fuelSync(fuel, t && t.id, v, e.value, now);
     if (x.err) return say(x.err);
-    fuelPin = null; e.value = "";
+    fuelPin = null; e.value = ""; if (volleyOn()) fuelFold = null;
     say(`${t.name || "상대"} — ${v === "g" ? "집결" : "도착까지"} ${svsMs(x.sec)} 남은 것으로 맞췄습니다`);
   },
-  fedit: () => { fuelEdit = !fuelEdit; draw(); if (fuelEdit) $("addName").focus(); },
+  fedit: () => { fuelEdit = !fuelEdit; if (volleyOn()) fuelFold = null; draw(); if (fuelEdit) $("addName").focus(); },
   fadd: () => {
     const x = fuelAdd(fuel, $("addName").value, $("addMarch").value);
     if (x.err) return say(x.err);

@@ -3,7 +3,7 @@
 //   상대 도착 = 집결 시작 + 집결 300초(SVS_GATHER) + 상대 행군      내 출발 = 상대 도착 + 여유 − 내 행군
 //   fu  {off, on, spot, pets, slack, lead, foes:[{id, name, march}], runs:[…], aim, seq}
 //       off · on = 직접 적은 내 행군(초) 펫 없음 · 있음 · 안 적었으면 null / spot = 자리표에서 고른 칸 "줄-자리" — 적은 값이 없을 때만 쓴다
-//       slack = 여유(초) / lead = 준비 알림(초 전) / foes = 여기서 적은 상대 / aim = 고른 집결(시간 맞추기 · 취소의 대상)
+//       slack = 여유(초 — 한 부대일 때만 쓴다) / lead = 준비 알림(초 전) / foes = 여기서 적은 상대 / aim = 고른 집결(시간 맞추기 · 취소의 대상)
 //   run {id, foe, name, march, mv, fix, at, land, src, srcLand, sent, gone}   시각은 전부 ms
 //       mv = 「행군 중」으로 맞췄으면 그때 남은 초(적어 둔 행군 march 는 안 바꾼다 — 잘못 눌렀다가 「집결 중」으로 바로잡을 수 있게)
 //       fix = 남은 시간으로 맞춘 집결인가 — 게임에서 본 값이라 카랠에서 나중에 눌러도 바꾸지 않는다
@@ -11,7 +11,7 @@
 //       src = 카랠에서 온 집결이면 "번호@시작" · srcLand = 카랠이 아는 도착(카랠 쪽 집결이 시간이 지나 사라진 것과 취소된 것을 가른다)
 //       sent = 내 부대가 도착하는 때(「보냈음」을 누른 때 + 내 행군) / gone = 여기서만 지운 것(카랠 쪽은 이미 끝나 있다)
 //   몰아 보내기(n ≥ 2)의 셈은 volley.js — 여기서는 저장값만 맡는다
-//       n = 내 부대 수(1 이면 상대마다 한 부대) / step = 누르는 간격(초) / own = 부대마다 따로 적은 행군 [{off, on}] / main = 메인으로 고른 상대(fuelWho)
+//       n = 내 부대 수(1 이면 상대마다 한 부대) / pre = 메인 전에 닿게 할 부대 수(null 이면 처음 값 — fuelPre) / step = 누르는 간격(초) / own = 부대마다 따로 적은 행군 [{off, on}] / main = 메인으로 고른 상대(fuelWho)
 //       shift = 시작을 손으로 옮긴 초 / stop = 「시작 취소」를 누른 때(그보다 앞선 시작으로는 저절로 다시 서지 않는다)
 //       vols = 시작한 것 [{ids, at, shift, u:[{no, leave, land}]}] — 시작하면 시각을 못 박아서 그 뒤에 무엇을 고쳐도 안 움직인다
 
@@ -19,7 +19,7 @@ const FUEL_SLACK = 1, FUEL_LEAD = 10, FUEL_SLACK_MAX = 60, FUEL_LEAD_MAX = 120, 
 const FUEL_SAME = 10;                              // 주유에서 누르고 이만큼 안에 카랠에서도 누르면 같은 집결이다(초)
 const FUEL_DUE = 3;                                // 출발 시각이 지나고 이만큼은 「지금!」이다(초)
 const newFuel = () => ({ off: null, on: null, spot: null, pets: false, slack: FUEL_SLACK, lead: FUEL_LEAD, foes: [], runs: [], aim: null, seq: 0,
-  n: 1, step: FUEL_STEP, own: Array.from({ length: FUEL_UNITS }, () => ({ off: null, on: null })), main: null, shift: 0, stop: null, vols: [] });
+  n: 1, pre: null, step: FUEL_STEP, own: Array.from({ length: FUEL_UNITS }, () => ({ off: null, on: null })), main: null, shift: 0, stop: null, vols: [] });
 
 // 「39」 · 「4:32」 → 초. 못 읽으면 null. 소수는 내 출발이 늦어지는 쪽으로 맞춘다(up = 큰 값이 늦는 쪽)
 function fuelSec(v, max, up, min = 1) {
@@ -29,6 +29,8 @@ function fuelSec(v, max, up, min = 1) {
 }
 // 누르는 간격 — 0.1초까지 적을 수 있다. 못 읽으면 null
 function fuelStepSec(v) { const s = String(v == null ? "" : v).trim(), n = /^\d{1,2}(\.\d)?$/.test(s) ? +s : NaN; return n >= FUEL_STEP_MIN && n <= FUEL_STEP_MAX ? n : null; }
+// 메인 전에 닿게 할 부대 수. 안 골랐으면 절반(홀수면 한 부대 더 앞에) — 처음 값은 여기뿐이다. 메인 앞뒤로 적어도 하나씩은 둔다
+const fuelPre = fu => Math.max(1, Math.min(fu.n - 1, fu.pre ?? Math.ceil(fu.n / 2)));
 const fuelSpots = () => SVS_TBL.off.flatMap((row, r) => row.map((off, k) => ({ id: `${r + 1}-${k}`, ring: r + 1, k, mid: k === row.length - 1, off, on: SVS_TBL.on[r][k] })));
 const fuelKey = r => r.id + "@" + r.t0;
 const fuelWho = r => r.foe || r.id;                // 메인 지정은 집결이 아니라 상대에 건다 — 취소하고 다시 걸어도 메인이다
@@ -51,6 +53,7 @@ function fuelClean(d) {
   }
   fu.aim = fu.runs.some(r => r.id === d.aim) ? d.aim : null;
   if (Number.isInteger(d.n) && d.n >= 1 && d.n <= FUEL_UNITS) fu.n = d.n;
+  if (Number.isInteger(d.pre) && d.pre >= 1 && d.pre < FUEL_UNITS) fu.pre = fu.n > 1 ? Math.min(d.pre, fu.n - 1) : d.pre;
   fu.step = (t(d.step) ? fuelStepSec(d.step) : null) ?? FUEL_STEP;
   for (const [k, o] of list(d.own).slice(0, FUEL_UNITS).entries()) for (const p of ["off", "on"]) fu.own[k][p] = t(o[p]) ? fuelSec(o[p], SVS_MARCH_MAX, false) : null;
   fu.main = typeof d.main === "string" && /^[a-z]\w{0,15}$/.test(d.main) ? d.main : null;
