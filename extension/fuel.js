@@ -4,12 +4,14 @@
 //   fu  {off, on, spot, pets, slack, lead, foes:[{id, name, march}], runs:[…], aim, seq}
 //       off · on = 직접 적은 내 행군(초) 펫 없음 · 있음 · 안 적었으면 null / spot = 자리표에서 고른 칸 "줄-자리" — 적은 값이 없을 때만 쓴다
 //       slack = 여유(초) / lead = 준비 알림(초 전) / foes = 여기서 적은 상대 / aim = 고른 집결(시간 맞추기 · 취소의 대상)
-//   run {id, foe, name, march, at, land, src, srcLand, sent, gone}   시각은 전부 ms
-//       at = 적은 때 / land = 상대가 도착하는 때 — 남은 시간으로 맞추면 이것만 옮긴다
+//   run {id, foe, name, march, mv, at, land, src, srcLand, sent, gone}   시각은 전부 ms
+//       mv = 「행군 중」으로 맞췄으면 그때 남은 초(적어 둔 행군 march 는 안 바꾼다 — 잘못 눌렀다가 「집결 중」으로 바로잡을 수 있게)
+//       at = 누른 때 / land = 상대가 도착하는 때 — 남은 시간으로 맞추면 이것만 옮긴다
 //       src = 카랠에서 온 집결이면 "번호@시작" · srcLand = 카랠이 아는 도착(카랠 쪽 집결이 시간이 지나 사라진 것과 취소된 것을 가른다)
 //       sent = 내 부대가 도착하는 때(「보냈음」을 누른 때 + 내 행군) / gone = 여기서만 지운 것(카랠 쪽은 이미 끝나 있다)
 
 const FUEL_SLACK = 1, FUEL_LEAD = 10, FUEL_SLACK_MAX = 60, FUEL_LEAD_MAX = 120, FUEL_FOES = 12;
+const FUEL_SAME = 10;                              // 주유에서 누르고 이만큼 안에 카랠에서도 누르면 같은 집결이다(초)
 const FUEL_DUE = 3;                                // 출발 시각이 지나고 이만큼은 「지금!」이다(초)
 const newFuel = () => ({ off: null, on: null, spot: null, pets: false, slack: FUEL_SLACK, lead: FUEL_LEAD, foes: [], runs: [], aim: null, seq: 0 });
 
@@ -36,7 +38,7 @@ function fuelClean(d) {
     const march = fuelSec(r.march, SVS_MARCH_MAX, true);
     if (!march || !t(r.at) || !t(r.land) || used(r.id, "f")) continue;
     const src = typeof r.src === "string" && t(r.srcLand) ? r.src : null;
-    fu.runs.push({ id: r.id, foe: typeof r.foe === "string" ? r.foe : null, name: svsText(r.name, SVS_NAME_MAX), march, at: r.at, land: r.land, src, srcLand: src ? r.srcLand : null, sent: t(r.sent) ? r.sent : null, gone: r.gone === true });
+    fu.runs.push({ id: r.id, foe: typeof r.foe === "string" ? r.foe : null, name: svsText(r.name, SVS_NAME_MAX), march, mv: fuelSec(r.mv, SVS_MARCH_MAX, true), at: r.at, land: r.land, src, srcLand: src ? r.srcLand : null, sent: t(r.sent) ? r.sent : null, gone: r.gone === true });
   }
   fu.aim = fu.runs.some(r => r.id === d.aim) ? d.aim : null;
   for (const id of seen) fu.seq = Math.max(fu.seq, +id.slice(1));
@@ -52,23 +54,24 @@ function fuelMarch(fu, pets = fu.pets) {
 
 // ── 상대 ──
 const fuelFoes = (st, fu) => foesOf(st).map(c => ({ id: c.id, name: svsNm(c), march: svsMarch(st, c) })).concat(fu.foes);
-// 상대를 적는다. 같은 이름이면 행군만 고친다 → 적힌 상대 · 못 적으면 {err}
+// 상대를 적는다. 같은 이름이면 행군을 고치고 세고 있는 집결도 같이 고친다 → 적힌 상대 · 못 적으면 {err}
 function fuelAdd(fu, name, march) {
   const nm = svsText(name, SVS_NAME_MAX), m = fuelSec(march, SVS_MARCH_MAX, true), old = fu.foes.find(f => f.name === nm);
   if (!nm) return { err: "상대 이름을 적으세요" };
   if (!m) return { err: "행군 시간을 초로 적으세요 (1~900)" };
-  if (old) { old.march = m; return { foe: old, old: true }; }
+  if (old) { old.march = m; for (const r of fu.runs) if (r.foe === old.id) { if (r.mv == null) r.land += (m - r.march) * SVS_MS; r.march = m; } return { foe: old, old: true }; }
   if (fu.foes.length >= FUEL_FOES) return { err: `상대는 ${FUEL_FOES}명까지 적습니다 — 안 쓰는 상대를 지우세요` };
   const foe = { id: "m" + ++fu.seq, name: nm, march: m };
   fu.foes.push(foe);
   return { foe };
 }
-const fuelDel = (fu, id) => { fu.foes = fu.foes.filter(f => f.id !== id); };   // 세고 있는 집결은 이름을 들고 있으므로 그대로 센다
+// 세고 있는 상대는 안 지운다 — 버튼이 없어지면 고르거나 취소할 길이 없다
+const fuelDel = (fu, id, now) => { if (fuelOn(fu, id, now)) return false; fu.foes = fu.foes.filter(f => f.id !== id); return true; };
 
 // ── 집결 ──
 const fuelShown = (fu, now) => fu.runs.filter(r => !r.gone && now < r.land + SVS_KEEP * SVS_MS);
 const fuelOn = (fu, foe, now) => fuelShown(fu, now).find(r => r.foe === foe && now < r.land) || null;
-const fuelRun = (foe, t0, more) => ({ foe: foe.id, name: foe.name, march: foe.march, at: t0, land: t0 + (SVS_GATHER + foe.march) * SVS_MS, src: null, srcLand: null, sent: null, gone: false, ...more });
+const fuelRun = (foe, t0, more) => ({ foe: foe.id, name: foe.name, march: foe.march, mv: null, at: t0, land: t0 + (SVS_GATHER + foe.march) * SVS_MS, src: null, srcLand: null, sent: null, gone: false, ...more });
 const fuelPut = (fu, r) => { fu.runs.push({ id: "f" + ++fu.seq, ...r }); return fu.runs[fu.runs.length - 1]; };
 function fuelTap(st, fu, id, now) {
   const foe = fuelFoes(st, fu).find(f => f.id === id);
@@ -79,11 +82,11 @@ function fuelSync(fu, id, how, left, now) {
   const r = fu.runs.find(r => r.id === id), sec = fuelSec(left, how === "g" ? SVS_GATHER : SVS_MARCH_MAX, true, 0);
   if (!r) return { err: "맞출 집결이 없습니다" };
   if (sec == null) return { err: how === "g" && fuelSec(left, SVS_MARCH_MAX, true) ? "집결 시간은 5:00 까지입니다 — 행군 중이면 「행군 중」을 누르세요" : "4:32 나 272 처럼 적으세요" };
-  if (how === "m") r.march = Math.max(r.march, sec);
+  r.mv = how === "m" ? sec || null : null;
   r.land = now + (sec + (how === "g" ? r.march : 0)) * SVS_MS;
   return { run: r, sec };
 }
-const fuelPhase = (r, now) => now < r.land - r.march * SVS_MS ? "gather" : now < r.land ? "march" : "landed";
+const fuelPhase = (r, now) => now < r.land - Math.max(r.march, r.mv || 0) * SVS_MS ? "gather" : now < r.land ? "march" : "landed";
 
 // 카랠에서 누른 상대를 가져오고, 카랠에서 취소한 상대를 지운다. 바뀌었으면 true.
 // 카랠 쪽 집결은 도착하고 30초 뒤 저절로 사라지므로(sweep), 그 전에 없어진 것만 취소다
@@ -94,8 +97,9 @@ function fuelMirror(st, fu, now) {
   for (const [key, r] of live) {
     if (fu.runs.some(x => x.src === key)) continue;
     const mine = r.city && fuelOn(fu, r.city, now), link = { src: key, srcLand: svsLand(r) };
-    if (mine && !mine.src) Object.assign(mine, link);   // 여기서 먼저 누른 상대 — 먼저 누른(맞춰 둔) 시각을 그대로 쓴다
-    else fuelPut(fu, fuelRun({ id: r.city, name: svsRallyNm(r), march: r.march }, r.t0, link));
+    if (mine && !mine.src && r.t0 - mine.at <= FUEL_SAME * SVS_MS) { Object.assign(mine, link); ch = true; continue; }   // 여기서 방금 누른 상대 — 먼저 누른(맞춰 둔) 시각을 그대로 쓴다
+    if (mine && !mine.src) fu.runs = fu.runs.filter(x => x !== mine);   // 한참 전에 누른 것이면 상대가 새로 건 것이다
+    fuelPut(fu, fuelRun({ id: r.city, name: svsRallyNm(r), march: r.march }, r.t0, link));
     ch = true;
   }
   return ch;
@@ -108,8 +112,9 @@ function fuelCancel(st, ui, fu, id, now) {
   if (r && !both) run.gone = true; else fu.runs = fu.runs.filter(x => x !== run);
   return { run, both };
 }
-// 새 배치를 넣으면 옛 도시 번호가 다른 상대를 가리킨다 — 세고 있던 집결은 이름만 남긴다
-const fuelUnplan = fu => { for (const r of fu.runs) if (r.foe && r.foe[0] === "c") r.foe = null; };
+// 새 배치를 넣으면 옛 도시 번호가 다른 상대를 가리킨다 — 배치의 상대로 세던 것은 지운다(직접 적은 상대는 계속 센다)
+const fuelOfPlan = fu => fu.runs.filter(r => r.src || (r.foe && r.foe[0] === "c"));
+const fuelUnplan = fu => { const out = fuelOfPlan(fu); fu.runs = fu.runs.filter(r => !out.includes(r)); };
 function fuelSweep(fu, now) {
   const n = fu.runs.length;
   fu.runs = fu.runs.filter(r => now < Math.max(r.land, r.srcLand || 0) + SVS_KEEP * SVS_MS);

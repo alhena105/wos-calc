@@ -259,7 +259,7 @@ function draw() {
   const hero = view === "r" ? null : heroOf(queueOf(st, now)), rt = view !== "r" && ui.asks.length ? "카랠 · 고르세요" : hero ? "카랠 · " + left(hero.wait) : "카랠";
   if ($("tabR").textContent !== rt) $("tabR").textContent = rt;
   $("tabR").classList.toggle("live", rt !== "카랠");
-  const fh = view === "f" ? null : fuelHero(fuelRows(fuel, now)), ft = fh && fh.wait != null && fh.wait > -FUEL_DUE ? "주유 · " + left(fh.wait) : "주유";
+  const fh = view === "f" ? null : fuelRows(fuel, now).find(x => ["wait", "soon", "now"].includes(x.state)), ft = fh ? "주유 · " + left(fh.wait) : "주유";
   if ($("tabF").textContent !== ft) $("tabF").textContent = ft;
   $("tabF").classList.toggle("live", ft !== "주유");
   const pt = view !== "p" && rep.s === "read" ? "리포트 · 읽는 중" : view !== "p" && rep.s === "done" && !rep.seen ? "리포트 · 읽음" : "리포트";
@@ -341,7 +341,7 @@ function preview() {
 function apply() {
   const r = readPlan($("planText").value);
   if (!r.ok) return preview();
-  if (st.rallies.length && !arm("apply")) { $("planApply").textContent = "그래도 적용"; $("planHint").className = "sm warn"; $("planHint").textContent = "진행 중인 집결과 콜이 지워집니다. 괜찮으면 한 번 더 누르세요."; return; }
+  if ((st.rallies.length || fuelOfPlan(fuel).length) && !arm("apply")) { $("planApply").textContent = "그래도 적용"; $("planHint").className = "sm warn"; $("planHint").textContent = "진행 중인 집결과 콜이 지워집니다. 괜찮으면 한 번 더 누르세요."; return; }
   plan = r.plan; rebuild(null); fuelUnplan(fuel); saveFuel();
   put({ plan, live: null }); $("planText").value = "";
   tab("r"); say("배치를 바꿨습니다 — " + r.sum);
@@ -350,16 +350,16 @@ function apply() {
 // ── 소리 ────────────────────────────────────────────────────
 // 소리 장치는 콜이나 나갈 주유가 있고 소리를 켰을 때만 돌린다. 그리기마다 보므로 콜을 세우는 그 누르기에서 바로 켜진다(첫 소리는 빨라야 그 순간이다)
 const canSound = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);   // 이 창을 한 번이라도 눌러야 브라우저가 소리를 허락한다
-let waking = null;
+let waking = null, ringing = 0;                    // ringing = 지금 나는 소리가 끝나는 때 — 도중에 쉬게 하면 남은 소리가 다음에 켤 때 난다
 function sound() {
-  const need = set.sound && (st.calls.length > 0 || fuelBusy(clockNow()));
+  const need = set.sound && (st.calls.length > 0 || fuelBusy(clockNow()) || performance.now() < ringing);
   try {
     if (need && !ac && canSound()) ac = new AudioContext();
     if (need && ac && ac.state !== "running" && !waking) waking = ac.resume().catch(() => {}).then(() => { waking = null; });
     if (!need && ac && ac.state === "running" && !waking) waking = ac.suspend().catch(() => {}).then(() => { waking = null; sound(); });   // 쉬러 가는 사이 콜이 섰으면 바로 다시 켠다
   } catch (e) { ac = null; waking = null; }
 }
-function tone(f, at, dur, vol) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); }
+function tone(f, at, dur, vol) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; ringing = Math.max(ringing, performance.now() + (at + dur) * 1000 + 100); o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); }
 var cueLog = [];                                  // 시험용 기록(최근 것만)
 function cue(c) { cueLog.push(c); if (cueLog.length > 40) cueLog.shift(); if (!set.sound || !ac) return;
   const ring = () => { if (c === "ready") { tone(660, 0, .12, .35); tone(660, .2, .12, .35); } else if (c === "go") for (const i of [0, 1, 2]) tone(880, i * .18, i < 2 ? .13 : .5, .45); else if (c) tone(c > 3 ? 1000 : 1400, 0, .09, .25); else { tone(1320, 0, .13, .4); tone(1760, .13, .45, .4); } }, t0 = performance.now();

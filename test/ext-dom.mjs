@@ -30,7 +30,7 @@ export async function openHelper(store, at) {
   const win = {screenX: 0, screenY: 0, outerWidth: 0, screen: {}};
   const chrome = {storage: {local: {get: async () => J(saved), set: async o => { Object.assign(saved, J(o)); }}}, commands: {getAll: async () => []}, windows: {getCurrent: async () => ({type: "normal"}), getAll: async () => []},
     runtime: {onMessage: {addListener() {}}, getManifest: () => JSON.parse(readFileSync(join(X, "manifest.json"), "utf8")), getURL: s => s, sendMessage: async m => m.kind === "sim" ? (opened.push(m.to), {ok: true, again: false}) : null}};
-  const g = vm.createContext({btoa, atob, TextEncoder, Uint8Array, console, URLSearchParams, URL, document: main, window: win, location: {hash: "", pathname: "/"}, history: {replaceState() {}}, navigator: main.defaultView.navigator, chrome, innerWidth: 380, innerHeight: 640, setInterval() {}, setTimeout: f => { f(); }, clearTimeout() {}, JSON});
+  const g = vm.createContext({performance, btoa, atob, TextEncoder, Uint8Array, console, URLSearchParams, URL, document: main, window: win, location: {hash: "", pathname: "/"}, history: {replaceState() {}}, navigator: main.defaultView.navigator, chrome, innerWidth: 380, innerHeight: 640, setInterval() {}, setTimeout: f => { f(); }, clearTimeout() {}, JSON});
   vm.runInContext(`var __now=${at};` + CODE.replace("var clockNow = () => Date.now()", "var clockNow = () => __now"), g);
   for (let i = 0; i < 20; i++) await null;
   await new Promise(r => setImmediate(r));

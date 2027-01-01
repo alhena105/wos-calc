@@ -1,6 +1,8 @@
 "use strict";
 // 주유 탭과 작은 창의 주유 화면. 셈은 fuel.js 가 하고, 그리기 · 저장 · 소리의 조각은 helper.js 것을 같이 쓴다.
 let fuel = newFuel(), fuelEdit = false, fuelPage = 0;
+let fuelPin = null;                                // 남은 시간을 적기 시작한 상대 — 적는 사이 다른 상대가 걸어도 이 상대를 맞추고, 맞추면 놓는다
+const fixTarget = now => fuelShown(fuel, now).find(r => r.id === fuelPin) || fuelTarget(fuel, now);
 const fuelRang = {};                               // 집결마다 이미 울린 알림 — 저장하지 않는다
 const saveFuel = () => put({ fuel });
 const fuelWait = s => left(s) + (s > 0 && s < 60 ? "초" : "");   // 줄 안에서는 숫자만 있으면 무엇인지 모른다
@@ -47,7 +49,7 @@ function fuelEndHtml(now) {
 const fuelListHtml = () => fuel.foes.length ? `<div class="chips">${fuel.foes.map(f => btn("fdel", f.id, `<span class="cut">${esc(f.name)}</span> ${f.march}초 ✕`, "xs un", `title="${esc(f.name)} 지우기"`)).join("")}</div>` : "";
 // 글을 적는 칸은 다시 만들지 않는다(적던 글이 사라진다) — 값과 숨김만 맞춘다
 function fuelDraw(now) {
-  const t = fuelTarget(fuel, now), edit = fuelEdit || (!fuelFoes(st, fuel).length && !fuelShown(fuel, now).length);
+  const t = fixTarget(now), edit = fuelEdit || (!fuelFoes(st, fuel).length && !fuelShown(fuel, now).length);
   hide($("fuelFix"), edit || !t); hide($("fuelAdd"), !edit);
   const nm = t ? t.name || "상대" : "";
   if ($("fixName").textContent !== nm) $("fixName").textContent = nm;
@@ -76,7 +78,7 @@ function fuelPip(now) {
 
 // ── 누르기 ──
 const FUEL_DO = {
-  ffoe: (v, now) => { fuelPage = 0; fuelTap(st, fuel, v, now); }, faim: v => { fuel.aim = v; }, fpage: () => { fuelPage++; },
+  ffoe: (v, now) => { fuelPage = 0; fuelTap(st, fuel, v, now); if (!$("fixLeft").value.trim()) fuelPin = null; }, faim: v => { fuel.aim = v; fuelPin = null; }, fpage: () => { fuelPage++; },
   fundo: (v, now) => {
     const c = fuelCancel(st, ui, fuel, v, now); if (!c) return;
     keepAim(st, ui, now); saveLive();
@@ -86,9 +88,9 @@ const FUEL_DO = {
   fback: v => { const r = fuel.runs.find(r => r.id === v); if (r) r.sent = null; },
   fpet: v => { fuel.pets = v === "on"; fuelFields(); },
   fsync: (v, now) => {
-    const t = fuelTarget(fuel, now), e = $("fixLeft"), x = fuelSync(fuel, t && t.id, v, e.value, now);
+    const t = fixTarget(now), e = $("fixLeft"), x = fuelSync(fuel, t && t.id, v, e.value, now);
     if (x.err) return say(x.err);
-    fuel.aim = t.id; e.value = "";
+    fuelPin = null; e.value = "";
     say(`${t.name || "상대"} — ${v === "g" ? "집결" : "도착까지"} ${svsMs(x.sec)} 남은 것으로 맞췄습니다`);
   },
   fedit: () => { fuelEdit = !fuelEdit; draw(); if (fuelEdit) $("addName").focus(); },
@@ -98,7 +100,7 @@ const FUEL_DO = {
     $("addName").value = $("addMarch").value = ""; $("addName").focus(); fuelEdit = true;
     say(`${x.foe.name} 행군 ${x.foe.march}초 — ${x.old ? "고쳤습니다" : "적었습니다"}`);
   },
-  fdel: v => { fuelDel(fuel, v); },
+  fdel: (v, now) => { if (!fuelDel(fuel, v, now)) say("세고 있는 상대입니다 — 먼저 취소하세요"); },
 };
 // 내 행군 · 여유 · 알림 칸. 적는 대로 저장하고, 못 읽는 글은 떠날 때 되돌린다
 function fuelField(id, leave) {
@@ -115,7 +117,7 @@ function fuelListen() {
   const enter = f => e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); f(); } };
   for (const id of ["addName", "addMarch"]) $(id).addEventListener("keydown", enter(() => { FUEL_DO.fadd(); saveFuel(); draw(); }));
   $("fixLeft").addEventListener("keydown", enter(() => say("게임이 그 시간이 되는 순간 「집결 중」이나 「행군 중」을 누르세요")));
-  $("fixLeft").addEventListener("focus", () => { const t = fuelTarget(fuel, clockNow()); if (t && !fuel.aim) { fuel.aim = t.id; saveFuel(); draw(); } });   // 적는 사이 다른 상대가 걸어도 이 상대를 맞춘다
+  for (const t of ["focus", "input"]) $("fixLeft").addEventListener(t, () => { const r = fixTarget(clockNow()); fuelPin = r && r.id; });
 }
 // 카랠의 누르기 · 취소를 따라간다. 누를 때마다 · 0.1초마다 부른다
 function fuelStep(now, ring) {
