@@ -1,8 +1,17 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><title>WOS 도우미</title><link rel="stylesheet" href="helper.css"></head>
 <body class="hlp">
-<nav class="tabs"><button data-a="tab" data-v="r" id="tabR">카랠</button><button data-a="tab" data-v="j" id="tabJ">조이너</button><button data-a="tab" data-v="p" id="tabP">리포트</button><button data-a="tab" data-v="s" id="tabS">설정</button></nav>
+<nav class="tabs"><button data-a="tab" data-v="r" id="tabR">카랠</button><button data-a="tab" data-v="f" id="tabF">주유</button><button data-a="tab" data-v="j" id="tabJ">조이너</button><button data-a="tab" data-v="p" id="tabP">리포트</button><button data-a="tab" data-v="s" id="tabS">설정</button></nav>
 <main class="body" id="rally"></main>
+<main class="body" id="fuel" hidden>
+  <div id="fuelOut"></div>
+  <section class="card" id="fuelFix" hidden><div class="row"><b class="cut" id="fixName"></b><span class="grow">남은 시간</span><input class="in sec" id="fixLeft" spellcheck="false" autocomplete="off" aria-label="게임에 보이는 남은 시간" placeholder="4:32"><button class="b s" data-a="fsync" data-v="g" title="집결이 끝날 때까지 남은 시간">집결 중</button><button class="b s" data-a="fsync" data-v="m" title="캐슬에 도착할 때까지 남은 시간">행군 중</button></div>
+    <p class="sm mut">놓쳤으면: 게임 시간을 앞서 적고, 그 시간이 될 때 누르기</p></section>
+  <section class="card" id="fuelAdd" hidden><div class="row"><input class="in grow" id="addName" maxlength="16" spellcheck="false" autocomplete="off" aria-label="상대 이름" placeholder="상대 이름"><label class="row sm">행군 <input class="in sec" id="addMarch" inputmode="numeric" autocomplete="off" aria-label="상대 행군 시간(초)" placeholder="52">초</label><button class="b s pri" data-a="fadd">적기</button></div><div id="fuelList"></div></section>
+  <section class="card" id="fuelMe"><div class="row"><b>내 행군</b><span class="grow"></span><button class="b s" data-a="fpet" data-v="off" id="petOff">펫 없음</button><label class="sm"><input class="in sec" id="fOff" inputmode="numeric" autocomplete="off" aria-label="펫 없음 행군 시간(초)">초</label><button class="b s" data-a="fpet" data-v="on" id="petOn">펫 있음</button><label class="sm"><input class="in sec" id="fOn" inputmode="numeric" autocomplete="off" aria-label="펫 있음 행군 시간(초)">초</label></div>
+    <div class="row gap sm"><select class="in grow" id="fSpot" aria-label="캐슬 자리" title="플래너의 자리별 행군 표 — 행군 보너스를 다 올렸을 때의 값입니다. 직접 적은 초가 먼저입니다"></select><label>여유 <input class="in sec" id="fSlack" inputmode="numeric" autocomplete="off" title="상대가 도착하고 몇 초 뒤에 도착할지">초</label><label>알림 <input class="in sec" id="fLead" inputmode="numeric" autocomplete="off" title="출발 몇 초 전에 미리 울릴지">초 전</label></div></section>
+  <div id="fuelEnd"></div>
+</main>
 <main class="body" id="join" hidden>
   <div id="joinOut"></div>
   <section class="card" id="linkBox" hidden><h3>편성 링크 넣기</h3>
@@ -17,7 +26,7 @@
     <div class="row sm" id="planRow"><span class="pill" id="planTag" hidden></span><span class="grow" id="planMsg" role="status"></span><button class="b s pri" data-a="apply" id="planApply" disabled>적용</button></div>
     <p class="sm" id="planHint"></p></section>
   <section class="card"><div class="row"><span class="grow">단축키 · 도우미 열기</span><span id="key"></span></div><div class="row gap"><span class="grow">리포트 읽기 (게임 창에서)</span><span id="key2"></span></div><p class="sm warn" id="keyHint" hidden>키가 비어 있습니다. 주소창에 chrome://extensions/shortcuts 를 열어 넣으세요.</p></section>
-  <section class="card"><h3>카랠</h3><label class="row"><span class="grow">여는 순간 소리 (5초 전부터)</span><input type="checkbox" id="sound"></label>
+  <section class="card"><h3>카랠 · 주유</h3><label class="row"><span class="grow">여는 순간 · 출발 순간 소리</span><input type="checkbox" id="sound"></label>
     <div class="row gap"><span class="grow">게임 시계 맞추기 <b id="clock"></b></span><button class="b s" data-a="clock0" id="clock0">되돌리기</button><button class="b s" data-a="clock">:00 에 누르기</button></div>
     <p class="sm mut">초가 00이 될 때 누르세요 · 오더 시각에만 쓰입니다</p></section>
   <section class="card"><label class="row"><span class="sm">시뮬레이터 주소</span><input class="grow in" id="sim" spellcheck="false"></label>
@@ -29,5 +38,5 @@
 </main>
 <footer class="foot"><span id="note" role="status"></span><a id="foot" target="_blank" rel="noreferrer"></a><button class="b xs warn" data-a="fixaddr" id="footBad" hidden></button></footer>
 <script src="shim.js"></script><script src="calc/svs-data.js"></script><script src="calc/svs-engine.js"></script><script src="calc/svs-order.js"></script><script src="calc/data.js"></script><script src="calc/engine.js"></script><script src="calc/share.js"></script>
-<script src="addr.js"></script><script src="place.js"></script><script src="plan.js"></script><script src="rally.js"></script><script src="joiner.js"></script><script src="report.js"></script><script src="reader.js"></script><script src="helper.js"></script>
+<script src="addr.js"></script><script src="place.js"></script><script src="plan.js"></script><script src="rally.js"></script><script src="fuel.js"></script><script src="joiner.js"></script><script src="report.js"></script><script src="reader.js"></script><script src="fuelview.js"></script><script src="helper.js"></script>
 </body></html>

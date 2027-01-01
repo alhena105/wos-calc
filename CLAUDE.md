@@ -134,7 +134,7 @@ src/
   render.js        편성 출력 HTML(랠리·수성 render · 솔로 renderSolo) + 프리셋/합계 경고 + 편성 저장·이전 편성(localStorage) + 공유(채팅용 복사 · 편성 링크) + 보유 영웅 풀(localStorage) + 모바일 하단 바 + init IIFE
   svs-render.js    SvS 탭 렌더 — SVG 지도 · 선택 패널 · 트래커 · 카운터 가능 표 · 명단 · 100ms 틱 · 저장(localStorage) · JSON 입출력
   gear-render.js   장비 탭 렌더 + **탭 전환(세 탭 공용 — gearShowTab)** + JSON 입출력 + 닫는 script/body/html 태그
-extension/         브라우저 확장 「WOS 도우미」(카랠 · 조이너 · 리포트) — 폴더째로 로드한다. 권한은 storage · activeTab(누른 순간 화면 한 장) · 게임 페이지 무접촉 · 네트워크 0
+extension/         브라우저 확장 「WOS 도우미」(카랠 · 주유 · 조이너 · 리포트) — 폴더째로 로드한다. 권한은 storage · activeTab(누른 순간 화면 한 장) · 게임 페이지 무접촉 · 네트워크 0
                    calc/ 는 src 의 svs-data · svs-engine · svs-order · data · engine · share 사본이다. 직접 고치지 말고 tools/build-extension.mjs 로 다시 만든다
                    report.js 속성 버프 표 · 병력 줄 찾기 · 확인할 칸 · 병종 지문 · 시뮬레이터로 넘기는 값(순수) / ocr-worker.js 글자 인식(다른 스레드) / reader.js 리포트 탭
                    병종은 자리로 정하지 않는다(빠진 병종이 있으면 당겨진다) — 모르는 그림은 묻고, 저장은 지문 213바이트 + 병종뿐. 게임 그림 · 지문을 저장소에 넣지 말 것
@@ -144,6 +144,9 @@ extension/         브라우저 확장 「WOS 도우미」(카랠 · 조이너 �
                    simtab.js 보내기가 여는 시뮬레이터 탭 하나를 다시 쓴다(배경 스크립트). 탭 주소를 볼 권한이 없어 「불러오는 중」 신호 수로 가린다 — 시뮬레이터가 #wosr1= 을 받자마자 주소에서 지우는 것에 기대고, 안 지우는 화면이면 매번 새 탭이다. 탭 번호는 storage.session 에만(브라우저를 끄면 남의 탭 번호가 된다)
                    0.1초마다 도는 그리기에서 hidden 은 hide() 로만 바꾼다(같은 값을 넣어도 화면을 다시 계산한다) · 소리 장치는 콜이 있고 소리를 켰을 때만 돈다(sound())
                    ocr/ 는 .gitignore 다(27MB) — tools/fetch-ocr.mjs 가 고정한 버전 · 해시로 받는다
+                   fuel.js 주유 타이밍(순수) / fuelview.js 그 화면. 내 출발 = 상대 도착 + 여유 − 내 행군. 카랠에서 누른 상대는 fuelMirror 가 가져오고 취소도 따라간다(카랠 집결이 도착 +30초 전에 없어지면 취소, 그 뒤면 시간이 지난 것)
+                   주유에서 누른 상대는 카랠 콜을 세우지 않는다 — 콜이 서면 오더가 클립보드를 덮고 카랠 소리가 섞여, 집결원이 제 출발 소리와 헷갈린다. 맞춘 시각도 주유에만 쓴다. 내 행군을 안 적은 사람에게는 소리 · 숫자를 내지 않는다
+                   작은 창은 카랠 · 주유 중 마지막에 본 탭이다(set.mode). 글을 적는 칸은 helper.html 에 고정으로 두고 다시 만들지 않는다(적던 글이 사라진다)
                    place.js 게임 창 찾기 · 창 자리 / plan.js 가져오기 / rally.js 진행(순수) / joiner.js 편성 링크 읽기 · 목록 · 답(순수) / helper.js 화면
 test/
   fixtures.mjs     가이드 카운터표 — 편성 쪽 정답지 (랠리 11점 + 그것을 뒤집은 수비 11점)
@@ -153,9 +156,11 @@ test/
                    opts.patch=[[앵커, 바꿀 글]…] 면 번들 소스를 고쳐 띄운다(const 상수를 바꿔 "화면이 상수를 따라가는가" 를 볼 때 · 앵커가 정확히 한 번이 아니면 던진다)
   unit.mjs         편성: 빌드 최신 · 스키마 · 카운터표 무결성 · 랠리/수비 판정 · 렌더 · i18n
   gear-unit.mjs    장비: 청크·마스터리·순서 28스텝·무료 XP·엣지 케이스 골든 픽스처 (정답지가 이 파일 안에 있다)
-  ext-dom.mjs      확장의 진짜 helper.js 를 브라우저 없이 띄운다 — 그려진 버튼이 누구를 가리키는지 보고 누른다(ext-unit · ext-troops 가 쓴다)
+  ext-dom.mjs      확장의 진짜 helper.js 를 브라우저 없이 띄운다 — 그려진 버튼이 누구를 가리키는지 보고 누른다(ext-unit · ext-troops · ext-fuel 이 쓴다)
   svs-unit.mjs     SvS: 격자 · 행군 추정(WoS Guru 맵 10점 — 정답지 SVS_REF 가 이 파일 안에 있다) · 랠리 · 카운터 · 동시 도착 · 저장값 정리 · 렌더 · 틱 · i18n
   ext-unit.mjs     확장: 여는 시각 · 이어서 집결 · 늦음 · 취소 · 다시 열기 · 가져오기 · 창 자리 · 조이너 링크/목록/배율(기대값은 손계산 · 시트 칸은 fixtures-sheet) + 시트 60행이 사이트와 같은 답인가 + calc/ 가 src 와 같은가
+  ext-fuel.mjs     확장의 주유: 출발 시각 · 남은 시간 맞추기 · 상대 둘 · 취소 · 펫 · 카랠과 같이 쓰기 · 알림 · 저장(기대값은 손계산)
+  ext-fuel-browser.mjs  주유를 진짜 크로미움에서 눌러 보고 380×640 · 340×220 에 다 들어가는지(SHOTS=폴더 면 그림)
   ext-links.mjs    확장을 진짜 크로미움에 넣고 탭마다 아래 링크가 여는 주소 · 못 쓰는 주소 · 설정 탭이 안 굴러가는지
   ext-sim.mjs      확장을 진짜 크로미움에 넣고 시뮬레이터 탭 다시 쓰기 · 소리 장치 쉬기 · 화면 다시 계산 횟수(시뮬레이터는 지어낸 화면)
   browser.mjs      Playwright 로 랠리·수비 4상태 · 프리셋 · 장비 탭 · SvS 탭(진짜 클릭 → 전투 → 틱 중 클릭) · 딥링크 · 한글 잔존 · pageerror 검사
@@ -197,6 +202,8 @@ node test/ext-unit.mjs   # 확장. 빠름. 커밋 전 항상
 node tools/fetch-ocr.mjs  # 리포트 읽기의 글자 인식 파일을 extension/ocr/ 에 받는다 (--check 는 대조만). 커밋하지 않는다
 node test/ext-troops.mjs # 병력 줄 · 병종 배우기 · 고치기 · 시뮬레이터로 보내기. 빠름. 커밋 전 항상
 node test/ext-report.mjs # 리포트 읽기를 브라우저에서 지어낸 그림으로. Playwright 나 extension/ocr/ 가 없으면 건너뛴다. 진짜 캡처 · 그 숫자를 저장소에 넣지 말 것
+node test/ext-fuel.mjs   # 주유 타이밍. 빠름. 커밋 전 항상
+node test/ext-fuel-browser.mjs  # 주유를 크로미움에서(~10초). Playwright 크로미움이 없으면 건너뛴다
 node test/ext-links.mjs  # 확장을 크로미움에 넣고 탭마다 아래 링크를 눌러 본다 · 설정 탭 자리(380×640). Playwright 크로미움이 없으면 건너뛴다
 node test/ext-sim.mjs    # 시뮬레이터 탭 · 소리 · 다시 계산을 크로미움에서(~20초). Playwright 크로미움이 없으면 건너뛴다
 node test/browser.mjs    # Playwright 필요. 없으면 실패가 아니라 건너뛴다(exit 0)

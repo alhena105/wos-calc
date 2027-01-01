@@ -25,15 +25,20 @@ const gname = gid => esc(svsGrpNm(svsGroup(st, gid)));
 const foeName = rid => { const r = svsRally(st, rid); return r ? esc(svsRallyNm(r)) : "상대"; };
 const toFoe = cl => `${gname(cl.grp)} → ${callFoes(st, ui, cl).map(foeName).join(" · ") || "상대"}`;   // 맨 앞이 이 콜을 세운 상대
 
-// 진행 중인 상대를 누르면 새로 세지 않고 「취소할 상대」로 고른다
-function foesHtml(now, small, max, fill) {
-  const all = foesOf(st), run = runFoes(st, now), on = c => run.find(r => r.city === c.id) || null, many = all.length > max, per = many ? max - 1 : max, pages = Math.ceil(all.length / per);
-  const turn = max < 12, from = turn ? page % pages * per : 0, show = many ? all.slice().sort((a, b) => !!on(a) - !!on(b)).slice(from, from + per) : all;   // 많으면 아직 안 건 상대 먼저
+// 상대 버튼 격자 — 카랠과 주유가 같이 쓴다. 진행 중인 상대를 누르면 새로 세지 않고 「취소할 상대」로 고른다
+//   o {all 상대들, on(상대) 진행 중인 집결 {id, sel 고름} 또는 null, name · sub(상대) 적을 글, tap · aim · turn 동작 이름, page 몇 쪽, tip 고르기 설명}
+function gridHtml(o, small, max, fill) {
+  const all = o.all, on = o.on, many = all.length > max, per = many ? max - 1 : max, pages = Math.ceil(all.length / per);
+  const turn = max < 12, from = turn ? o.page % pages * per : 0, show = many ? all.slice().sort((a, b) => !!on(a) - !!on(b)).slice(from, from + per) : all;   // 많으면 아직 안 건 상대 먼저
   const n = show.length + many, cols = n > 6 || (small && n === 4) ? 4 : Math.min(3, n);
-  const cell = c => { const g = svsEnemyGroup(st, c.id), r = on(c), nm = esc(svsNm(c)), sel = !!r && !!ui.aim && ui.aim.rid === r.id;
-    return r ? `<button class="foe run${sel ? " sel" : ""}" data-a="aim" data-v="${r.id}" data-id="${c.id}" aria-pressed="${sel}" title="${nm} — 취소할 상대로 고릅니다"><b>${nm}</b><small>${sel ? "고름" : "진행 중"}</small></button>`
-      : `<button class="foe" data-a="foe" data-v="${c.id}" data-id="${c.id}" title="${nm}"><b>${nm}</b><small>${g ? "→ " + gname(g) : "조 없음"}</small></button>`; };
-  return `<div class="foes${small ? " t" : ""}${fill ? " fill" + (n <= 3 ? " one" : "") : ""}" data-c="${cols}">${show.map(cell).join("")}${many ? turn ? btn("page", "", `외 ${all.length - show.length}명 ▸`, "s") : `<span class="sm mut">외 ${all.length - show.length}명은 작은 창에</span>` : ""}</div>`;
+  const cell = c => { const r = on(c), nm = esc(o.name(c)), sel = !!r && r.sel;
+    return r ? `<button class="foe run${sel ? " sel" : ""}" data-a="${o.aim}" data-v="${r.id}" data-id="${c.id}" aria-pressed="${sel}" title="${nm} — ${o.tip}"><b>${nm}</b><small>${sel ? "고름" : "진행 중"}</small></button>`
+      : `<button class="foe" data-a="${o.tap}" data-v="${c.id}" data-id="${c.id}" title="${nm}"><b>${nm}</b><small>${o.sub(c)}</small></button>`; };
+  return `<div class="foes${small ? " t" : ""}${fill ? " fill" + (n <= 3 ? " one" : "") : ""}" data-c="${cols}">${show.map(cell).join("")}${many ? turn ? btn(o.turn, "", `외 ${all.length - show.length}명 ▸`, "s") : `<span class="sm mut">외 ${all.length - show.length}명은 작은 창에</span>` : ""}</div>`;
+}
+function foesHtml(now, small, max, fill) {
+  const run = runFoes(st, now), on = c => { const r = run.find(r => r.city === c.id); return r ? { id: r.id, sel: !!ui.aim && ui.aim.rid === r.id } : null; };
+  return gridHtml({ all: foesOf(st), on, name: svsNm, sub: c => { const g = svsEnemyGroup(st, c.id); return g ? "→ " + gname(g) : "조 없음"; }, tap: "foe", aim: "aim", turn: "page", page, tip: "취소할 상대로 고릅니다" }, small, max, fill);
 }
 const outNames = cl => leftOut(st, cl).map(c => esc(svsNm(c)));
 function heroHtml(x, now, asking) {
@@ -198,17 +203,17 @@ const saveLu = () => put({ lineups, luSel });
 // ── 그리기 ──────────────────────────────────────────────────
 const shown = new WeakMap(), tall = new WeakMap(), slots = new WeakMap();
 // 같은 자리의 버튼이 가리키는 것이 바뀌면 잠깐 쉬게 한다 — 보던 것과 다른 것이 눌리지 않게. 방금 사람이 고르거나 누른 결과면 쉬지 않는다
-const HOLD_MS = 600, HOLD = new Set(["undo", "copy", "push", "open", "own", "pick", "late", "free", "foe", "aim", "learn"]), held = new WeakMap();
+const HOLD_MS = 600, HOLD = new Set(["undo", "copy", "push", "open", "own", "pick", "late", "free", "foe", "aim", "learn", "ffoe", "faim", "fundo", "fsent", "fback"]), held = new WeakMap();
 let cause = null;                                 // 지금 그리는 까닭이 된 누르기
-const quiet = a => cause && (["sel", "aim", "page"].includes(cause) || (cause === "foe" && !(a === "undo" && ui.aim)) || (cause === a && (a === "open" || a === "free")));
+const quiet = a => cause && (["sel", "aim", "page", "faim", "fpage"].includes(cause) || (cause === "foe" && !(a === "undo" && ui.aim)) || (cause === "ffoe" && !(a === "fundo" && fuel.aim)) || (cause === a && (a === "open" || a === "free")));
 function holdMoved(root, now) {
   const was = slots.get(root) || {}, is = {}, n = {};
   for (const e of root.querySelectorAll("[data-a]")) {
     const a = e.dataset.a; if (!HOLD.has(a)) continue;
-    const cell = a === "aim" ? "foe" : a, k = cell + (n[cell] = (n[cell] || 0) + 1), v = a + "|" + e.dataset.v, id = e.dataset.id, old = was[k];
-    const same = !old || old.v === v || (id && old.id === id && (a === "aim" || cause));   // 같은 상대의 칸은, 저절로 도착해 「새 집결」 버튼으로 바뀔 때만 쉰다
+    const aims = a === "aim" || a === "faim", cell = a === "aim" ? "foe" : a === "faim" ? "ffoe" : a, k = cell + (n[cell] = (n[cell] || 0) + 1), v = a + "|" + e.dataset.v, id = e.dataset.id, old = was[k];
+    const same = !old || old.v === v || (id && old.id === id && (aims || cause));   // 같은 상대의 칸은, 저절로 도착해 「새 집결」 버튼으로 바뀔 때만 쉰다
     is[k] = { v, id, until: !same && !quiet(a) ? now + HOLD_MS : old && old.v === v ? old.until : 0 };
-    if (a === "undo" && cause === "foe" && ui.aim && old) is[k].until = now + HOLD_MS;   // 고른 채 새 상대를 눌렀다 — 취소는 아직 고른 상대의 것이다
+    if (((a === "undo" && cause === "foe" && ui.aim) || (a === "fundo" && cause === "ffoe" && fuel.aim)) && old) is[k].until = now + HOLD_MS;   // 고른 채 새 상대를 눌렀다 — 취소는 아직 고른 상대의 것이다
     held.set(e, is[k]);
   }
   slots.set(root, is);
@@ -246,18 +251,22 @@ function draw() {
   keepAim(st, ui, now);
   sound();
   if (view === "r") paint($("rally"), helperHtml, now);
+  if (view === "f") fuelDraw(now);
   if (view === "j") { hide($("linkBox"), !adding && lineups.length > 0); hide($("linkOff"), !lineups.length); paint($("joinOut"), joinHtml, now); }
   if (view === "p") paint($("rep"), reportHtml, now);
-  if (pip) paint(pip.document.body, pipHtml, now);
+  if (pip) paint(pip.document.body, set.mode === "f" ? fuelPip : pipHtml, now);   // 작은 창은 카랠 · 주유 중 마지막에 본 탭
   // 다른 탭을 보는 동안에도 카랠이 돌고 있으면 탭 이름에 남은 초를 적는다
   const hero = view === "r" ? null : heroOf(queueOf(st, now)), rt = view !== "r" && ui.asks.length ? "카랠 · 고르세요" : hero ? "카랠 · " + left(hero.wait) : "카랠";
   if ($("tabR").textContent !== rt) $("tabR").textContent = rt;
   $("tabR").classList.toggle("live", rt !== "카랠");
+  const fh = view === "f" ? null : fuelRows(fuel, now).find(x => ["wait", "soon", "now"].includes(x.state)), ft = fh ? "주유 · " + left(fh.wait) : "주유";
+  if ($("tabF").textContent !== ft) $("tabF").textContent = ft;
+  $("tabF").classList.toggle("live", ft !== "주유");
   const pt = view !== "p" && rep.s === "read" ? "리포트 · 읽는 중" : view !== "p" && rep.s === "done" && !rep.seen ? "리포트 · 읽음" : "리포트";
   if (view === "p" && rep.s === "done") rep.seen = true;
   if ($("tabP").textContent !== pt) $("tabP").textContent = pt;
   $("tabP").classList.toggle("live", pt !== "리포트");
-  const on = note && now < note.until, text = on ? note.text : view === "r" ? "조 · 행군은 플래너에서 고칩니다" : view === "j" ? (lineups.length ? `넣어 둔 편성 ${lineups.length}개` : "") : view === "p" ? (rep.s === "done" ? "다시 읽기: 게임 창에서 Ctrl+Shift+2" : "") : "";
+  const on = note && now < note.until, text = on ? note.text : view === "r" ? "조 · 행군은 플래너에서 고칩니다" : view === "f" ? "카랠에서 누른 상대도 여기서 셉니다" : view === "j" ? (lineups.length ? `넣어 둔 편성 ${lineups.length}개` : "") : view === "p" ? (rep.s === "done" ? "다시 읽기: 게임 창에서 Ctrl+Shift+2" : "") : "";
   if ($("note").textContent !== text) $("note").textContent = text;
   $("note").classList.toggle("warn", !!on);
   drawFoot(!!on);
@@ -281,7 +290,9 @@ function fixAddr() { const k = footKey(); tab("s"); $(k).focus(); say(`저장된
 function tab(v) {
   if (view === "s" && v !== "s") for (const k in ADDR) saveAddr(k, true);
   view = v;
-  for (const [k, t, m] of [["r", "tabR", "rally"], ["j", "tabJ", "join"], ["p", "tabP", "rep"], ["s", "tabS", "settings"]]) { $(m).hidden = v !== k; $(t).classList.toggle("on", v === k); }
+  if ((v === "r" || v === "f") && (set.mode || "r") !== v) { set.mode = v; put({ set }); }
+  if (v === "f") fuelFields();
+  for (const [k, t, m] of [["r", "tabR", "rally"], ["f", "tabF", "fuel"], ["j", "tabJ", "join"], ["p", "tabP", "rep"], ["s", "tabS", "settings"]]) { $(m).hidden = v !== k; $(t).classList.toggle("on", v === k); }
   if (v === "s") settings();
   draw();
 }
@@ -330,28 +341,28 @@ function preview() {
 function apply() {
   const r = readPlan($("planText").value);
   if (!r.ok) return preview();
-  if (st.rallies.length && !arm("apply")) { $("planApply").textContent = "그래도 적용"; $("planHint").className = "sm warn"; $("planHint").textContent = "진행 중인 집결과 콜이 지워집니다. 괜찮으면 한 번 더 누르세요."; return; }
-  plan = r.plan; rebuild(null);
+  if ((st.rallies.length || fuelOfPlan(fuel).length) && !arm("apply")) { $("planApply").textContent = "그래도 적용"; $("planHint").className = "sm warn"; $("planHint").textContent = "진행 중인 집결과 콜이 지워집니다. 괜찮으면 한 번 더 누르세요."; return; }
+  plan = r.plan; rebuild(null); fuelUnplan(fuel); saveFuel();
   put({ plan, live: null }); $("planText").value = "";
   tab("r"); say("배치를 바꿨습니다 — " + r.sum);
 }
 
 // ── 소리 ────────────────────────────────────────────────────
-// 소리 장치는 콜이 있고 소리를 켰을 때만 돌린다. 그리기마다 보므로 콜을 세우는 그 누르기에서 바로 켜진다(첫 소리는 빨라야 그 순간이다)
+// 소리 장치는 콜이나 나갈 주유가 있고 소리를 켰을 때만 돌린다. 그리기마다 보므로 콜을 세우는 그 누르기에서 바로 켜진다(첫 소리는 빨라야 그 순간이다)
 const canSound = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);   // 이 창을 한 번이라도 눌러야 브라우저가 소리를 허락한다
-let waking = null;
+let waking = null, ringing = 0;                    // ringing = 지금 나는 소리가 끝나는 때 — 도중에 쉬게 하면 남은 소리가 다음에 켤 때 난다
 function sound() {
-  const need = set.sound && st.calls.length > 0;
+  const need = set.sound && (st.calls.length > 0 || fuelBusy(clockNow()) || performance.now() < ringing);
   try {
     if (need && !ac && canSound()) ac = new AudioContext();
     if (need && ac && ac.state !== "running" && !waking) waking = ac.resume().catch(() => {}).then(() => { waking = null; });
     if (!need && ac && ac.state === "running" && !waking) waking = ac.suspend().catch(() => {}).then(() => { waking = null; sound(); });   // 쉬러 가는 사이 콜이 섰으면 바로 다시 켠다
   } catch (e) { ac = null; waking = null; }
 }
-function tone(f, at, dur, vol) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); }
+function tone(f, at, dur, vol) { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; ringing = Math.max(ringing, performance.now() + (at + dur) * 1000 + 100); o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); }
 var cueLog = [];                                  // 시험용 기록(최근 것만)
 function cue(c) { cueLog.push(c); if (cueLog.length > 40) cueLog.shift(); if (!set.sound || !ac) return;
-  const ring = () => { if (c) tone(c > 3 ? 1000 : 1400, 0, .09, .25); else { tone(1320, 0, .13, .4); tone(1760, .13, .45, .4); } }, t0 = performance.now();
+  const ring = () => { if (c === "ready") { tone(660, 0, .12, .35); tone(660, .2, .12, .35); } else if (c === "go") for (const i of [0, 1, 2]) tone(880, i * .18, i < 2 ? .13 : .5, .45); else if (c) tone(c > 3 ? 1000 : 1400, 0, .09, .25); else { tone(1320, 0, .13, .4); tone(1760, .13, .45, .4); } }, t0 = performance.now();
   if (ac.state === "running") ring(); else if (waking) waking.then(() => { if (ac && ac.state === "running" && performance.now() - t0 < 500) ring(); });   // 막 켜는 중이면 켜지자마자. 늦은 소리는 여는 때를 속이므로 버린다
 }
 
@@ -446,7 +457,7 @@ const DO = {
     catch (e) { chatFail = text; say("복사가 막힘 — 위의 글을 직접 복사하세요", 12); }
   },
   clock: (v, now) => { set.clock = st.clock = clockFrom(now); put({ set }); settings(); },
-  ...REP_DO,
+  ...REP_DO, ...FUEL_DO,
   fixaddr: () => fixAddr(),
   forget: () => { if (arm("icons")) { icons = []; if (rep.s === "done") matchTroops(); put({ icons: [] }); } settings(); },
   clock0: () => { set.clock = st.clock = 0; put({ set }); settings(); },
@@ -467,6 +478,8 @@ function listen(d) {
     cause = b.dataset.a;                           // 안내를 띄우며 먼저 그리는 동작도 있어서 앞에서 적는다
     try { DO[b.dataset.a](b.dataset.v, now, d.defaultView);
       if (KEEP.has(b.dataset.a)) { keepAim(st, ui, now); saveLive(); }
+      if (b.dataset.a in FUEL_DO) saveFuel();
+      fuelStep(now);
       draw(); } finally { cause = null; }
   });
 }
@@ -476,17 +489,18 @@ function tick() {
   if (sweep(st, ui, now)) saveLive();
   for (const c of cuesOf(st, cueAt, now)) cue(c);
   cueAt = now;
+  fuelStep(now, true);
   if (armed && !isArmed(armed.k)) { const k = armed.k; armed = null; if (k === "apply") preview(); if (k === "icons") settings(); }
   draw();
 }
 (async () => {
-  const s = await chrome.storage.local.get(["plan", "live", "set", "place", "lineups", "luSel", "icons"]);
+  const s = await chrome.storage.local.get(["plan", "live", "set", "place", "lineups", "luSel", "icons", "fuel"]);
   if (s.plan && readPlan(JSON.stringify(s.plan)).ok) plan = s.plan;
   set = { ...set, ...s.set }; place = s.place || {};
   lineups = cleanLineups(s.lineups); luSel = lineups.some(x => luKey(x) === s.luSel) ? s.luSel : lineups.length ? luKey(lineups[0]) : null;
   icons = rpUnpack(s.icons);
-  rebuild(plan ? s.live : null);
-  listen(document);
+  rebuild(plan ? s.live : null); fuel = fuelClean(s.fuel);
+  listen(document); fuelListen();
   $("planText").addEventListener("input", preview); $("linkText").addEventListener("input", linkPreview);
   document.addEventListener("paste", pasteImage);
   $("rep").addEventListener("input", e => { if (e.target.dataset.k) cellOf(e.target.dataset.k).draft = e.target.value; });
@@ -497,7 +511,7 @@ function tick() {
   }
   document.addEventListener("visibilitychange", () => { if (view === "s") for (const k in ADDR) saveAddr(k); });   // 창을 닫을 때도 온다(칸에 커서가 있으면 change 는 안 온다)
   $("sound").addEventListener("change", e => { set.sound = e.target.checked; put({ set }); draw(); });
-  tab("r");
+  tab(set.mode === "f" ? "f" : "r");
   const tag = location.hash;
   if (tag) history.replaceState(null, "", location.pathname);
   if (tag.startsWith("#nogame")) say(NOGAME, 12);

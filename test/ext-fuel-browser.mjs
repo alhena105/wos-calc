@@ -1,0 +1,87 @@
+// 주유 탭을 진짜 크로미움에서(임시 프로필) 눌러 본다 — 적기 · 세기 · 맞추기 · 보냄 · 펫 · 카랠과 같이 쓰기 · 닫았다 열기 · 소리 · 한 화면에 들어가는가.
+// 바깥으로는 한 줄도 안 나간다. 이름과 숫자는 지어낸 것이다. Playwright 의 크로미움이 없으면 건너뛴다(exit 0).
+//   node test/ext-fuel-browser.mjs   (SHOTS=폴더 를 주면 그림을 남긴다 — 저장소 밖의 폴더로)
+import {existsSync, mkdtempSync, readdirSync, rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {fileURLToPath} from "node:url";
+import {dirname, join} from "node:path";
+const X = join(dirname(fileURLToPath(import.meta.url)), "..", "extension"), OUT = process.env.SHOTS;
+let chromium; try { ({chromium} = await import("playwright")); } catch { console.log("⏭ Playwright 없음 — 건너뜀"); process.exit(0); }
+const own = chromium.executablePath(), base = own.replace(/[\\/]chromium-\d+[\\/].*$/, ""), exe = [process.env.EXT_CHROME, own, ...(existsSync(base) ? readdirSync(base) : []).filter(d => /^chromium-\d+$/.test(d)).sort().reverse().map(d => own.replace(/chromium-\d+/, d))].find(f => f && existsSync(f));
+if (!exe) { console.log("⏭ Playwright 크로미움 없음 — 건너뜀"); process.exit(0); }
+let pass = 0; const fails = [], errs = [], ok = (c, n, g) => { if (c) pass++; else { fails.push(n); console.log("❌ " + n + (g === undefined ? "" : " — " + JSON.stringify(g))); } }, eq = (a, b, n) => ok(JSON.stringify(a) === JSON.stringify(b), n, a);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const city = (id, side, name, march, x, grp = null) => ({id, side, name, tag: "", x, y: 0, lead: true, march, pets: null, grp});
+const PLAN = {v: 1, name: "예시", buff: 25, pets: false, gap: 2, stagger: 1, cities: [city("c1", "en", "적 A", 55, 0, "g1"), city("c2", "en", "적 B", 52, 1), city("c4", "us", "우리 1", 43, 4)], groups: [{id: "g1", name: "1조", ids: ["c4"]}]};
+async function group(name, run) {
+  const dir = mkdtempSync(join(tmpdir(), "wos-ext-"));
+  const c = await chromium.launchPersistentContext(dir, {executablePath: exe, headless: false, viewport: null, args: ["--headless=new", `--disable-extensions-except=${X}`, `--load-extension=${X}`, "--host-resolver-rules=MAP * ~NOTFOUND"]});
+  try {
+    const sw = c.serviceWorkers()[0] || await c.waitForEvent("serviceworker"), home = `chrome-extension://${new URL(sw.url()).host}/helper.html`;
+    // 진짜 도우미처럼 따로 뜬 380×640 창에서 연다. store = 미리 저장된 것 · off = 시계를 민 만큼(ms)
+    const helper = async (store, off = 0) => { const k = await c.newPage(); await k.goto(home); if (store) await k.evaluate(s => chrome.storage.local.set(s), {set: {sound: false, clock: 0}, ...store});
+      const [p] = await Promise.all([c.waitForEvent("page"), k.evaluate(u => { chrome.windows.create({url: u, type: "popup", width: 396, height: 679}); }, home)]); await k.close(); p.on("pageerror", e => errs.push(e.message)); await p.waitForSelector("main:not([hidden]) .mid, main:not([hidden]) .foe");
+      await p.evaluate(off => { window.off = off; clockNow = () => Date.now() + window.off; }, off); await sleep(250); return p; };
+    const jump = async (p, s) => { await p.evaluate(s => { off += s * 1000; }, s); await sleep(250); };
+    const small = async p => { const [q] = await Promise.all([c.waitForEvent("page"), p.click('main:not([hidden]) [data-a="pip"]')]); q.on("pageerror", e => errs.push(e.message)); for (let i = 0; i < 50 && !await p.evaluate("!!pip&&pip.document.styleSheets.length>0"); i++) await sleep(100); await sleep(400); return q; };
+    const shot = async (p, n) => { if (!OUT) return; await p.evaluate("typeof note==='undefined'||(note=null)"); await sleep(150); await p.screenshot({path: join(OUT, n + ".png")}); };
+    // 한 화면: 아래로 굴러가지 않고 · 옆으로 안 넘치고 · 아무것도 창 밖에 없고 · 눌러야 하는 글이 안 잘린다
+    const fit = p => p.evaluate(() => { const V = [...document.querySelectorAll("body *")].filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden"), B = V.map(e => e.getBoundingClientRect()), box = e => e.scrollHeight - e.clientHeight;
+      return {w: [innerWidth, innerHeight], side: Math.max(...B.map(r => r.right)) <= innerWidth + .5, low: Math.max(...B.map(r => r.bottom)) <= innerHeight + .5, over: V.filter(e => /^(fuel|fuelOut|rally)$/.test(e.id) || e === document.body).map(box).filter(n => n > 1),
+        cut: V.filter(e => (e.matches("button.b:not(.un),.cd .n,.fh>p,.tabs button,#fuel label,#fuelFix .sm,.tl .t,#note")) && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim().slice(0, 30)),
+        wrap: V.filter(e => e.matches(".tl .t,.tl .sub,.tl b,.cd .n,.q *") && e.getClientRects()[0].height > parseFloat(getComputedStyle(e).fontSize) * 1.9).map(e => e.textContent.trim()),
+        hit: [...document.querySelectorAll("button,input,select")].filter(e => e.getClientRects().length && !e.disabled).filter(e => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !(t && (t === e || e.contains(t))); }).map(e => e.textContent.trim().slice(0, 30) || e.id)}; });
+    const good = async (p, n, w) => { const f = await fit(p); ok(f.side && f.low && !f.over.length && !f.cut.length && !f.wrap.length && !f.hit.length && (!w || (f.w[0] === w[0] && f.w[1] === w[1])), "한 화면 — " + n, f); };
+    await run({c, helper, jump, small, shot, good});
+  } catch (e) { fails.push(name + " 중단"); console.log("❌ " + name + " 중단 — " + e.message); } finally { await c.close(); rmSync(dir, {recursive: true, force: true, maxRetries: 5}); }
+}
+const H = [380, 640], big = p => p.textContent('[data-n="fh"]');
+const F = (more = {}) => ({off: 39, on: 32, spot: null, pets: false, slack: 1, lead: 10, foes: [{id: "m1", name: "적 가", march: 52}, {id: "m2", name: "적 나", march: 38}], runs: [], aim: null, seq: 2, ...more});
+await Promise.all([
+group("혼자 쓰기", async ({helper, jump, small, shot, good}) => {
+  let p = await helper({}); await p.click("#tabF"); ok(await p.isVisible("#fuelAdd"), "배치가 없어도 적는 칸부터 나온다"); await good(p, "처음", H); await shot(p, "1-처음");
+  await p.click("#addName"); await p.keyboard.type("적 가"); await p.keyboard.press("Tab"); await p.keyboard.type("52"); await p.keyboard.press("Enter"); await p.keyboard.type("적 나"); await p.keyboard.press("Tab"); await p.keyboard.type("38"); await p.click('[data-a="fadd"]');
+  eq(await p.$$eval("#fuelOut .foe b", a => a.map(e => e.textContent)), ["적 가", "적 나"], "이름 · 행군을 이어서 적는다"); await good(p, "적는 중", H); await p.click('#fuelEnd [data-a="fedit"]');
+  await p.fill("#fOff", "39"); await p.fill("#fOn", "32"); await good(p, "대기 중", H); await shot(p, "2-대기");
+  await p.click('#fuelOut .foe >> text="적 가"'); ok(/^5:1[34]$/.test(await big(p)), "누르면 바로 센다 — 300+52+1−39=314초", await big(p)); await jump(p, 4); await p.click('#fuelOut .foe >> text="적 나"'); ok(/^(5:00|4:59)$/.test(await big(p)), "먼저 나갈 상대가 크게 — 300+38+1−39=300초", await big(p)); await good(p, "둘", H); await shot(p, "3-둘");
+  // 펫 — 한 번에
+  await p.click("#petOn"); await sleep(150); ok(/^5:0[67]$/.test(await big(p)), "펫 있음 32초 → 7초 늦게 나간다", await big(p)); await p.click("#petOff");
+  // 놓친 시작 맞추기 — 적는 동안 글이 안 지워지고, 적기 시작한 상대가 그대로다
+  await p.click('#fuelOut .foe.run >> text="적 가"'); await p.click("#fixLeft"); await p.keyboard.type("1:0", {delay: 150}); await sleep(300); await p.keyboard.type("0"); eq(await p.inputValue("#fixLeft"), "1:00", "적는 동안 칸을 다시 만들지 않는다"); await p.click('[data-a="fsync"][data-v="g"]'); await sleep(150); ok(/^1:1[34]$/.test(await big(p)) && /적 가/.test(await p.textContent("#fuelOut .hero b")), "집결 남은 1:00 → 60+52+1−39=74초", await big(p));
+  // 새로 고침 · 닫았다 열기
+  await p.reload(); await p.evaluate(() => { window.off = 4000; clockNow = () => Date.now() + window.off; }); await sleep(300); eq([await p.evaluate("view"), await p.inputValue("#fOff"), await p.inputValue("#fOn"), await p.evaluate("fuelRows(fuel,clockNow()).length")], ["f", "39", "32", 2], "새로 고쳐도 주유 탭 · 행군 · 세던 상대가 그대로"); ok(/^1:(1[0-4]|0\d)$/.test(await big(p)), "이어서 센다", await big(p)); await p.close(); p = await helper(null, 4000); eq([await p.evaluate("view"), await p.evaluate("fuelRows(fuel,clockNow()).length")], ["f", 2], "닫았다 열어도");
+  // 작은 창
+  const q = await small(p); await good(q, "작은 창 · 둘", [340, 220]); await shot(q, "6-작은창-둘"); const w = await p.evaluate("fuelRows(fuel,clockNow())[0].wait"); await jump(p, w - 7); await good(q, "작은 창 · 곧", [340, 220]); await shot(q, "7-작은창-곧"); await good(p, "곧", H); await shot(p, "4-곧");
+  await jump(p, 7); ok(await q.textContent('[data-n="fh"]') === "지금!", "출발 순간", await q.textContent('[data-n="fh"]')); await good(q, "작은 창 · 지금", [340, 220]); await shot(q, "8-작은창-지금"); await jump(p, 5); ok(/^상대 도착 [67]초 뒤 도착$/.test(await q.textContent('[data-n="fd"]')), "지나면 실제 차이", await q.textContent('[data-n="fd"]')); await good(q, "작은 창 · 지남", [340, 220]); await shot(q, "9-작은창-지남"); await good(p, "지남", H); await shot(p, "5-지남");
+  await q.click('[data-a="fsent"]'); await sleep(150); ok(/적 나/.test(await q.textContent(".cd .who b")) && /적 가 보냄/.test(await q.textContent(".q")), "작은 창에서 보냈음 → 다음 상대", await q.textContent("body")); await good(q, "작은 창 · 보냄", [340, 220]); await good(p, "보냄", H);
+  await sleep(700); await q.click('[data-a="fpet"]'); await sleep(150); eq(await p.evaluate("fuel.pets"), true, "작은 창에서 펫 전환"); await q.click('[data-a="fundo"]'); await sleep(150); eq(await p.evaluate("fuel.runs.map(r=>r.name)"), ["적 나"], "작은 창에서 고른 상대 취소");
+}),
+group("카랠과 같이", async ({helper, jump, small, shot, good}) => {
+  const p = await helper({plan: PLAN, fuel: F({foes: []})}); await p.click('#rally .foe >> text="적 A"'); await sleep(200); await good(p, "카랠 탭(탭이 다섯)", H); ok(/^주유 · 5:1\d$/.test(await p.textContent("#tabF")), "카랠에서 누르면 주유 탭 이름에도 남은 시간 — 356−39=317초", await p.textContent("#tabF"));
+  await p.click("#tabF"); eq(await p.$$eval("#fuelOut .foe", a => a.map(e => e.textContent)), ["적 A진행 중", "적 B행군 52초"], "또 누르지 않아도 진행 중"); const q = await small(p); await good(q, "작은 창 · 하나", [340, 220]); await p.click("#tabR"); await sleep(150); ok(!!(await q.$('[data-a="open"]')), "카랠 탭을 보면 작은 창도 카랠"); await good(q, "작은 창 · 카랠", [340, 220]); await p.click("#tabF");
+  await sleep(700); await p.click('#fuelEnd [data-a="fundo"]'); await sleep(150); eq(await p.evaluate("[st.rallies.length,st.calls.length,fuel.runs.length]"), [0, 0, 0], "주유에서 취소하면 카랠 콜까지"); await p.click("#tabR"); await p.click('#rally .foe >> text="적 A"'); await sleep(700); await p.click('#rally [data-a="undo"]'); await sleep(200); eq(await p.evaluate("fuel.runs.length"), 0, "카랠에서 취소하면 주유도");
+  await p.click("#tabF"); await p.click('#fuelOut .foe >> text="적 B"'); await sleep(150); eq(await p.evaluate("[st.rallies.length,fuel.runs.length]"), [0, 1], "주유에서만 누른 것은 카랠 콜을 안 세운다");
+}),
+group("많고 긴 경우", async ({helper, jump, small, shot, good}) => {
+  // 이름이 길고(한글 16자) 상대 열둘, 여섯이 진행 중
+  const t = Date.now(), foes = Array.from({length: 12}, (_, i) => ({id: "m" + (i + 1), name: (i + "번째아주긴이름을가진상대편집결장").slice(0, 16), march: 50 + i})), runs = foes.slice(0, 8).map((f, i) => ({id: "f" + (20 + i), foe: f.id, name: f.name, march: f.march, at: t - 200000 + i * 3000, land: t - 200000 + i * 3000 + (300 + f.march) * 1000, src: null, srcLand: null, sent: i === 7 ? t + 1000 : null, gone: false}));
+  const p = await helper({set: {sound: false, clock: 0, mode: "f"}, fuel: F({foes, runs, seq: 40})}); await good(p, "여덟 진행 중 · 긴 이름", H); await shot(p, "10-많음"); await p.click('#fuelEnd [data-a="fedit"]'); await sleep(150); await good(p, "많을 때 적는 칸", H); await p.click('#fuelEnd [data-a="fedit"]'); const q = await small(p); await good(q, "작은 창 · 여덟", [340, 220]); await shot(q, "11-작은창-많음");
+  await p.evaluate("fuelMirror({rallies:[{id:'r9',side:'en',city:'m1',t0:clockNow(),march:50}]},{...fuel,runs:fuel.runs.map(r=>({...r,fix:true}))},clockNow(),t=>say(t,12))"); await sleep(250); ok(/맞춘 시간 그대로/.test(await p.textContent("#note")), "긴 안내가 떴다"); await good(p, "긴 안내", H); await good(q, "작은 창 · 긴 안내", [340, 220]);
+  await p.evaluate("fuel.off=null;draw()"); await sleep(150); await good(p, "내 행군을 모름", H); await good(q, "작은 창 · 내 행군을 모름", [340, 220]); await p.selectOption("#fSpot", "2-4"); await sleep(150); eq([await p.evaluate("fuelMarch(fuel)"), await p.getAttribute("#fOff", "placeholder")], [45, "45"], "자리로 고르면 표의 값(2줄 가운데 45초)"); await p.fill("#fOff", "50"); eq(await p.evaluate("fuelMarch(fuel)"), 50, "직접 적은 값이 먼저");
+  await p.evaluate("fuel.runs=[];draw()"); await sleep(150); await good(p, "열둘 대기", H); await good(q, "작은 창 · 열둘 대기", [340, 220]);
+}),
+group("소리 · 가만히 두기", async ({c, helper, jump}) => {
+  const p = await helper({set: {sound: true, clock: 0, mode: "f"}, fuel: F()}), S = () => p.evaluate("ac?ac.state:'없음'"), until = async want => { for (let i = 0; i < 60; i++) { if (await S() === want) return true; await sleep(50); } return false; };
+  await p.click("#tabF"); await sleep(300); eq(await S(), "없음", "셀 것이 없으면 소리 장치를 안 켠다"); await p.click('#fuelOut .foe >> text="적 나"'); ok(await until("running"), "누르면 켜진다", await S());
+  // 진짜로 나간 소리를 잰다
+  await p.evaluate(() => { const was = AudioNode.prototype.connect; window.loud = 0; AudioNode.prototype.connect = function (to, ...a) { if (to === this.context.destination && !this.__m) { const m = this.context.createAnalyser(); m.__m = 1; was.call(this, m); was.call(m, to); const d = new Float32Array(m.fftSize); const end = performance.now() + 700, go = () => { m.getFloatTimeDomainData(d); loud = Math.max(loud, ...d); if (performance.now() < end) setTimeout(go, 15); }; go(); return to; } return was.call(this, to, ...a); }; cueLog.length = 0; });
+  const w = () => p.evaluate("fuelRows(fuel,clockNow())[0].wait"); await jump(p, await w() - 10.6); await sleep(1100); eq([await p.evaluate("cueLog"), await p.evaluate("loud>.05")], [["ready"], true], "10초 전 소리가 난다"); await p.evaluate("loud=0"); await jump(p, await w() - .6); await sleep(1100); eq([await p.evaluate("cueLog"), await p.evaluate("loud>.05")], [["ready", "go"], true], "출발 순간 소리가 난다");
+  // 출발 소리 도중에 보냈음 → 소리를 끝까지 내고 쉰다. 도중에 쉬면 남은 소리가 다음 상대를 누를 때 난다
+  await p.evaluate("loud=0;cue('go')"); await p.click('#fuelOut [data-a="fsent"]'); eq(await S(), "running", "소리가 나는 동안에는 쉬지 않는다"); ok(await until("suspended"), "보내면 쉰다", await S()); ok(await p.evaluate("performance.now()>ringing"), "소리가 끝난 뒤에 쉰다");
+  await p.evaluate("set.sound=false;fuel.runs=[];draw()"); await p.click('#fuelOut .foe >> text="적 가"'); await sleep(300); await p.evaluate("cueLog.length=0"); eq(await S(), "suspended", "소리를 끄면 안 켠다");
+  await p.evaluate("fuel.runs=[];draw()"); const s = await c.newCDPSession(p); await s.send("Performance.enable"); const n = async () => (await s.send("Performance.getMetrics")).metrics.find(m => m.name === "RecalcStyleCount").value; await p.mouse.move(5, 300); await sleep(1200); const a = await n(); await sleep(2000); const k = await n() - a; ok(k <= 2, `가만히 두면 화면을 다시 계산하지 않는다 — 2초에 ${k}번`, k);
+}),
+]);
+eq(errs, [], "화면 오류 0");
+console.log(fails.length ? `❌ ${fails.length} 실패 / ${pass + fails.length}` : `✅ 주유(진짜 브라우저) ${pass} 통과`);
+process.exit(fails.length ? 1 : 0);
