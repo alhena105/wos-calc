@@ -104,7 +104,7 @@ function fuelMirror(st, fu, now, tell = () => {}) {
       const same = r.t0 - mine.at <= FUEL_SAME * SVS_MS;
       if (same || mine.fix) {                      // 방금 누른 상대 · 맞춰 둔 상대 — 있던 시각을 그대로 쓴다
         Object.assign(mine, link); ch = true;
-        if (!same) tell(`${mine.name || "상대"} — 주유는 맞춰 둔 시간을 그대로 씁니다. 새로 건 집결이면 취소하고 다시 누르세요`);
+        if (!same) tell(`${mine.name || "상대"} — 주유는 맞춘 시간 그대로. 새 집결이면 취소 후 다시`);
         continue;
       }
       fu.runs = fu.runs.filter(x => x !== mine);   // 한참 전에 누르고 안 맞춘 것이면 상대가 새로 건 것이다
