@@ -70,6 +70,40 @@ group("많고 긴 경우", async ({helper, jump, small, shot, good}) => {
   await p.evaluate("fuel.off=null;draw()"); await sleep(150); await good(p, "내 행군을 모름", H); await good(q, "작은 창 · 내 행군을 모름", [340, 220]); await p.selectOption("#fSpot", "2-4"); await sleep(150); eq([await p.evaluate("fuelMarch(fuel)"), await p.getAttribute("#fOff", "placeholder")], [45, "45"], "자리로 고르면 표의 값(2줄 가운데 45초)"); await p.fill("#fOff", "50"); eq(await p.evaluate("fuelMarch(fuel)"), 50, "직접 적은 값이 먼저");
   await p.evaluate("fuel.runs=[];draw()"); await sleep(150); await good(p, "열둘 대기", H); await good(q, "작은 창 · 열둘 대기", [340, 220]);
 }),
+group("몰아 보내기", async ({helper, jump, small, shot, good}) => {
+  // 상대 다섯이 3초 남짓 간격으로 건다 · 내 부대 다섯
+  const names = ["적 가", "적 나", "적 다", "적 라", "적 마"], foes = names.map((name, i) => ({id: "m" + (i + 1), name, march: 50}));
+  const p = await helper({set: {sound: false, clock: 0, mode: "f"}, fuel: F({foes, seq: 5})}), pl = (w, k) => w.evaluate(k => volleyPlan(fuel, clockNow())[k], k), N = w => w.textContent('[data-n="vh"]');
+  await p.click('#fN [data-v="5"]'); await sleep(150); eq([await p.evaluate("fuel.n"), await p.getAttribute('#fN [data-v="5"]', "aria-pressed"), await p.isVisible("#fStep")], [5, "true", true], "부대 수를 고르면 누르는 간격이 나온다"); await good(p, "몰아 보내기 · 대기", H); await p.click("#fOwnOn"); await good(p, "몰아 보내기 · 부대별 행군", H); await p.click("#fOwnOn");
+  for (const n of names) { await p.click(`#fuelOut .foe >> text="${n}"`); await jump(p, 2.75); } await good(p, "몰아 보내기 · 상대 다섯 부대 다섯", H); await shot(p, "20-몰아-세는중");
+  eq(await p.$$eval("#fuelOut .tl li", a => a.length), 10, "타격 다섯과 부대 다섯이 한 흐름에"); eq([await pl(p, "gap") > 0, await pl(p, "before")], [true, 5], "메인 앞 틈에 든다");
+  const q = await small(p); await good(q, "작은 창 · 몰아 보내기", [340, 220]); await shot(q, "21-작은창-세는중");
+  await p.click('#fuelOut .tl [data-a="vmain"] >> nth=2'); await sleep(150); eq([await pl(p, "m"), await pl(p, "guess"), /★ 메인/.test(await p.textContent("#fuelOut .tl"))], [2, false, true], "목록에서 한 번 눌러 메인 지정"); await good(p, "메인 지정", H); await shot(p, "22-메인-지정"); await sleep(700); await p.click('#fuelOut .tl [data-a="vmain"] >> nth=2');
+  await p.click('#fuelOut [data-a="vmore"]'); await sleep(150); await p.fill("#fStep", "1.5"); eq([await p.evaluate("fuel.step"), await p.isVisible("#fSpot")], [1.5, true], "세는 동안에도 ⚙ 로 간격을 고친다"); await good(p, "몰아 보내기 · 설정 펴기", H); await p.fill("#fStep", "1"); await p.click("#fMoreOff"); await sleep(150); ok(!(await p.isVisible("#fStep")), "다시 접힌다");
+  await p.click('#fuelEnd [data-a="fedit"]'); await sleep(150); await good(p, "몰아 보내기 · 상대 적는 칸", H); await p.click('#fuelEnd [data-a="fedit"]');
+  await p.reload(); await p.evaluate(() => { window.off = 13750; clockNow = () => Date.now() + window.off; }); await sleep(300); eq([await p.evaluate("fuel.n"), await pl(p, "state")], [5, "wait"], "새로 고쳐도 이어서 센다"); await q.close().catch(() => {});
+  const r = await small(p); await jump(p, await pl(p, "wait") - 7); await good(r, "작은 창 · 곧", [340, 220]); await shot(r, "23-작은창-곧"); await good(p, "몰아 보내기 · 곧", H);
+  // 시작 시각이 지나면 손대지 않아도 1 → 5
+  await jump(p, await pl(p, "wait") - .4); const seen = []; for (let i = 0; i < 75; i++) { const t = await N(r); if (seen[seen.length - 1] !== t) seen.push(t); if (t === "3번!" && !seen.shot) { seen.shot = 1; await good(r, "작은 창 · 누르는 중", [340, 220]); await shot(r, "24-작은창-누르는중"); await good(p, "누르는 중", H); await shot(p, "25-누르는중"); } await sleep(90); }
+  eq(seen.slice(0, 6), ["1", "1번!", "2번!", "3번!", "4번!", "5번!"], "저절로 넘어간다"); eq([await pl(p, "state"), await p.evaluate("fuel.vols.length")], ["done", 1], "모두 출발"); await good(r, "작은 창 · 모두 출발", [340, 220]); await shot(r, "26-작은창-모두출발"); await good(p, "모두 출발", H);
+  await p.reload(); await p.evaluate(o => { window.off = o; clockNow = () => Date.now() + window.off; }, await p.evaluate("fuel.vols[0].u[4].leave-Date.now()+3000")); await sleep(300); eq(await pl(p, "state"), "done", "새로 고쳐도 보낸 부대가 그대로"); await r.close().catch(() => {});
+  // 잘못 시작 · 늦게 시작
+  await p.click('#fuelOut [data-a="vundo"]'); await sleep(300); eq(await pl(p, "state"), "late", "시작 취소"); const k = await small(p); await good(k, "작은 창 · 늦음", [340, 220]); await shot(k, "27-작은창-늦음"); await good(p, "늦음", H); await shot(p, "28-늦음"); await sleep(700); await k.click('[data-a="vgo"]'); await sleep(150); eq([await pl(p, "state"), await N(k)], ["press", "1번!"], "작은 창에서 지금 시작");
+  // 이름이 길고 상대가 많아도
+  const t = await p.evaluate("clockNow()"), many = Array.from({length: 12}, (_, i) => ({id: "m" + (i + 1), name: (i + "번째아주긴이름을가진상대편집결장").slice(0, 16), march: 50})); await p.evaluate(([t, many]) => { fuel.vols = []; fuel.foes = many; fuel.runs = many.slice(0, 8).map((f, i) => ({id: "f" + (50 + i), foe: f.id, name: f.name, march: 50, mv: null, fix: false, at: t, land: t + 100000 + i * 4300, src: null, srcLand: null, sent: null, gone: false})); draw(); }, [t, many]); await sleep(200);
+  await good(p, "몰아 보내기 · 긴 이름 여덟", H); ok(/메인\(추정\)/.test(await p.textContent("#fuelOut .tl")) && await p.$$eval("#fuelOut .tl li:not(.en)", a => a.length) === 5, "줄여도 메인과 내 부대는 남는다"); await good(k, "작은 창 · 긴 이름 여덟", [340, 220]); await shot(p, "29-많음"); await shot(k, "30-작은창-많음"); for (const d of [67, 35]) { await jump(p, d); await sleep(700); await good(p, "긴 이름 · " + await pl(p, "state") + d, H); await good(k, "작은 창 · 긴 이름 · " + d, [340, 220]); }
+  await p.evaluate("fuel.off=null;draw()"); await sleep(150); await good(p, "몰아 보내기 · 행군을 모름", H); await good(k, "작은 창 · 몰아 보내기 · 행군을 모름", [340, 220]);
+}),
+group("박자 소리", async ({helper, jump}) => {
+  const t = Date.now(), p = await helper({set: {sound: true, clock: 0, mode: "f"}, fuel: F({n: 3, runs: [{id: "f9", foe: "m1", name: "적 가", march: 52, at: t, land: t + 352000, src: null, srcLand: null, sent: null, gone: false}]})});
+  await p.click("#tabF"); for (let i = 0; i < 40 && await p.evaluate("ac?ac.state:''") !== "running"; i++) await sleep(50);
+  await p.evaluate(() => { window.tones = []; const was = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (t) { tones.push([this.frequency.value, t]); return was.call(this, t); }; cueLog.length = 0; });
+  await jump(p, await p.evaluate("volleyPlan(fuel,clockNow()).wait") - .3); await sleep(600); const [cues, hz, gaps] = await p.evaluate("[cueLog.filter(c=>c!=='ready'),tones.map(t=>t[0]).filter(f=>f!==660),(a=>a.slice(1).map(x=>x-a[0]))(tones.filter(t=>t[0]===880||t[0]===1000).map(t=>t[1]))]");
+  eq([cues.length, cues[0], hz], [3, "start", [880, 1320, 1000, 1000]], "시작 소리 하나와 짧은 박자 둘"); ok(Math.abs(gaps[1] - gaps[0] - 1) < .02 && gaps[0] > .85 && gaps[0] <= 1.01, "박자는 소리 시계로 1초 간격", gaps);
+  await p.evaluate("window.cut=0;const d=beats.disconnect.bind(beats);beats.disconnect=()=>{cut++;d()}"); await sleep(500); await p.click('#fuelOut [data-a="vundo"]'); eq(await p.evaluate("[cut,beats]"), [1, null], "시작 취소하면 남은 박자를 끊는다");
+  // 늦게 시작 — 소리 장치가 쉬고 있어도 깨워서 낸다
+  await jump(p, 6); for (let i = 0; i < 60 && await p.evaluate("ac.state") !== "suspended"; i++) await sleep(50); eq([await p.evaluate("ac.state"), await p.evaluate("volleyPlan(fuel,clockNow()).state")], ["suspended", "late"], "늦으면 소리 장치가 쉰다"); await p.evaluate("tones.length=0"); await p.click('#fuelOut [data-a="vgo"]'); await sleep(500); eq(await p.evaluate("tones.map(t=>t[0])"), [880, 1320, 1000, 1000], "지금 시작 — 시작 소리와 박자가 다 난다");
+}),
 group("소리 · 가만히 두기", async ({c, helper, jump}) => {
   const p = await helper({set: {sound: true, clock: 0, mode: "f"}, fuel: F()}), S = () => p.evaluate("ac?ac.state:'없음'"), until = async want => { for (let i = 0; i < 60; i++) { if (await S() === want) return true; await sleep(50); } return false; };
   await p.click("#tabF"); await sleep(300); eq(await S(), "없음", "셀 것이 없으면 소리 장치를 안 켠다"); await p.click('#fuelOut .foe >> text="적 나"'); ok(await until("running"), "누르면 켜진다", await S());
