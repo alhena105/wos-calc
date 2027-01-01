@@ -203,9 +203,9 @@ const saveLu = () => put({ lineups, luSel });
 // ── 그리기 ──────────────────────────────────────────────────
 const shown = new WeakMap(), tall = new WeakMap(), slots = new WeakMap();
 // 같은 자리의 버튼이 가리키는 것이 바뀌면 잠깐 쉬게 한다 — 보던 것과 다른 것이 눌리지 않게. 방금 사람이 고르거나 누른 결과면 쉬지 않는다
-const HOLD_MS = 600, HOLD = new Set(["undo", "copy", "push", "open", "own", "pick", "late", "free", "foe", "aim", "learn", "ffoe", "faim", "fundo", "fsent", "fback", "vpush", "vundo", "vgo"]), held = new WeakMap();
+const HOLD_MS = 600, HOLD = new Set(["undo", "copy", "push", "open", "own", "pick", "late", "free", "foe", "aim", "learn", "ffoe", "faim", "fundo", "fsent", "fback", "vpush", "vundo", "vgo", "vmain"]), held = new WeakMap();
 let cause = null;                                 // 지금 그리는 까닭이 된 누르기
-const quiet = a => cause && (["sel", "aim", "page", "faim", "fpage"].includes(cause) || (cause === "foe" && !(a === "undo" && ui.aim)) || (cause === "ffoe" && !(a === "fundo" && fuel.aim)) || (cause === a && (a === "open" || a === "free")));
+const quiet = a => cause && (["sel", "aim", "page", "faim", "fpage"].includes(cause) || (cause === "foe" && !(a === "undo" && ui.aim)) || (cause === "ffoe" && !(a === "fundo" && fuel.aim) && !(a === "ffoe" && volleyOn())) || (cause === a && (a === "open" || a === "free")));
 function holdMoved(root, now) {
   const was = slots.get(root) || {}, is = {}, n = {};
   for (const e of root.querySelectorAll("[data-a]")) {
