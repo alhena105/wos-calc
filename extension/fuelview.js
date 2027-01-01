@@ -117,12 +117,13 @@ function fuelListen() {
   const enter = f => e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); f(); } };
   for (const id of ["addName", "addMarch"]) $(id).addEventListener("keydown", enter(() => { FUEL_DO.fadd(); saveFuel(); draw(); }));
   $("fixLeft").addEventListener("keydown", enter(() => say("게임이 그 시간이 되는 순간 「집결 중」이나 「행군 중」을 누르세요")));
-  for (const t of ["focus", "input"]) $("fixLeft").addEventListener(t, () => { const r = fixTarget(clockNow()); fuelPin = r && r.id; });
+  for (const t of ["focus", "input"]) $("fixLeft").addEventListener(t, () => { const r = t === "focus" || $("fixLeft").value.trim() ? fixTarget(clockNow()) : null; fuelPin = r && r.id; });   // 지우면 놓는다
 }
 // 카랠의 누르기 · 취소를 따라간다. 누를 때마다 · 0.1초마다 부른다
 function fuelStep(now, ring) {
-  const a = fuelSweep(fuel, now), b = fuelMirror(st, fuel, now);
+  const a = fuelSweep(fuel, now), msg = [], b = fuelMirror(st, fuel, now, t => msg.push(t));
   fuelKeepAim(fuel, now);
   if (a || b) saveFuel();
+  if (msg.length) say((note && now < note.until ? [note.text] : []).concat(msg).join(" · "), 12);
   if (ring) { const c = fuelCue(fuel, fuelRang, now); if (c) cue(c); }
 }
