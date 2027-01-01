@@ -34,7 +34,7 @@ export async function openHelper(store, at) {
   vm.runInContext(`var __now=${at};` + CODE.replace("var clockNow = () => Date.now()", "var clockNow = () => __now"), g);
   for (let i = 0; i < 20; i++) await null;
   await new Promise(r => setImmediate(r));
-  const js = s => g.W.js(s), roots = {pip: small.body, rally: main.getElementById("rally"), rep: main.getElementById("rep")};
+  const js = s => g.W.js(s), roots = {pip: small.body, rally: main.getElementById("rally"), rep: main.getElementById("rep"), fuel: main.getElementById("fuelOut"), fuelEnd: main.getElementById("fuelEnd")};
   g.__pip = {document: small, outerWidth: 0, close() {}}; js("pip=__pip; listen(pip.document); draw()");
   const w = {js, ctx: g, saved, opened, main, now: () => js("__now"), go: t => { js(`__now=${t}`); js("tick()"); }, html: r => roots[r].innerHTML,
     btns: (r, a) => roots[r].querySelectorAll("[data-a]").filter(b => !a || b.dataset.a === a).map(b => ({a: b.dataset.a, v: b.dataset.v, text: b.text, held: b.classList.contains("hold"), disabled: b.disabled, pressed: b.pressed, title: b.title})),
