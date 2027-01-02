@@ -59,6 +59,7 @@ const volleyOne = (hit, was, my, slack) => (was ? was.land + Math.min(slack * SV
 
 const volleyMy = (fu, k) => { const own = fu.pets ? fu.own[k].on : fu.own[k].off; return own != null ? own : fuelMarch(fu); };
 const volleyMys = fu => Array.from({ length: fu.n }, (_, k) => volleyMy(fu, k));
+const volleyKnown = fu => (fu.n > 1 ? volleyMys(fu) : [fuelMarch(fu)]).every(s => s != null);   // 셀 수 있나 — 쓸 부대의 행군을 모두 안다
 const volleyUnits = (fu, start) => volleyMys(fu).map((my, k) => { const leave = start + Math.round(k * fu.step * SVS_MS); return { no: k + 1, leave, land: leave + my * SVS_MS }; });
 const volleyEnd = v => Math.max(...v.u.map(u => u.leave)) + VOLLEY_TAIL * SVS_MS;
 

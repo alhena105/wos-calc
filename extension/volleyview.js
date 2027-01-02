@@ -14,7 +14,7 @@ function volleyHero(p, now, tiny) {
   const s = p.state, n = (p.vol ? p.vol.u : volleyMys(fuel)).length, main = p.hits[p.m], toMain = (main.land - now) / SVS_MS, till = toMain > 0 ? svsMs(toMain) : "도착함";
   const head = s === "none" ? "메인 도착까지" : s === "late" ? "시작 시각 지남" : s === "press" ? `${n}부대 · 지금 누를 부대` : s === "done" ? `${n}부대 모두 출발 · 메인까지` : `첫 출발까지${fuel.shift ? ` · ${svsSgn(fuel.shift)}초 옮김` : ""}`;
   const big = num("vh", s === "press" ? p.cur + "번" : s === "late" ? "+" + (-p.wait < 60 ? Math.floor(-p.wait) + "초" : svsMs(-p.wait)) : s === "none" || s === "done" ? till : left(p.wait), "vn");
-  const say = s === "none" ? null : volleySay(p), line = say ? num("vs", (s === "late" ? "지금이면 " : "") + say.text, "vsum" + (say.bad ? " bad" : "")) : `<span class="vsum">내 행군을 적으면 나옵니다</span>`;
+  const say = s === "none" ? null : volleySay(p), line = say ? num("vs", (s === "late" ? "지금이면 " : "") + say.text, "vsum" + (say.bad ? " bad" : "")) : tiny ? fuelNoteHtml() : `<span class="vsum">내 행군 시간을 적으면 나옵니다</span>`;
   const go = s === "late" ? btn("vgo", volleyKey(p), "지금 시작", "go") : "";
   const who = `<div class="row vmain"><b class="tag">메인${volleyGuess(p) ? "(추정)" : ""}</b><b class="cut" title="${esc(volleyName(main))}">${esc(volleyName(main))}</b>${num("vt", s === "done" || s === "none" ? "" : toMain > 0 ? "도착까지 " + till : till, "t sub")}<span class="grow"></span>${!tiny && p.chain.length + main.runs.length > 2 ? btn("vfold", "who", "바꾸기", "xs", `aria-expanded="${fuelFold === "who"}"`) : ""}</div>`;
   return `<div class="vbox ${s}"><div class="row"><span class="sub sm cut grow">${head}</span>${fuelUndo(fuelTarget({ ...fuel, aim: null }, now), "xs")}</div><div class="vbig">${big}${go}</div><p class="cut">${line}</p>${tiny || s === "none" || fuelFold === "list" || fuelFold === "set" ? "" : volleyStrip(p)}${who}</div>`;
@@ -64,7 +64,7 @@ function volleyHtml(now) {
 }
 function volleyPip(now) {
   const p = volleyPlan(fuel, now);
-  return volleyHero(p, now, true) + `<div class="calm">${volleyFoes(now, 4)}</div>` + `<div class="row calm">${volleyQuick(p)}</div>`;
+  return volleyHero(p, now, true) + `<div class="calm">${volleyFoes(now, 4)}</div>` + `<div class="row calm">${fuelPipAsk() ? fuelPipField() : ""}${volleyQuick(p)}</div>`;
 }
 // 1부대로 쓸 때 — 상대가 여럿이면 어느 상대 뒤가 메인 바로 앞인지만 한마디로
 function volleyHint(now) {
@@ -93,29 +93,30 @@ const VOLLEY_DO = {
 };
 const OWN = Array.from({ length: FUEL_UNITS }, (_, k) => "fOwn" + (k + 1));
 function volleyFields() {
-  const p = fuel.pets ? "on" : "off", many = fuel.n > 1, own = fuel.own.slice(0, fuel.n).filter(o => o[p] != null).length;
+  const p = fuelPet(fuel), many = fuel.n > 1, own = fuel.own.slice(0, fuel.n).filter(o => o[p] != null).length;
   for (const [id, v] of [["fN", fuel.n], ["fPre", fuelPre(fuel)]]) for (const b of $(id).children || []) { const on = +b.dataset.v === v; b.classList.toggle("pri", on); b.setAttribute("aria-pressed", String(on)); if (id === "fPre") hide(b, +b.dataset.v >= fuel.n); }
   $("fPost").textContent = `· 뒤 ${fuel.n - fuelPre(fuel)}`;
   setField("fStep", fuel.step); hide($("fStepBox"), !many); hide($("fPreBox"), !many); hide($("fSlackBox"), many); hide($("fOwnOn"), !many); hide($("fOwnRow"), !many || !fuelOwn);   // 여유는 한 부대일 때만 쓴다
   $("fOwnOn").textContent = "부대별 행군" + (own ? ` ${own}` : "") + (fuelOwn ? " ▴" : " ▾"); $("fOwnOn").classList.toggle("warn", own > 0);
   $("fOwnWhat").textContent = `행군이 다른 부대만 적으세요 (${fuelPets()}일 때 · 비우면 내 행군)`;
-  OWN.forEach((id, k) => { setField(id, fuel.own[k][p]); $(id).placeholder = String(fuelMarch(fuel) ?? "–"); hide($(id).parentNode || $(id), k >= fuel.n); });
+  OWN.forEach((id, k) => { setField(id, fuelShow(fuel.own[k][p])); $(id).placeholder = fuelShow(fuelMarch(fuel)) || "–"; hide($(id).parentNode || $(id), k >= fuel.n); });
 }
 function volleyListen() {
   const save = () => { volleyFields(); saveFuel(); draw(); };
-  const on = (id, get, put1, read, bad) => { const go = leave => { const e = $(id), text = e.value.trim(), v = read(text);
-      if (v === undefined) { if (leave) { e.value = get() ?? ""; say(bad); } return; }
+  const on = (id, get, put1, read, bad) => { let was; const go = leave => { const e = $(id), text = e.value.trim(), v = read(text);
+      if (was === undefined) was = get();
+      if (v === undefined) { put1(was); if (leave) { was = undefined; e.value = fuelShow(get()); say(bad); } save(); return; }   // 「1:05」를 적는 도중의 「1:」 — 앞서 읽은 1초가 남지 않게 적기 전 값으로
       if (!text && !leave && v != null) return;    // 간격을 지우고 새로 적는 중
-      put1(v); if (leave) e.value = v ?? ""; save(); };
+      put1(v); if (leave) { was = undefined; e.value = fuelShow(v); } save(); };
     $(id).addEventListener("input", () => go(false)); $(id).addEventListener("change", () => go(true)); };
   on("fStep", () => fuel.step, v => { fuel.step = v; }, t => t ? fuelStepSec(t) ?? undefined : FUEL_STEP, `${FUEL_STEP_MIN}~${FUEL_STEP_MAX} 사이의 초로 적으세요 (예: 1 · 1.5)`);
-  OWN.forEach((id, k) => { const p = () => fuel.pets ? "on" : "off"; on(id, () => fuel.own[k][p()], v => { fuel.own[k][p()] = v; }, t => t ? fuelSec(t, SVS_MARCH_MAX, false) ?? undefined : null, `1~${SVS_MARCH_MAX} 사이의 초로 적으세요`); });
+  OWN.forEach((id, k) => { on(id, () => fuel.own[k][fuelPet(fuel)], v => { fuel.own[k][fuelPet(fuel)] = v; }, t => t ? fuelSec(t, SVS_MARCH_MAX, false) ?? undefined : null, `${k + 1}번 부대 — ${FUEL_HOW}로 적으세요`); });
 }
 // 무엇을 펴 둘까. 몰아 보내기를 세는 동안에는 내 행군 · 설정 · 시간 맞추기가 접힌다 → 시간 맞추는 칸을 보일까
 function volleyBoxes(now) {
   const n = fuelShown(fuel, now).length, many = volleyOn() && n > 0;
   if (!n) fuelFold = null;
-  const lost = many && volleyMys(fuel).some(s => s == null);
+  const lost = many && !volleyKnown(fuel);
   if (lost && !fuelAsked) { fuelFold = "set"; fuelEdit = false; }   // 행군을 모르게 되면 적는 칸을 한 번 편다. 그 뒤로는 사람이 접고 편다
   fuelAsked = lost;
   if (fuelFold === "who") { const p = volleyPlan(fuel, now); if (!many || p.chain.length + p.hits[p.m].runs.length < 3) fuelFold = null; }   // 고를 상대가 하나만 남았다
