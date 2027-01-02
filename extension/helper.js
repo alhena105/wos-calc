@@ -201,6 +201,7 @@ function linkMode(on) { adding = on; $("linkText").value = ""; linkPreview(); dr
 const saveLu = () => put({ lineups, luSel });
 
 // ── 그리기 ──────────────────────────────────────────────────
+let painting = false;                             // 다시 그리는 중 — 적던 칸이 사라지는 것을 떠난 것으로 보지 않는다
 const shown = new WeakMap(), tall = new WeakMap(), slots = new WeakMap();
 // 같은 자리의 버튼이 가리키는 것이 바뀌면 잠깐 쉬게 한다 — 보던 것과 다른 것이 눌리지 않게. 방금 사람이 고르거나 누른 결과면 쉬지 않는다
 const HOLD_MS = 600, HOLD = new Set(["undo", "copy", "push", "open", "own", "pick", "late", "free", "foe", "aim", "learn", "ffoe", "faim", "fundo", "fsent", "fback", "vpush", "vundo", "vgo", "vmain"]), held = new WeakMap();
@@ -223,9 +224,9 @@ function paint(root, make, now) {
   const html = make(now), fill = () => { for (const e of root.querySelectorAll("[data-n]")) if (e.textContent !== NUM[e.dataset.n]) e.textContent = NUM[e.dataset.n]; };
   if (shown.get(root) !== html) {
     if (down) return;                              // 누르는 중이면 손을 뗀 뒤에 다시 그린다
-    const a = root.ownerDocument.activeElement, key = a && root.contains(a) && a.dataset.a ? [a.dataset.a, a.dataset.v] : null;
+    const a = root.ownerDocument.activeElement, key = a && root.contains(a) && a.dataset.a ? [a.dataset.a, a.dataset.v] : null, typed = a && root.contains(a) && a.dataset.my ? { k: a.dataset.my, v: a.value, at: a.selectionStart } : null;
     const list = root.querySelector(".lus"), top = list ? list.scrollTop : 0;
-    root.innerHTML = html; shown.set(root, html); holdMoved(root, now);
+    painting = true; root.innerHTML = html; painting = false; shown.set(root, html); holdMoved(root, now);
     for (const e of root.querySelectorAll("[data-c]")) e.style.setProperty("--c", e.dataset.c);
     if (root.id === "rep") afterReport(root);
     fill();                                        // 숫자까지 채운 높이로 맞춘다
@@ -233,6 +234,7 @@ function paint(root, make, now) {
     const on = root.querySelector(".lu.on");       // 편성이 많으면 목록만 굴러간다 — 보던 자리와 고른 편성을 지킨다
     if (on) { on.parentNode.scrollTop = top; on.scrollIntoView({ block: "nearest" }); }
     if (key) { const e = [...root.querySelectorAll("[data-a]")].find(e => e.dataset.a === key[0] && e.dataset.v === key[1]); if (e) e.focus({ preventScroll: true }); }
+    if (typed) { const e = root.querySelector(`[data-my="${typed.k}"]`); if (e) { e.value = typed.v; e.focus(); e.setSelectionRange(typed.at, typed.at); } }   // 적는 도중에 다시 그려도 글과 커서를 지킨다
   }
   for (const e of root.querySelectorAll("[data-a]")) if (held.has(e)) e.classList.toggle("hold", now < held.get(e).until);
   if (root.id && tall.get(root) !== root.clientHeight) fitIn(root);   // 아래 안내가 두 줄이 되면 자리가 줄어든다
@@ -255,7 +257,7 @@ function draw() {
   if (view === "f") fuelDraw(now);
   if (view === "j") { hide($("linkBox"), !adding && lineups.length > 0); hide($("linkOff"), !lineups.length); paint($("joinOut"), joinHtml, now); }
   if (view === "p") paint($("rep"), reportHtml, now);
-  if (pip) paint(pip.document.body, set.mode === "f" ? fuelPip : pipHtml, now);   // 작은 창은 카랠 · 주유 중 마지막에 본 탭
+  if (pip) { paint(pip.document.body, set.mode === "f" ? fuelPip : pipHtml, now); if (set.mode === "f") fuelPipFill(); }   // 작은 창은 카랠 · 주유 중 마지막에 본 탭
   // 다른 탭을 보는 동안에도 카랠이 돌고 있으면 탭 이름에 남은 초를 적는다
   const hero = view === "r" ? null : heroOf(queueOf(st, now)), rt = view !== "r" && ui.asks.length ? "카랠 · 고르세요" : hero ? "카랠 · " + left(hero.wait) : "카랠";
   if ($("tabR").textContent !== rt) $("tabR").textContent = rt;
@@ -402,7 +404,7 @@ async function openPip() {
     const game = await findGame(null), w = await documentPictureInPicture.requestWindow({ width: 340, height: 220 });
     const d = w.document, css = d.createElement("link");
     d.documentElement.lang = "ko"; d.title = "WOS 도우미"; css.rel = "stylesheet"; css.href = chrome.runtime.getURL("helper.css"); d.head.append(css); d.body.className = "pip";
-    pip = w; listen(d); w.addEventListener("pagehide", () => { pip = null; down = false; draw(); });
+    pip = w; listen(d); w.addEventListener("pagehide", () => { pip = null; down = false; fuelDone(); draw(); });
     draw();
     await movePip(game);
     if (!game) say("게임 앱 창을 못 찾아 지난번 자리에 띄웠습니다", 12);
@@ -472,6 +474,7 @@ function listen(d) {
   const up = () => setTimeout(() => { down = false; draw(); }, 0);
   for (const t of ["pointerup", "pointercancel"]) d.addEventListener(t, up, true);
   d.defaultView.addEventListener("blur", up);
+  for (const t of ["input", "change", "focusout"]) d.addEventListener(t, e => { const k = e.target.dataset && e.target.dataset.my; if (k && !painting && (t === "input" || k in fuelWas)) fuelMy(k, e.target, t !== "input"); });   // 작은 창의 내 행군 시간
   d.addEventListener("click", e => {
     const now = clockNow(), b = e.target.closest("[data-a]");
     if (!b || b.disabled) return;
@@ -480,6 +483,7 @@ function listen(d) {
     down = false;
     if (held.has(b) && now < held.get(b).until) return;
     cause = b.dataset.a;                           // 안내를 띄우며 먼저 그리는 동작도 있어서 앞에서 적는다
+    if (b.dataset.a in FUEL_DO) fuelDone();
     try { DO[b.dataset.a](b.dataset.v, now, d.defaultView);
       if (KEEP.has(b.dataset.a)) { keepAim(st, ui, now); saveLive(); }
       if (b.dataset.a in FUEL_DO) saveFuel();

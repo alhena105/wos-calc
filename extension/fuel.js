@@ -1,8 +1,9 @@
 "use strict";
 // 주유 타이밍 — 상대 집결이 도착한 바로 뒤에 내 보충 부대가 도착하려면 언제 출발하나. 화면도 저장소도 모르는 함수만 있다.
 //   상대 도착 = 집결 시작 + 집결 300초(SVS_GATHER) + 상대 행군      내 출발 = 상대 도착 + 여유 − 내 행군
-//   fu  {off, on, spot, pets, slack, lead, foes:[{id, name, march}], runs:[…], aim, seq}
-//       off · on = 직접 적은 내 행군(초) 펫 없음 · 있음 · 안 적었으면 null / spot = 자리표에서 고른 칸 "줄-자리" — 적은 값이 없을 때만 쓴다
+//   fu  {off, on, bad, pets, slack, lead, foes:[{id, name, march}], runs:[…], aim, seq}
+//       off · on = 게임에서 보고 적은 내 행군 시간(초) 펫 없음 · 있음 · 안 적었으면 null — 내 행군을 아는 길은 이것뿐이다
+//       bad = 지금 칸에 못 읽는 글이 있는가 {off, on} — 그동안은 모르는 것으로 친다. 저장하지 않는다(다시 열면 마지막에 제대로 적은 값)
 //       slack = 여유(초 — 한 부대일 때만 쓴다) / lead = 준비 알림(초 전) / foes = 여기서 적은 상대 / aim = 고른 집결(시간 맞추기 · 취소의 대상)
 //   run {id, foe, name, march, mv, fix, at, land, src, srcLand, sent, gone}   시각은 전부 ms
 //       mv = 「행군 중」으로 맞췄으면 그때 남은 초(적어 둔 행군 march 는 안 바꾼다 — 잘못 눌렀다가 「집결 중」으로 바로잡을 수 있게)
@@ -18,20 +19,21 @@
 const FUEL_SLACK = 1, FUEL_LEAD = 10, FUEL_SLACK_MAX = 60, FUEL_LEAD_MAX = 120, FUEL_FOES = 12, FUEL_UNITS = 5, FUEL_STEP = 1, FUEL_STEP_MIN = .3, FUEL_STEP_MAX = 10;
 const FUEL_SAME = 10;                              // 주유에서 누르고 이만큼 안에 카랠에서도 누르면 같은 집결이다(초)
 const FUEL_DUE = 3;                                // 출발 시각이 지나고 이만큼은 「지금!」이다(초)
-const newFuel = () => ({ off: null, on: null, spot: null, pets: false, slack: FUEL_SLACK, lead: FUEL_LEAD, foes: [], runs: [], aim: null, seq: 0,
+const newFuel = () => ({ off: null, on: null, bad: { off: false, on: false }, pets: false, slack: FUEL_SLACK, lead: FUEL_LEAD, foes: [], runs: [], aim: null, seq: 0,
   n: 1, pre: null, step: FUEL_STEP, own: Array.from({ length: FUEL_UNITS }, () => ({ off: null, on: null })), main: null, shift: 0, stop: null, vols: [] });
 
-// 「39」 · 「4:32」 → 초. 못 읽으면 null. 소수는 내 출발이 늦어지는 쪽으로 맞춘다(up = 큰 값이 늦는 쪽)
+// 「39」 · 「4:32」 · 「00:04:32」 → 초. 못 읽으면 null. 소수는 내 출발이 늦어지는 쪽으로 맞춘다(up = 큰 값이 늦는 쪽)
 function fuelSec(v, max, up, min = 1) {
-  const s = String(v == null ? "" : v).trim(), m = s.match(/^(\d{1,3})[:：](\d{2})$/);
+  const s = String(v == null ? "" : v).trim(), m = s.match(/^(?:0{1,2}[:：])?(\d{1,3})[:：](\d{2})$/);
   const n = m && +m[2] < 60 ? +m[1] * 60 + +m[2] : /^\d{1,4}(\.\d+)?$/.test(s) ? +s : NaN, r = up ? Math.ceil(n) : Math.floor(n);
   return r >= min && r <= max ? r : null;
 }
+// 적는 칸에 다시 넣을 때 — 게임처럼 1분부터는 분:초
+const fuelShow = s => s == null ? "" : s < 60 ? String(s) : svsMs(s);
 // 누르는 간격 — 0.1초까지 적을 수 있다. 못 읽으면 null
 function fuelStepSec(v) { const s = String(v == null ? "" : v).trim(), n = /^\d{1,2}(\.\d)?$/.test(s) ? +s : NaN; return n >= FUEL_STEP_MIN && n <= FUEL_STEP_MAX ? n : null; }
 // 메인 전에 닿게 할 부대 수. 안 골랐으면 절반(홀수면 한 부대 더 앞에) — 처음 값은 여기뿐이다. 메인 앞뒤로 적어도 하나씩은 둔다
 const fuelPre = fu => Math.max(1, Math.min(fu.n - 1, fu.pre ?? Math.ceil(fu.n / 2)));
-const fuelSpots = () => SVS_TBL.off.flatMap((row, r) => row.map((off, k) => ({ id: `${r + 1}-${k}`, ring: r + 1, k, mid: k === row.length - 1, off, on: SVS_TBL.on[r][k] })));
 const fuelKey = r => r.id + "@" + r.t0;
 const fuelWho = r => r.foe || r.id;                // 메인 지정은 집결이 아니라 상대에 건다 — 취소하고 다시 걸어도 메인이다
 
@@ -39,7 +41,6 @@ function fuelClean(d) {
   const fu = newFuel(), t = v => typeof v === "number" && Number.isFinite(v);
   if (!d || typeof d !== "object") return fu;
   for (const k of ["off", "on"]) fu[k] = t(d[k]) ? fuelSec(d[k], SVS_MARCH_MAX, false) : null;
-  fu.spot = fuelSpots().some(s => s.id === d.spot) ? d.spot : null;
   fu.pets = d.pets === true;
   fu.slack = (t(d.slack) ? fuelSec(d.slack, FUEL_SLACK_MAX, true, 0) : null) ?? FUEL_SLACK;
   fu.lead = (t(d.lead) ? fuelSec(d.lead, FUEL_LEAD_MAX, true) : null) ?? FUEL_LEAD;
@@ -68,11 +69,8 @@ function fuelClean(d) {
 }
 
 // ── 내 행군 ──
-// 직접 적은 값이 먼저, 없으면 고른 자리의 표
-function fuelMarch(fu, pets = fu.pets) {
-  const own = pets ? fu.on : fu.off, s = own == null && fuelSpots().find(s => s.id === fu.spot);
-  return own != null ? own : s ? (pets ? s.on : s.off) : null;
-}
+const fuelPet = fu => fu.pets ? "on" : "off";
+const fuelMarch = fu => fu.bad[fuelPet(fu)] ? null : fu[fuelPet(fu)];
 
 // ── 상대 ──
 const fuelFoes = (st, fu) => foesOf(st).map(c => ({ id: c.id, name: svsNm(c), march: svsMarch(st, c) })).concat(fu.foes);
